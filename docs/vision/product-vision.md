@@ -30,6 +30,9 @@ without constraining the musician.
   an out-of-scale note.
 - Make future AI assistance provider-independent, optional, previewable, and
   explicit about any data sent to cloud services.
+- Launch AI capabilities through connectors for established external
+  assistants, while keeping the architecture open to other cloud and local
+  providers.
 - Keep the complete notation, tablature, editing, file-handling, and playback
   experience usable offline without paid services, online libraries, accounts,
   or proprietary content subscriptions.

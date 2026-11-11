@@ -91,3 +91,15 @@ will live in `docs/specs/` after discussion and approval.
 - Never block or silently correct notes outside the current scale.
 - Plan for an optional AI assistant that proposes changes through structured,
   reviewable operations.
+- Design AI integration around a provider-neutral connector interface rather
+  than embedding musical behavior that depends on one vendor.
+- For the first AI-capable release, prioritize connectors for a small set of
+  widely used external assistants; expand to additional cloud and local models
+  through the same interface.
+- Let users supply and control their own provider accounts and credentials.
+  Score must neither resell access nor require a paid AI connection.
+- Keep credentials in the operating system's secure credential storage and
+  never inside score documents.
+- Before sending score content externally, disclose the destination and the
+  selected musical scope; apply proposed changes only through a visible review
+  and confirmation step.
