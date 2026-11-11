@@ -39,6 +39,13 @@ will live in `docs/specs/` after discussion and approval.
   mixing, and mastering are not product goals.
 - A narrowly scoped recording workflow may be added later when its output is
   editable musical notation rather than an audio arrangement.
+- Do not build an online score catalog, subscription content library, or store
+  into the core product.
+- Do not require accounts, paid connections, or external proprietary services
+  for notation, tablature, supported file handling, MIDI playback, or other
+  essential workflows.
+- Optional network and AI integrations must be removable and must degrade to a
+  complete local application when unavailable.
 
 ## Future audio transcription
 
@@ -60,6 +67,16 @@ will live in `docs/specs/` after discussion and approval.
   user can refine detection without destructively changing the source capture.
 - Let the transcription session choose whether tempo and bar placement come
   from the current score, a metronome used during capture, or tempo estimation.
+- Develop transcription in three ordered capability levels:
+  1. guided capture using the score's existing tempo, meter, and bar grid;
+  2. assisted capture in which the user marks beats or taps a reference pulse;
+  3. free capture with automatic estimation of tempo, tempo changes, meter, and
+     probable barlines.
+- The first transcription milestone includes count-in, input-latency
+  calibration, selection of the target measure range, and adjustable rhythmic
+  quantization.
+- Free tempo and measure detection is explicitly deferred until guided
+  transcription is dependable.
 - Keep ambiguous fingering choices visible and editable instead of presenting
   uncertain transcription as fact.
 - Treat monophonic transcription as the likely first milestone; reliable
