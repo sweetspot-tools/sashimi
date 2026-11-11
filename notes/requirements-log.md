@@ -103,3 +103,10 @@ will live in `docs/specs/` after discussion and approval.
 - Before sending score content externally, disclose the destination and the
   selected musical scope; apply proposed changes only through a visible review
   and confirmation step.
+- Detailed AI workflows, provider priorities, context selection, and user
+  experience are intentionally deferred to a dedicated design phase. AI may
+  eventually become part of the normal composition workflow, but that role has
+  not yet been specified.
+- Keep the core musical model accessible through structured, validated,
+  undoable operations so future assistants can work with it without bypassing
+  notation rules or directly rewriting project files.
