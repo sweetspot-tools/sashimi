@@ -44,14 +44,26 @@ will live in `docs/specs/` after discussion and approval.
 
 - Capture a performance from an audio input for transcription into notation
   and tablature.
+- Treat captured audio as part of a temporary transcription session, not as a
+  synchronized track in the score.
+- Preserve the untouched recording only while the transcription is being
+  refined; apply cleanup and analysis settings to derived working data.
+- Delete the temporary recording after the user confirms the transcription.
+  Undo and later score editing operate on the resulting musical changes, not
+  on retained audio.
 - Use the selected track's instrument, tuning, capo, range, and existing
   musical context when choosing possible strings and fret positions.
+- Provide configurable preprocessing and detection profiles for input gain,
+  noise reduction, hum filtering, gating, onset sensitivity, pitch confidence,
+  minimum note duration, and rhythmic quantization.
+- Separate audio cleanup settings from musical interpretation settings so the
+  user can refine detection without destructively changing the source capture.
+- Let the transcription session choose whether tempo and bar placement come
+  from the current score, a metronome used during capture, or tempo estimation.
 - Keep ambiguous fingering choices visible and editable instead of presenting
   uncertain transcription as fact.
 - Treat monophonic transcription as the likely first milestone; reliable
   polyphonic transcription is a separate, substantially harder capability.
-- Decide later whether the temporary source recording is discarded, retained
-  only as a private working reference, or embedded in a project.
 
 ## Composition assistance
 
