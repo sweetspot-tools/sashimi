@@ -31,6 +31,28 @@ will live in `docs/specs/` after discussion and approval.
 - Provide reliable MIDI scheduling, routing, and library integration.
 - Keep notation semantics independent from optional sound-generation systems.
 
+## Product boundaries
+
+- Score is a notation and composition application, not a digital audio
+  workstation.
+- Audio-track importing, effect processing, amplifier simulation, multitrack
+  mixing, and mastering are not product goals.
+- A narrowly scoped recording workflow may be added later when its output is
+  editable musical notation rather than an audio arrangement.
+
+## Future audio transcription
+
+- Capture a performance from an audio input for transcription into notation
+  and tablature.
+- Use the selected track's instrument, tuning, capo, range, and existing
+  musical context when choosing possible strings and fret positions.
+- Keep ambiguous fingering choices visible and editable instead of presenting
+  uncertain transcription as fact.
+- Treat monophonic transcription as the likely first milestone; reliable
+  polyphonic transcription is a separate, substantially harder capability.
+- Decide later whether the temporary source recording is discarded, retained
+  only as a private working reference, or embedded in a project.
+
 ## Composition assistance
 
 - Infer tonal context using surrounding measures while preserving manually

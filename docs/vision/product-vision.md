@@ -16,6 +16,12 @@ without constraining the musician.
   playback timeline.
 - Prioritize dependable MIDI playback; instrument and amplifier simulation is
   not an initial requirement.
+- Remain a music-writing application rather than becoming a digital audio
+  workstation: multitrack audio production, effect chains, mixing, and audio
+  mastering are outside the product's purpose.
+- Consider purpose-built audio capture for transcription as a future input
+  method. Recorded material should be converted into editable notation and
+  tablature rather than becoming an audio-production track.
 - Treat partial measures, pickups, and their complementary endings as musical
   structure rather than hidden rests.
 - Offer scale and harmony guidance as advice only; never prevent the entry of
