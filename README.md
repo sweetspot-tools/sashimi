@@ -1,0 +1,18 @@
+# Score
+
+Score is a Linux-first professional application for writing, reading, arranging,
+and playing musical notation and tablature.
+
+The repository currently contains the product vision, specifications, design
+decisions, and public project notes. Implementation will begin only after the
+relevant specifications have been discussed and approved.
+
+## Documentation
+
+- `docs/vision/` — product direction and boundaries
+- `docs/specs/` — approved feature specifications
+- `docs/decisions/` — architectural and product decisions
+- `notes/` — general notes suitable for publication
+
+Research concerning third-party software is kept under `private/`, which is
+excluded from version control.

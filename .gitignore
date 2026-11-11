@@ -1,0 +1,13 @@
+# Private research and references to third-party software
+/private/
+
+# Local editor and operating-system files
+.idea/
+.vscode/
+*~
+.DS_Store
+
+# Generated files
+/build/
+/dist/
+/tmp/
