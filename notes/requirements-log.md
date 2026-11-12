@@ -187,6 +187,11 @@ commitments.
 - For REAPER, evaluate its built-in control interfaces and its scripting and
   extension facilities as candidate native adapters. No mechanism is chosen
   yet.
+- REAPER's web interface is the leading candidate for a first prototype. Its
+  request protocol appears to report transport state, time position, beat and
+  measure position, markers, and regions, and to accept seek commands. It
+  appears to be polled rather than pushed. It does not appear to list the full
+  tempo map, so reading and writing that map needs further research.
 - Do not commit to a mechanism for any DAW until its documentation has been
   read and a small prototype has proven it can report and set the required
   information.
