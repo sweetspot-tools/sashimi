@@ -3,6 +3,13 @@
 This is the public, evolving record of product requirements. Detailed designs
 will live in `docs/specs/` after discussion and approval.
 
+## Status of this document
+
+All points in this log are discovery notes. They remain subject to
+re-evaluation, further research, detailed design, and explicit approval. Their
+presence here does not make them final specifications or implementation
+commitments.
+
 ## Editing and presentation
 
 - Professional notation and tablature editing on Linux.
