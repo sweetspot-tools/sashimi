@@ -70,6 +70,35 @@ will live in `docs/specs/` after discussion and approval.
   accepted, rejected, or selectively applied without bypassing musical
   validation and undo history.
 
+### Initial exchange model
+
+- Begin collaboration with a portable change-package file rather than requiring
+  accounts, a server, or simultaneous network access.
+- A change package records the project identity, base revision, author,
+  timestamp, semantic musical operations, structural changes, and comment
+  threads; it should not need to contain a duplicate of the entire score.
+- Opening a change package presents a musical preview before anything is
+  applied. Users may inspect and later selectively accept or reject changes.
+- If the recipient's project no longer matches the package's base revision,
+  identify conflicts by musical object and section instead of silently applying
+  changes at stale positions.
+- Treat change packages as untrusted input: validate structure, references,
+  limits, and supported operations before showing or applying them.
+
+### Future synchronized collaboration
+
+- Support project exchange through ordinary synchronized folders and
+  drive-compatible storage without making a particular service mandatory.
+- Detect concurrent file revisions and preserve both sides when safe automatic
+  reconciliation is not possible.
+- Plan a separate real-time collaboration layer in which multiple people who
+  have the same project open can compose, comment, and observe remote edits.
+- A future collaboration server must synchronize semantic musical operations,
+  presence, selections, and comments while preserving offline edits and
+  deterministic conflict handling.
+- Keep both drive synchronization and real-time collaboration optional; local
+  projects and portable change packages remain fully supported.
+
 ## File handling
 
 - Read modern and legacy score and tablature formats directly.
