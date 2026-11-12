@@ -78,7 +78,10 @@ will live in `docs/specs/` after discussion and approval.
   timestamp, semantic musical operations, structural changes, and comment
   threads; it should not need to contain a duplicate of the entire score.
 - Opening a change package presents a musical preview before anything is
-  applied. Users may inspect and later selectively accept or reject changes.
+  applied.
+- From the first change-package version, provide `Apply all` together with
+  selective acceptance or rejection of individual changes and coherent change
+  groups.
 - If the recipient's project no longer matches the package's base revision,
   identify conflicts by musical object and section instead of silently applying
   changes at stale positions.
