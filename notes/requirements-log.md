@@ -153,6 +153,44 @@ commitments.
   keep their projects consistent, so a bar in Score corresponds to the same bar
   in the DAW project.
 
+### Connecting and controlling the link
+
+- Provide an explicit user action, for example `Connect and sync tempo map and
+  bar grid`, rather than starting synchronization silently.
+- Show the link state at all times: disconnected, connected, synchronized, or
+  diverged.
+- Detect when the two projects diverge, for example after a tempo or meter
+  change on either side. Show where they diverge and let the user choose how to
+  resolve it.
+- Let the user turn synchronization off at any moment. Score then keeps its own
+  tempo map and bar grid untouched.
+
+### Repeats on the DAW timeline
+
+- The DAW timeline is linear. Repeats, endings, and linked section instances
+  appear unrolled there, so each pass is laid out in performance order.
+- Score maps each DAW position back to a written measure and to the pass
+  number. Following the DAW cursor through a repeat therefore highlights the
+  correct written measure on every pass.
+- Moving the playback position in Score to a written measure on a particular
+  pass moves the DAW cursor to the matching unrolled position.
+
+### Connection layers
+
+- Use two layers. A universal layer carries transport and position and works
+  with any DAW that speaks standard MIDI synchronization. A per-DAW adapter
+  layer carries what the universal layer cannot, such as the full tempo map,
+  meter, bar grid, and markers.
+- Standard MIDI synchronization alone is expected to be insufficient for the
+  tempo map, meter, and section exchange. This must be confirmed during
+  research.
+- For REAPER, evaluate its built-in control interfaces and its scripting and
+  extension facilities as candidate native adapters. No mechanism is chosen
+  yet.
+- Do not commit to a mechanism for any DAW until its documentation has been
+  read and a small prototype has proven it can report and set the required
+  information.
+
 ### Information to exchange
 
 - Tempo map, including tempo changes.
@@ -166,11 +204,12 @@ commitments.
 
 - Which side owns the tempo map and measure grid by default, and how the user
   switches that ownership.
-- How divergence is detected and shown when either project changes while the
-  link is active.
-- How repeats and detached track structures map onto a linear DAW timeline.
-- How the link behaves when the DAW and Score run on different machines, since
-  some of these DAWs may not run on Linux.
+- How detached track structure groups map onto the unrolled DAW timeline.
+- Whether Score itself should also run on macOS and Windows, since some of
+  these DAWs may not run on Linux. The alternative is a network link between
+  Score on Linux and a DAW on another machine. Direction under consideration:
+  keep the core and the DAW link portable so more platforms stay possible,
+  without committing to additional ports yet.
 - Which connection mechanism each DAW offers, and what each one can and cannot
   report. This needs research before any design is approved.
 
