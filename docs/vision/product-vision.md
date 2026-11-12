@@ -26,6 +26,11 @@ It is not a general scorewriter with tablature added as a secondary display.
 - Remain a music-writing application rather than becoming a digital audio
   workstation: multitrack audio production, effect chains, mixing, and audio
   mastering are outside the product's purpose.
+- Link and synchronize with the major digital audio workstations without
+  becoming one. REAPER is the essential first target. Cubase, Pro Tools,
+  Logic, and Ableton follow. While the DAW plays or records, the score follows
+  it. When the DAW position moves, the score position moves with it. Both
+  sides exchange the timing information needed to keep their projects aligned.
 - Consider purpose-built audio capture for transcription as a future input
   method. Recorded material should be converted into editable notation and
   tablature rather than becoming an audio-production track. Source audio is
