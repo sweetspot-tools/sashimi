@@ -51,6 +51,25 @@ will live in `docs/specs/` after discussion and approval.
 - Prevent recursive section references and other cycles that cannot be expanded
   into a deterministic score or playback timeline.
 
+## Collaboration and review
+
+- Record authorship for meaningful musical and structural changes so users can
+  understand who changed what, where, and when.
+- Provide a musical revision view that compares notes, rhythms, techniques,
+  structure, layout, track settings, and metadata rather than showing only a
+  raw project-file diff.
+- Allow comments and discussion threads to be anchored to stable musical
+  objects, selected ranges, tracks, sections, or the whole score rather than to
+  fragile screen coordinates.
+- Support comment resolution and reopening while preserving the discussion
+  history.
+- Keep attribution, revision metadata, and comments usable in an offline local
+  project. Future network synchronization and real-time collaboration must be
+  optional layers over the same model.
+- Design review operations so a proposed change can eventually be inspected,
+  accepted, rejected, or selectively applied without bypassing musical
+  validation and undo history.
+
 ## File handling
 
 - Read modern and legacy score and tablature formats directly.

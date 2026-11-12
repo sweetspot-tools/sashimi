@@ -40,6 +40,9 @@ It is not a general scorewriter with tablature added as a secondary display.
 - Launch AI capabilities through connectors for established external
   assistants, while keeping the architecture open to other cloud and local
   providers.
+- Support collaborative composition and review through musical revision
+  history, authorship, and comments that remain meaningful offline and do not
+  require a proprietary hosting service.
 - Keep the complete notation, tablature, editing, file-handling, and playback
   experience usable offline without paid services, online libraries, accounts,
   or proprietary content subscriptions.
