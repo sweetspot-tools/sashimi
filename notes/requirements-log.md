@@ -6,9 +6,17 @@ will live in `docs/specs/` after discussion and approval.
 ## Editing and presentation
 
 - Professional notation and tablature editing on Linux.
+- Optimize the primary entry workflow for musicians who think in strings,
+  frets, techniques, tunings, and tablature, while maintaining synchronized
+  professional standard notation.
+- Treat tablature and notation as two editable views of shared musical meaning,
+  not as a primary score plus a decorative derived staff.
 - A vertical score view is sufficient for the first usable version.
 - Parts may have independent visual and structural repetitions, coordinated by
   an explicit shared performance timeline.
+- Tracks share an arrangement structure by default. Users may detach selected
+  tracks into independent structure groups, then align those groups through
+  explicit synchronization points and playback diagnostics.
 - Avoid permanently visible side panels and dense global tool palettes when an
   operation can be expressed in the score's immediate context.
 - When playback is stopped and a measure has editing focus, show a small,
@@ -21,6 +29,27 @@ will live in `docs/specs/` after discussion and approval.
   at the selection boundaries and asks for the repeat count.
 - Keep the repeat count directly editable without requiring the closing repeat
   marker to be deleted and recreated.
+- Make toolbar contents and ordering user-configurable. Tools removed from a
+  toolbar remain available through searchable commands and optional keyboard
+  shortcuts.
+- Provide focused default toolbar profiles without assuming that every musician
+  needs every notation or technique control permanently visible.
+
+## Sections and reusable musical material
+
+- Allow a selected range of measures to become a named section.
+- Allow a section to appear multiple times as linked instances. All instances
+  reference the same musical material, so editing any one updates every linked
+  occurrence consistently.
+- Distinguish linked section instances from repeat notation: a linked instance
+  is visible editable material at another location, while a repeat changes the
+  performance path through written material.
+- Provide an explicit `Detach` operation that turns one linked occurrence into
+  an independent editable copy without changing the other instances.
+- Make linking state and propagation scope visible before edits are applied,
+  and keep linking, detaching, and propagated changes fully undoable.
+- Prevent recursive section references and other cycles that cannot be expanded
+  into a deterministic score or playback timeline.
 
 ## File handling
 

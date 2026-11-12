@@ -5,6 +5,10 @@ notation and tablature. It should combine precise engraving, direct editing,
 reliable MIDI playback, broad file compatibility, and composition assistance
 without constraining the musician.
 
+Score is tablature-first in its primary editing workflow while treating
+standard notation as a first-class, synchronized, professional representation.
+It is not a general scorewriter with tablature added as a secondary display.
+
 ## Initial direction
 
 - Begin with a polished vertical score view.
@@ -14,6 +18,9 @@ without constraining the musician.
   format.
 - Support independently structured parts while retaining a coherent shared
   playback timeline.
+- Let tracks share an arrangement structure by default, then allow selected
+  tracks to detach into independent structure groups connected by explicit
+  synchronization points.
 - Prioritize dependable MIDI playback; instrument and amplifier simulation is
   not an initial requirement.
 - Remain a music-writing application rather than becoming a digital audio
