@@ -130,6 +130,58 @@ commitments.
 - Provide reliable MIDI scheduling, routing, and library integration.
 - Keep notation semantics independent from optional sound-generation systems.
 
+## DAW linking and synchronization
+
+- Let Score connect to a running digital audio workstation and stay in sync
+  with it. The link is optional. Score remains complete without it.
+- Priority order for supported DAWs: REAPER first and essential, then Cubase,
+  Pro Tools, Logic, and Ableton. REAPER is the reference implementation. The
+  others come after it.
+- Design the link around a DAW-neutral interface with one adapter per DAW, so
+  adding a DAW does not change the score model.
+
+### What synchronized means
+
+- Transport follow: when the user presses play or record in the DAW, the score
+  scrolls in the Score window in time with it. Stop and pause are followed too.
+- Position follow: when the user moves the DAW playback cursor, for example
+  back to an earlier bar in the REAPER project, the Score playback position
+  moves with it.
+- The position link works in both directions. Moving the playback position in
+  Score moves the DAW cursor.
+- Project alignment: the two applications exchange the information needed to
+  keep their projects consistent, so a bar in Score corresponds to the same bar
+  in the DAW project.
+
+### Information to exchange
+
+- Tempo map, including tempo changes.
+- Meter and measure boundaries, including pickups and exceptional measures.
+- Mapping between score measures and DAW time, so a position in one is a
+  position in the other.
+- Section names and markers, where the DAW supports them.
+- Loop and selection ranges, where the DAW supports them.
+
+### Open questions
+
+- Which side owns the tempo map and measure grid by default, and how the user
+  switches that ownership.
+- How divergence is detected and shown when either project changes while the
+  link is active.
+- How repeats and detached track structures map onto a linear DAW timeline.
+- How the link behaves when the DAW and Score run on different machines, since
+  some of these DAWs may not run on Linux.
+- Which connection mechanism each DAW offers, and what each one can and cannot
+  report. This needs research before any design is approved.
+
+### Boundaries
+
+- Linking does not turn Score into a DAW. Score does not host, record, or mix
+  audio for this feature.
+- The link must not require accounts, paid services, or network access beyond
+  what the user sets up between their own applications.
+- If the DAW disconnects, Score keeps working as a standalone application.
+
 ## Product boundaries
 
 - Score is a notation and composition application, not a digital audio
