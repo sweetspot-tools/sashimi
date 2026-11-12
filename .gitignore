@@ -11,3 +11,6 @@
 /build/
 /dist/
 /tmp/
+
+# Local visual brainstorming sessions
+/.superpowers/

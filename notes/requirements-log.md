@@ -9,6 +9,18 @@ will live in `docs/specs/` after discussion and approval.
 - A vertical score view is sufficient for the first usable version.
 - Parts may have independent visual and structural repetitions, coordinated by
   an explicit shared performance timeline.
+- Avoid permanently visible side panels and dense global tool palettes when an
+  operation can be expressed in the score's immediate context.
+- When playback is stopped and a measure has editing focus, show a small,
+  unobtrusive contextual handle. Hide it when the measure loses focus or
+  playback starts.
+- Clicking the measure handle opens a compact editor for properties including
+  tempo from that point, meter, and exceptional measure duration. The handle
+  itself should not permanently display those values.
+- Applying a repeat command to a multi-measure selection places repeat markers
+  at the selection boundaries and asks for the repeat count.
+- Keep the repeat count directly editable without requiring the closing repeat
+  marker to be deleted and recreated.
 
 ## File handling
 
