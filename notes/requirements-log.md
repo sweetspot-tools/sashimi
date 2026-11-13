@@ -174,6 +174,28 @@ commitments.
   import/export workflow.
 - Before a lossy save, show what will be deleted, approximated, flattened, or
   otherwise represented differently.
+- Keep ordinary Save associated with the opened format and version; require an
+  explicit semantic loss review when that target cannot represent current work.
+- Preserve uninterpreted source data for conservative same-format round trips
+  until an edit invalidates its association.
+- Maintain a complete native working state for lossy external formats and offer
+  it when the source is reopened. Never automatically delete a native state
+  containing exclusive edits.
+- Keep crash recovery separate from document revision history.
+- Let the user's creation preference choose versioned or unversioned documents.
+  A document created as versioned remains so until an explicit destructive
+  detach operation removes its history.
+- Provisionally package the current native state and a bounded Git history in
+  one portable Score document; exact storage and shallow-history mechanics
+  remain under discussion.
+- Fetch automatically when a private remote exists, but never apply or merge
+  remote changes without an explicit user decision.
+- Require private remotes, explicit invitations, acceptance, and owner-defined
+  collaboration permissions. Never store credentials in project files.
+- A collaborator detaching a copy creates an independent identity without
+  changing the remote. An owner deleting versioning also deletes the remote and
+  revokes access, while already downloaded copies remain outside Score's
+  control.
 
 ## Musical model
 
