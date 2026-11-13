@@ -238,6 +238,20 @@ shared definition and therefore every occurrence. Each occurrence has a stable
 instance path for editing, playback, timestamp calculation, and reverse mapping
 while entities in the shared definition retain their shared identities.
 
+Each song-section definition has an explicit editing state: `editable` or
+`frozen`. Freezing protects material considered complete from accidental
+changes. Because the state belongs to the shared definition, every linked
+occurrence presents the same frozen state. While frozen, notes, rests,
+techniques, markers, group segments, measures, meter, repeats, endings, and
+other section-internal content or structure cannot be changed. Rejected edits
+leave the score untouched and report that the section must first be unlocked.
+
+Freezing is an editing safeguard, not an authorization or security boundary.
+Freeze and unfreeze changes are saved in the project, attributed in revision
+history, atomic, and undoable. They do not prevent score-level arrangement
+operations that leave the shared definition unchanged: a frozen occurrence may
+still be moved, swapped, linked-duplicated, or removed from the arrangement.
+
 Arrangement operations are explicit and transactional:
 
 - Move changes one instance's position in the global arrangement.
@@ -245,13 +259,15 @@ Arrangement operations are explicit and transactional:
 - Linked duplicate adds another occurrence of the same definition.
 - Duplicate as variation deep-copies the section definition, every group
   segment, and all track content into a new independently named definition and
-  adds its first occurrence to the arrangement.
+  adds its first occurrence to the arrangement. The new variation starts
+  editable even when its source is frozen; the source remains unchanged.
 - A variation retains provenance metadata identifying its source definition and
   source revision for later comparison, but no live propagation link.
 - Delete occurrence removes one occurrence without deleting a definition still
   used elsewhere.
 - Full detachment copies the definition, every group segment, and all track
-  content so the selected occurrence becomes an independent song section.
+  content so the selected occurrence becomes an independent song section. The
+  detached copy starts editable while the source retains its state.
 - Selective detachment copies content only for selected tracks while leaving
   the global section, group segments, and remaining track content linked.
 - Every operation is atomic and fully undoable.

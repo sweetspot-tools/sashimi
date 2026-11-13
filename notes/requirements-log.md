@@ -41,6 +41,29 @@ commitments.
   shortcuts.
 - Provide focused default toolbar profiles without assuming that every musician
   needs every notation or technique control permanently visible.
+- Insert multi-voice or multi-track clipboard content using one common maximum
+  time span so every involved part remains aligned.
+- Map paste destinations deterministically. Preserve source tracks in the same
+  score unless the user selects destinations; require explicit mapping for
+  differing track counts and prioritize musical pitch over literal string/fret
+  position when tunings differ.
+- Treat tuplets, irregular rhythmic groups, and grace-note groups as atomic
+  selections. Visibly expand partial selections, and shorten or remove crossing
+  sustained entities without inventing new note attacks.
+- Distinguish clearing a beat, which preserves its time, from deleting its
+  rhythmic event, which closes the gap only within the same measure.
+- Preserve measure slices in multi-measure content paste without creating new
+  measures. Reject the whole operation if the destination lacks enough
+  measures; structural paste remains the explicit way to add measures.
+- Keep structural measure blocks inside one global section and expand partial
+  selections to contain complete repeat and alternate-ending constructs.
+- Reject commands prepared for stale score revisions. Recompute transparently
+  only when identities, scope, effects, and diagnostics remain unchanged.
+- Let the command engine compute impact and a central policy require previews
+  for hidden or risky effects; ordinary visible edits remain immediate.
+- Use typed selections and semantic commands as the canonical editing model.
+  Keep a future persistent-mode workflow possible as an advanced profile over
+  the same commands, rather than implementing separate editing semantics.
 - Prefer a discreet hybrid time display: show current elapsed time and total
   duration in transport controls, and show absolute elapsed time only on
   important markers and synchronization points.
@@ -75,6 +98,16 @@ commitments.
   an independent editable copy without changing the other instances.
 - Make linking state and propagation scope visible before edits are applied,
   and keep linking, detaching, and propagated changes fully undoable.
+- Allow a section definition to be frozen and explicitly unfrozen so completed
+  material cannot be changed accidentally. The state applies to every linked
+  occurrence, is saved, visible, attributable, and undoable, but is not a
+  security permission.
+- While frozen, reject all edits to the section's internal musical content,
+  markers, and structure without partial mutation. Keep arrangement-only
+  operations such as move, swap, linked duplication, and occurrence deletion
+  available.
+- A variation or fully detached copy made from a frozen section starts editable
+  without changing or unlocking the source.
 - Give every structure group a segment in every global section. Groups or
   tracks that do not play use correctly timed silence rather than disappearing
   from the arrangement.
