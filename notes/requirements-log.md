@@ -41,13 +41,33 @@ commitments.
   shortcuts.
 - Provide focused default toolbar profiles without assuming that every musician
   needs every notation or technique control permanently visible.
+- Prefer a discreet hybrid time display: show current elapsed time and total
+  duration in transport controls, and show absolute elapsed time only on
+  important markers and synchronization points.
+- Treat displayed timestamps as values derived from the compiled structure and
+  tempo map. Recalculate them after tempo, repeat, or structural edits.
+- When a written marker is repeated, the linear performance timeline shows each
+  occurrence with its own timestamp; the written score shows the timestamp for
+  the currently selected or playing pass.
 
 ## Sections and reusable musical material
 
-- Allow a selected range of measures to become a named section.
-- Allow a section to appear multiple times as linked instances. All instances
-  reference the same musical material, so editing any one updates every linked
-  occurrence consistently.
+- Treat a named song section as a global part of the composition's form, such
+  as an intro, verse, chorus, or solo. It contains the corresponding material
+  for every structure group and track.
+- Allow a section to appear multiple times as linked instances in the global
+  arrangement. All instances reference the same musical material, so editing
+  any one updates every linked occurrence consistently.
+- Allow section instances to be moved, swapped, duplicated, and removed as
+  complete arrangement blocks without copying and pasting disconnected measure
+  content.
+- Offer both `Duplicate linked`, which creates another occurrence of the same
+  definition, and `Duplicate as variation`, which creates an independently
+  editable named section based on the original.
+- Retain historical provenance from a variation to its source section for
+  comparison, without keeping an automatic propagation link.
+- Moving or swapping a song section always applies to the complete section and
+  all structure groups; it is not a track-local operation.
 - Distinguish linked section instances from repeat notation: a linked instance
   is visible editable material at another location, while a repeat changes the
   performance path through written material.
@@ -55,8 +75,13 @@ commitments.
   an independent editable copy without changing the other instances.
 - Make linking state and propagation scope visible before edits are applied,
   and keep linking, detaching, and propagated changes fully undoable.
-- Prevent recursive section references and other cycles that cannot be expanded
-  into a deterministic score or playback timeline.
+- Give every structure group a segment in every global section. Groups or
+  tracks that do not play use correctly timed silence rather than disappearing
+  from the arrangement.
+- Do not allow song sections to contain other song-section instances in the
+  initial model; section instances occur only in the top-level arrangement.
+- Keep reusable track-local phrases conceptually distinct from global song
+  sections; specify local linked fragments separately at a later stage.
 
 ## Collaboration and review
 
