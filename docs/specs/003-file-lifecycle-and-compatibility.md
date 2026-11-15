@@ -342,11 +342,11 @@ named checkpoints, comments, selective revert, semantic merge, permissions,
 and experiments.
 
 Experiments are persistent semantic change sets scoped to a section, track set,
-time range, structure group, or whole score. Distinct experiment groups combine
-when their scopes do not conflict; variants inside one group are mutually
-exclusive and use `Original`, `A`, `B`, `C` labels with optional names. The
-active combination is personal workspace state until explicitly published or
-made definitive. The later specification owns their detailed behavior.
+time range, structure group, arrangement, or whole score. Distinct experiment
+groups combine when their effective semantic changes are compatible; variants
+inside one group are mutually exclusive and use `Original`, `A`, `B`, `C`
+labels with optional names. The composition stores one shared active
+combination. The later specification owns their detailed behavior.
 
 ## Security and integrity
 

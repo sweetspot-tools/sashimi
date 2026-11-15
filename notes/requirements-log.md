@@ -235,6 +235,37 @@ commitments.
 - Defer the complete interaction design for named revisions, semantic merge,
   selective revert, permissions, and scoped A/B experiments to a dedicated
   revision specification.
+- Store experiments as shared composition content using semantic differences
+  anchored to immutable bases, not repository branches, stashes, or complete
+  score copies.
+- Allow dynamic alternatives and multiple compatible experiment groups with a
+  single active combination saved in the composition.
+- Keep derivation cumulative within one experiment group while never absorbing
+  other simultaneously active groups.
+- Let an explicitly scoped arrangement experiment move, duplicate, vary,
+  detach, or remove section occurrences and change global markers.
+- Apply linked-section propagation normally inside experiments; changing only
+  one occurrence still requires explicit detachment.
+- Route edits inside an active experiment to that alternative and edits outside
+  its explicit scope to the Original. Require explicit scope extension,
+  including structure-group expansion for duration-changing edits.
+- Keep each alternative stable when the Original changes; updating from the
+  Original is an explicit semantic merge.
+- Present a small contextual square in an experiment scope and open the full
+  alternative selector only on request. Support circular keyboard traversal and
+  synchronized switching during playback.
+- Switch structurally divergent alternatives during playback only at safe
+  shared anchors; otherwise keep the change queued until a common entry or stop.
+- Synchronize the saved active combination through attributable technical
+  commits hidden from musical revision history, and pin its alternatives for
+  local availability.
+- Apply measure and section freezing independently inside each alternative.
+- Consolidate one group through a three-way semantic comparison, named
+  revision, atomic update, and recoverable group closure.
+- Always export the Original. An experiment must be consolidated before it can
+  appear in an external notation, print, MIDI, or future audio result.
+- Require multitrack Standard MIDI and tempo-map-only Standard MIDI export in
+  the first release. Defer audio rendering.
 
 ## Musical model
 
