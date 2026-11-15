@@ -196,6 +196,45 @@ commitments.
   changing the remote. An owner deleting versioning also deletes the remote and
   revokes access, while already downloaded copies remain outside Score's
   control.
+- Keep the current state and four preceding synchronized automatic revisions in
+  a normal versioned composition. Always retain unpushed work and merge data;
+  retrieve older synchronized history from the remote on demand.
+- Keep revision-history objects packed and shallow inside a single-composition
+  file. Named revisions and experiments may become remote-only after sync unless
+  explicitly retained for offline use.
+- Use `.score` for native compositions and `.scorep` for optional portable
+  project exports.
+- Use one private repository per versioned composition. Represent a versioned
+  multicomposition project as a virtual application-managed entity whose
+  project repository pins independently versioned compositions, initially
+  through submodules. Member `.score` files may live anywhere in the user's
+  filesystem and are mapped by stable identity.
+- Discover authorized remote projects and compositions through a private
+  Score-managed catalog or an equivalent restricted manifest scan. Let users
+  materialize remote-only compositions to chosen filesystem paths.
+- Require explicit conversion before an unversioned composition joins a
+  versioned multicomposition project.
+- Keep crash recovery in persistent application state rather than inside the
+  score file or discardable cache; default to three rotating states after two
+  minutes of changed work.
+- Default recovery/native-working-copy storage to 512 MB, configurable through
+  a numeric MB/GB field with a 128 MB minimum. Never evict unrecovered or
+  unsynchronized work merely to satisfy the quota.
+- Create an automatic revision at clean closure only when musical state changed;
+  use periodic checkpoints for recovery rather than history. Permit explicit
+  named revisions and create safety revisions before destructive transitions.
+- Consider a revision synchronized only after upload and verification of the
+  exact remote object. Automatically push new revisions when possible while
+  keeping fetch automatic and integration manual.
+- Support guided hosted Git connections and an advanced arbitrary compatible
+  remote. Protect concurrent opens and external file changes with read-only
+  fallback and semantic comparison rather than silent overwrite.
+- Handle imperfect inputs at three levels: normal open with diagnostics,
+  bounded recovery saved only as a new file, or refusal when fundamental
+  musical structure cannot be established safely.
+- Defer the complete interaction design for named revisions, semantic merge,
+  selective revert, permissions, and scoped A/B experiments to a dedicated
+  revision specification.
 
 ## Musical model
 

@@ -1,6 +1,6 @@
 # Spec 003 — File lifecycle and compatibility
 
-Status: working draft, not approved
+Status: approved on 2026-11-15
 
 ## Intent
 
@@ -10,15 +10,16 @@ understandable before it occurs. A document may optionally include bounded
 version history and connect to a private remote, but ordinary unversioned files
 must remain supported.
 
-This draft records decisions made so far. Storage details, format matrices,
-recovery behavior, and several version-history rules remain open and require
-further discussion before approval.
+This specification records the approved product decisions. Container mechanics
+that are explicitly assigned to a prototype remain implementation-planning
+constraints rather than unresolved product behavior.
 
 ## Goals
 
-- Use ordinary Open, Save, and Save As workflows rather than separate import
-  and export concepts.
-- Preserve the source format and version on ordinary Save.
+- Use ordinary Open, Save, and Save As workflows while making external-format
+  export explicit.
+- Preserve the external source unchanged unless the user explicitly replaces
+  or exports to it.
 - Preserve unsupported source data for conservative round trips when safe.
 - Explain semantic loss by musical object before writing a less capable target.
 - Keep a complete native working state when an external format is lossy.
@@ -51,14 +52,17 @@ Rejected.
 ### Direct open and save with a native working state
 
 Score opens supported formats as documents, remembers their source profile, and
-saves back to that profile unless the user chooses another. A complete native
-working state protects information that the source cannot represent. Chosen.
+uses a complete native state for editing and ordinary Save. Replacing or
+exporting an external source is explicit and receives loss analysis when
+needed. Chosen.
 
-### Central hidden repositories with scattered working files
+### Central hidden document repositories with scattered working files
 
-History lives in application data while user-visible files may live anywhere.
-This separates files from their histories and makes manual exchange and remote
-materialization difficult to understand. Rejected.
+Each composition's history lives only in application data while its visible
+file may live anywhere. This separates the portable composition from its
+history and makes manual exchange difficult to understand. Rejected for
+composition history. An application-managed catalog remains appropriate for
+virtual project metadata and remote discovery.
 
 ### User-visible Git working directories
 
@@ -71,15 +75,24 @@ the default.
 
 One Score container carries the current canonical state and a bounded Git
 history. It is portable and keeps manual file exchange coherent, at the cost of
-file growth and atomic archive rewriting. Provisionally selected; exact
-container and shallow-history mechanics require a prototype.
+file growth and atomic archive rewriting. Chosen for single compositions,
+subject to an early storage prototype.
 
 ## Direct file lifecycle
 
+The native composition extension is `.score`. The optional portable export of
+a virtual multicomposition project uses `.scorep`; it is an interchange and
+backup package, not the authoritative everyday representation of a project.
+Content signatures and registered desktop metadata identify both formats in
+addition to their extensions.
+
 - Open detects the format from content as well as extension and never rewrites
   the source merely by opening it.
-- Save retains the source format and version.
-- Save As selects another supported format or version.
+- Save updates the authoritative native working state.
+- Save As creates a native document or selects another supported format and
+  version; export may explicitly replace the remembered external source.
+- When the source adapter is read-only, the first Save becomes Save As, offers
+  supported native and external targets, and never overwrites the source.
 - A lossy write never proceeds silently.
 - A failed write leaves the previous file intact.
 - Writes use a verified temporary output and atomic replacement where the
@@ -119,6 +132,9 @@ An external document may have an associated complete native working copy.
 Association uses document identity where available, together with source path,
 content fingerprint, and source revision metadata.
 
+- After the user begins editing, the native working copy is the authoritative
+  working state. The external source remains unchanged until an explicit Save
+  As or export.
 - Reopening the external file offers the newer native working state when one
   exists.
 - Restarting from the external file does not immediately delete the previous
@@ -133,11 +149,48 @@ content fingerprint, and source revision metadata.
 - Settings expose size, last use, protection, conversion to a permanent native
   document, and selective or complete cleanup.
 
+If the external source changes while its native working state is open, Score
+suspends ordinary saving and offers a semantic comparison, merge, save as a
+separate copy, or explicit rejection of the external change. It never silently
+chooses one state.
+
 ## Recovery
 
 Crash recovery is distinct from version history. Unversioned documents may
-still use a small rotating set of temporary recovery states. Recovery entries
-are removed after verified clean closure according to a separate policy.
+still use a small rotating set of temporary recovery states.
+
+- Recovery data lives in Score's persistent application-state area, not in the
+  document and not in an ordinary discardable cache.
+- The initial default is three rotating states captured after two minutes of
+  changed work.
+- Recovery entries are deleted after a verified clean save and closure.
+- Entries surviving an abnormal termination are offered on reopen and retained
+  for a configurable period, initially 30 days.
+- Interval, state count, and retention are user preferences; recovery snapshots
+  never become visible musical revisions.
+- Recovery and clean native working copies share an application-storage quota
+  initially set to 512 MB. Settings provide a numeric value with MB or GB as
+  the unit and enforce an initial minimum of 128 MB.
+- Settings show total and categorized use and permit safe global or selective
+  cleanup. Score evicts the oldest clean, regenerable, and least recently used
+  entries first. Unrecovered changes, unsynchronized data, and the three active
+  recovery states are never removed merely to meet the quota, which may
+  therefore be exceeded temporarily.
+
+## Imperfect and damaged inputs
+
+Score uses three handling levels:
+
+- A structurally valid file with unsupported constructs opens normally; unknown
+  data is preserved where possible and diagnostics identify affected objects.
+- A locally damaged but bounded file opens in recovery mode. Uncertain or
+  reconstructed regions remain visible, and the result can be saved only to a
+  new file.
+- A file whose fundamental structure, timing, or identities cannot be
+  established safely is not opened for editing. Score provides a report and
+  may offer separate future recovery tools.
+
+Score never invents notes, durations, or structural intent silently.
 
 ## Optional versioning
 
@@ -152,11 +205,45 @@ created as versioned or unversioned.
   simple toggle.
 - Re-enabling versioning after removal begins a new, unrelated history.
 
-The provisional container design stores canonical deterministic musical data
-and an embedded packed Git repository. History is bounded by a document policy
-copied from the creator's preferences. The limit counts saved automatic
-revisions, not individual editing commands. Exact treatment of named revisions,
-active branches, merge bases, shallow boundaries, and size caps remains open.
+The container stores canonical deterministic musical data and a packed shallow
+Git repository. The default local safety window contains the current state plus
+four preceding synchronized automatic revisions. The creator may configure the
+window when creating the document.
+
+Periodic recovery checkpoints are not musical revisions. By default, Score
+creates one automatic revision when a changed composition is closed cleanly;
+multiple saves within that editing session are therefore compacted into that
+revision. The user may create an intermediate named revision explicitly. Score
+also creates a safety revision before applying remote changes, restoring an
+older state, converting data, or performing another operation that could
+replace substantial work. Confirmed crash recovery becomes a revision marked
+as recovered when the user accepts and saves it. Identical states never produce
+duplicate revisions.
+
+A revision is synchronized only after its commit has been uploaded and Score
+has verified that the intended remote reference resolves to that exact object.
+A local save, a fetch, or an attempted but unconfirmed push does not qualify.
+New revisions are pushed automatically when a remote is available; failed or
+offline pushes remain local and protected until later confirmation.
+
+The local container also retains, irrespective of that window:
+
+- every revision not yet present on the remote;
+- active local branch tips and data required to complete an in-progress merge;
+- named revisions when no remote can recover them;
+- objects explicitly marked available offline.
+
+When a remote exists, older synchronized automatic and named revisions may be
+remote-only. The document retains their identity and descriptive metadata and
+downloads their content on demand. Unused synchronized experiments follow the
+same rule. After successful push, Score repacks and returns to the ordinary
+window. Offline or unpushed work may therefore grow the file temporarily and
+must never be removed merely to satisfy a size target.
+
+The format target is a normal composition file well below several megabytes,
+with storage measured by an early prototype against realistic edit histories.
+The current state is directly readable for fast opening; packed history loads
+only when needed and is stored without redundant archive recompression.
 
 ## Detaching and deleting version history
 
@@ -187,10 +274,41 @@ Remotes are optional and exist only for versioned documents or projects.
 - Available remote changes activate a discreet indicator showing authors,
   revisions, and affected musical areas.
 - Applying, merging, or selectively accepting remote changes is always manual.
+- Guided connections initially cover the selected mainstream hosted Git
+  providers. An advanced connection accepts an arbitrary compatible Git remote.
 
-The organization of one library remote, per-document repositories, projects,
-and possible repository references remains provisional. Product behavior must
-be specified before choosing submodules or another Git mechanism.
+Opening the same local `.score` concurrently is guarded by an application lock.
+A second opener defaults to read-only. If another process changes the file on
+disk, Score suspends ordinary replacement and offers semantic comparison,
+merge, save as a separate copy, or explicit rejection of the external state.
+
+Each versioned composition has one independent private repository and remote.
+A multicomposition project is a virtual entity materialized in Score's
+persistent application data rather than a required directory or user-visible
+project file. Its private project repository stores project metadata and pins
+exact revisions of independently versioned compositions through repository
+references, initially expected to use submodules. Score maps each composition's
+stable identity to a `.score` file that may live anywhere in the user's file
+system; it does not require an ordinary visible submodule checkout.
+
+A private catalog repository maintained by Score, or an equivalent scan limited
+to repositories explicitly authorized by the user, discovers project and
+composition manifests. After installation and provider authentication, the
+library can show remote-only projects and compositions. The user chooses where
+to download each composition; Score then updates its identity-to-path mapping.
+Provider authorization must be limited to granted repositories.
+
+Adding an already versioned composition preserves its repository, history, and
+identity. Adding an unversioned composition requires explicit conversion to a
+versioned composition first. Removing a composition removes only the project
+reference; duplicating it as a new composition assigns a new identity and
+repository while retaining non-propagating provenance.
+
+The `.scorep` export may carry project metadata and the material needed for
+manual interchange or backup. It is never the live project's authority: the
+project repository is authoritative and the local library is its application
+materialization. Export policy for embedding or referencing member `.score`
+files is left to the container prototype.
 
 ## Adapter capability profiles
 
@@ -203,11 +321,32 @@ Every adapter declares independently whether it can:
 - provide loss analysis;
 - validate its output by re-reading it.
 
-The first release targets direct read and version-selectable write for the
-primary modern and legacy tablature family. Additional legacy editor formats
-are accepted as read-only migration sources initially. Exact products,
-versions, licenses, test corpora, and mappings belong in ignored private
-research, not this public specification.
+The first release requires direct reading across the selected modern and legacy
+tablature families. Required writers cover the most important legacy target,
+the current modern targets, and the current native formats of selected external
+editors. One intermediate legacy target and historical editor formats are
+read-only. Exact products, versions, licenses, test corpora, and mappings belong
+in ignored private research, not this public specification.
+
+Every required writer is tested by re-reading its output, by independent
+parsers where available, and by the original target application. Compatibility
+means valid read/write behavior and semantic fidelity for representable
+features; impossible mappings require explicit loss analysis rather than silent
+omission.
+
+## Revision-system boundary
+
+This specification defines persistence requirements for revision objects but
+not their complete interaction design. A later revision specification defines
+named checkpoints, comments, selective revert, semantic merge, permissions,
+and experiments.
+
+Experiments are persistent semantic change sets scoped to a section, track set,
+time range, structure group, or whole score. Distinct experiment groups combine
+when their scopes do not conflict; variants inside one group are mutually
+exclusive and use `Original`, `A`, `B`, `C` labels with optional names. The
+active combination is personal workspace state until explicitly published or
+made definitive. The later specification owns their detailed behavior.
 
 ## Security and integrity
 
@@ -222,30 +361,15 @@ research, not this public specification.
 - Verify newly written containers and repositories before replacing the prior
   file.
 
-## Open questions for the next discussion
+## Remaining decisions
 
-- Should imperfect files open partially with diagnostics, in recovery mode, or
-  fail as a whole for each class of corruption?
-- Which revision types are exempt from the automatic-history limit?
-- Should history also have a byte-size ceiling, and how do count and size
-  limits interact?
-- How is a bounded embedded Git history represented without breaking shared
-  commit identities and future merges?
-- What exactly is stored in a single-document container versus a multibranch or
-  multicomposition project container?
-- How does a single document join a project while preserving its provenance and
-  history?
-- Is the remote topology one repository per document, one repository per
-  project, one private library index, or a hybrid?
-- How are named checkpoints, experiments, comments, selective reverts, and
-  conflict resolution divided between this spec and a later revision spec?
-- What are the initial read/write guarantees for every privately documented
-  adapter version?
-- What defaults apply to recovery retention and native external working-copy
-  quotas?
+- Validate packed shallow-history size, save latency, and integrity through a
+  prototype before fixing container details.
+- Validate project repository references, catalog discovery, and `.scorep`
+  interchange through the same prototype before fixing container details.
 
-## Approval gate
+## Approval
 
-This document is deliberately incomplete and not approved. It must not be used
-as authorization to implement the file format, adapters, embedded repository,
-remote synchronization, or destructive history operations.
+Approved for implementation planning on 2026-11-15. The storage and project
+prototypes listed under Remaining decisions must produce evidence before their
+container mechanics are fixed or production implementation begins.
