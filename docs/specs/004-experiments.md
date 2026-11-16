@@ -208,8 +208,8 @@ active alternative.
   resulting Original.
 
 Freeze is an editing safeguard, not access control. Every collaborator with
-write access to the composition may freeze and unfreeze material; read-only
-collaborators may do neither.
+edit access to the composition may freeze and unfreeze material; collaborators
+with view-only or comment-only access may do neither.
 
 ## Collaboration and persistence
 
@@ -217,11 +217,12 @@ All experiment groups and alternatives belong to the `.score` document. There
 are no local-only or remote-only classes of experiment.
 
 - Everyone who can open the document can see its experiments.
-- Everyone with whole-document write access may create, modify, freeze,
+- Everyone with whole-document edit access may create, modify, freeze,
   consolidate, or remove them.
 - All operations are attributed in revision history.
-- Whole-document read and write permissions are the only authorization levels
-  required here.
+- Whole-document view, comment, edit, and owner permissions are the only
+  authorization levels required here. Comment access does not change musical
+  or experiment content.
 - A synchronized but inactive experiment may be remote-only under Spec 003's
   bounded local-history rules, but it remains shared composition content and is
   fetched when selected.

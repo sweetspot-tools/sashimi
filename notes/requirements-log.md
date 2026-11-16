@@ -41,6 +41,17 @@ commitments.
   shortcuts.
 - Provide focused default toolbar profiles without assuming that every musician
   needs every notation or technique control permanently visible.
+- Provide two coherent workspace layouts over the same commands, iconography,
+  terminology, shortcuts, and score view. One emphasizes configurable
+  horizontal toolbars above the score; the other uses a more modern,
+  context-sensitive arrangement.
+- Treat layout selection as an application preference that never changes the
+  document. New tools must remain available in both layouts even when their
+  placement differs, and switching layouts must not feel like changing
+  applications.
+- Use one contemporary visual language for both layouts. The horizontal layout
+  is a spatial and density alternative, not a reproduction of an obsolete
+  visual theme.
 - Insert multi-voice or multi-track clipboard content using one common maximum
   time span so every involved part remains aligned.
 - Map paste destinations deterministically. Preserve source tracks in the same
@@ -152,6 +163,38 @@ commitments.
   changes at stale positions.
 - Treat change packages as untrusted input: validate structure, references,
   limits, and supported operations before showing or applying them.
+- Use .scorec for portable change packages while hiding package mechanics
+  behind Send changes, Changes received, Compare, Accept, Reject, and Reply.
+- Permit multiple consecutive revisions in one package and reply packages
+  without requiring the complete score.
+- Keep comments and .scorec review available without versioning, while
+  reserving permanent history, milestones, remotes, and historical restore for
+  versioned compositions.
+- Show meaningful musical revisions normally and technical repository events
+  only in advanced diagnostics.
+- Compare arbitrary available states and create a new revision for every whole
+  or selective revert rather than rewriting history.
+- Protect every named revision from automatic cleanup.
+- Separate integrated History from pending Changes received.
+- Apply view, comment, edit, and owner permissions to the whole composition;
+  never add per-section or per-track access control.
+- Let the owner choose review-required or direct collaboration. Fetched changes
+  never alter an open composition before explicit local integration.
+- Distinguish remote-verified, locally signed, and merely declared authors.
+- Treat non-technical-musician usability as a gate: ordinary collaboration must
+  not require Git, package, branch, hash, or merge knowledge.
+- Reserve Reject for pending proposals. Reversing an integrated primary change
+  creates a new previewed revision through a Keep my version workflow.
+- Enforce whole-composition roles through protected references and provider
+  policy in guided integrations. State clearly when an arbitrary remote cannot
+  guarantee equivalent server-side protection.
+- Store comment-only and review-state changes as hidden technical commits that
+  do not consume musical-history retention.
+- Make every .scorec self-contained offline for visual and playback comparison
+  of its touched scopes and required structural context.
+- Keep a compact append-only discussion audit in unversioned .score files,
+  separate from unavailable musical history; permanent purge is explicit and
+  destructive.
 
 ### Future synchronized collaboration
 
