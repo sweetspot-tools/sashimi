@@ -9,6 +9,12 @@ Score is tablature-first in its primary editing workflow while treating
 standard notation as a first-class, synchronized, professional representation.
 It is not a general scorewriter with tablature added as a secondary display.
 
+Score should present a familiar musical surface while progressively revealing
+workflows that break existing limitations. It should innovate through what a
+musician can accomplish, not through arbitrary terminology or placement.
+Linux is the primary platform and must receive native-quality rendering,
+performance, MIDI, desktop integration, scaling, and installation.
+
 ## Initial direction
 
 - Begin with a polished vertical score view.
@@ -26,11 +32,11 @@ It is not a general scorewriter with tablature added as a secondary display.
 - Remain a music-writing application rather than becoming a digital audio
   workstation: multitrack audio production, effect chains, mixing, and audio
   mastering are outside the product's purpose.
-- Link and synchronize with the major digital audio workstations without
-  becoming one. REAPER is the essential first target. Cubase, Pro Tools,
-  Logic, and Ableton follow. While the DAW plays or records, the score follows
-  it. When the DAW position moves, the score position moves with it. Both
-  sides exchange the timing information needed to keep their projects aligned.
+- Link and synchronize with major digital audio workstations without becoming
+  one. While the external timeline plays or records, the score follows it.
+  Position changes work in both directions and the applications exchange the
+  timing information needed to keep their projects aligned. Exact product
+  priorities belong in private comparative research.
 - Consider purpose-built audio capture for transcription as a future input
   method. Recorded material should be converted into editable notation and
   tablature rather than becoming an audio-production track. Source audio is

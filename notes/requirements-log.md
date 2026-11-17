@@ -83,6 +83,49 @@ commitments.
 - When a written marker is repeated, the linear performance timeline shows each
   occurrence with its own timestamp; the written score shows the timestamp for
   the currently selected or playing pass.
+- Open fretted-string tracks with synchronized standard notation and tablature
+  visible and editable together by default.
+- Open compositions in Active track view by default, with an immediate Full
+  score view that preserves focus and selection.
+- Default new compositions to Shared structure. Enable independent structure
+  groups explicitly without detaching tracks automatically.
+- Provide written and performance multitrack representations when independent
+  structures exist.
+- Keep performance multitrack read-only for musical editing and return to the
+  corresponding written object for changes.
+- Use a continuous vertical score with automatic system reflow; keep printed
+  page preview separate.
+- Build modern and horizontal workspace profiles from one command, component,
+  icon, and terminology system rather than separate interfaces.
+- Use a tabbed modern sidebar for Notation, Track, Composition, and Review while
+  placing notation tools in configurable upper toolbars in the horizontal
+  profile.
+- Keep command groups, favorites, tab order, and visibility customizable while
+  retaining every command in search, menus, and shortcuts.
+- Place a resizable structural and track overview above a persistent bottom
+  transport. Prototype an exploded group view for independent structures.
+- Defer real-time MIDI recording to a dedicated design rather than implying it
+  through the first transport.
+- Keep insertion, selection, and playback cursors distinct.
+- Show a provisional maximum of three contextual indicator categories at the
+  focused position: structure/events, experiment, and state.
+- Distinguish measure structure, global events, and track events. Treat a
+  same-part instrument change as a track event and simultaneous parts as
+  separate tracks.
+- Treat instrument, tuning, capo, and transposition changes as temporal musical
+  configuration events. Preview pitch-preserving versus position-preserving
+  transformations and reject ambiguous changes inside sustained notes.
+- Prototype optional collapsed automation lanes for continuous musical and MIDI
+  values; exclude general DAW mixing and effect automation.
+- Keep the score light by default under a dark application theme and separate
+  interface scaling, score zoom, and print size.
+- Provide automatic print/PDF pagination in the first release; defer detailed
+  manual engraving controls.
+- Print the full composition, active track, or selected track subset with
+  explicit per-track notation/tab output choices.
+- Keep document musical/shared state separate from personal workspace state.
+- Keep per-track editing visibility personal while storing representation
+  capability in the document and print visibility in explicit output settings.
 
 ## Sections and reusable musical material
 
@@ -327,9 +370,8 @@ commitments.
 
 - Let Score connect to a running digital audio workstation and stay in sync
   with it. The link is optional. Score remains complete without it.
-- Priority order for supported DAWs: REAPER first and essential, then Cubase,
-  Pro Tools, Logic, and Ableton. REAPER is the reference implementation. The
-  others come after it.
+- Keep exact external-application priorities and comparative implementation
+  research private. Public requirements remain adapter-neutral.
 - Design the link around a DAW-neutral interface with one adapter per DAW, so
   adding a DAW does not change the score model.
 
@@ -337,9 +379,8 @@ commitments.
 
 - Transport follow: when the user presses play or record in the DAW, the score
   scrolls in the Score window in time with it. Stop and pause are followed too.
-- Position follow: when the user moves the DAW playback cursor, for example
-  back to an earlier bar in the REAPER project, the Score playback position
-  moves with it.
+- Position follow: when the user moves the external playback cursor back to an
+  earlier bar, the Score playback position moves with it.
 - The position link works in both directions. Moving the playback position in
   Score moves the DAW cursor.
 - Project alignment: the two applications exchange the information needed to
@@ -377,14 +418,9 @@ commitments.
 - Standard MIDI synchronization alone is expected to be insufficient for the
   tempo map, meter, and section exchange. This must be confirmed during
   research.
-- For REAPER, evaluate its built-in control interfaces and its scripting and
-  extension facilities as candidate native adapters. No mechanism is chosen
-  yet.
-- REAPER's web interface is the leading candidate for a first prototype. Its
-  request protocol appears to report transport state, time position, beat and
-  measure position, markers, and regions, and to accept seek commands. It
-  appears to be polled rather than pushed. It does not appear to list the full
-  tempo map, so reading and writing that map needs further research.
+- Evaluate each target application's control interfaces, scripting,
+  extensions, and local protocols as candidate native adapters. No mechanism is
+  chosen until private research and a prototype validate it.
 - Do not commit to a mechanism for any DAW until its documentation has been
   read and a small prototype has proven it can report and set the required
   information.
