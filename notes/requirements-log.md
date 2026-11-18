@@ -365,6 +365,51 @@ commitments.
 
 - Provide reliable MIDI scheduling, routing, and library integration.
 - Keep notation semantics independent from optional sound-generation systems.
+- Ship an embedded cross-platform synthesis engine and offer a lightweight free
+  General MIDI bank by default, with a curated optional bank catalog and an
+  offline bundle. Never embed sound banks in composition files.
+- Allow tracks in one composition to use presets from several installed banks.
+  Store stable sound intent in the document and machine-specific paths,
+  substitutions, and fallback mappings locally.
+- Open with local fallback sounds when a requested bank is absent. Offer
+  trusted catalog downloads through a discreet toast and persistent status;
+  never download a file-provided arbitrary URL.
+- Keep a published owner-controlled playback profile distinct from notation.
+  Let collaborators use local overrides or propose semantic profile changes.
+- Compile a destination-neutral semantic performance plan, then render it to
+  the internal synthesizer, MIDI devices, file export, or future adapters.
+- Support multiple destinations per track with machine-local latency profiles,
+  compensation, calibration, and doubled-monitoring diagnostics.
+- Start ordinary playback at the selection and continue; provide a distinct
+  command that stops at the selection end. Never infer track solo from a
+  musical selection.
+- Reattack notes already sounding at a mid-composition launch point for their
+  remaining duration after reconstructing prior musical state.
+- End loops with a strict release and controller cleanup. Keep a separate
+  practice mode with tempo progression after a configured number of loops.
+- Keep metronome and precount independent. Permit an owner recommendation and a
+  remembered per-user, per-song precount override.
+- Display persistent non-musical temporal-fill symbols in incomplete used
+  voices. Do not print or export them; allow explicit conversion to real rests.
+- Separate written dynamics, continuous expression, and track balance. Offer
+  deterministic optional humanization through one amount control.
+- Monitor MIDI input through the active track for audition and step entry while
+  deferring real-time recording.
+- Export Standard MIDI File type 1 as the complete unrolled performance. Never
+  provide a complete-song mode that silently omits written repeats.
+- Insert leading silence for a pickup so the first complete measure aligns to
+  an external bar grid.
+- Export range markers as their start point only, without synthetic end-marker
+  pairs. Keep repeated section names unchanged.
+- Support instantaneous tempo changes and linear ramps. Defer arbitrary tempo
+  curves.
+- Allocate MIDI 1.0 channels dynamically for isolated expression and use
+  additional ports when supported. Report every approximation caused by
+  channel, port, or destination limits.
+- Export a note-free tempo map containing tempo, meter, key, marker and section
+  starts, pickup alignment, and the complete unrolled duration.
+- Keep personal sound choices, routes, latency, practice state, caches, and UI
+  state outside `.score` and musical revision history.
 
 ## DAW linking and synchronization
 
