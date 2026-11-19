@@ -1,6 +1,7 @@
 # Spec 003 — File lifecycle and compatibility
 
-Status: approved on 2026-11-15
+Status: approved on 2026-11-15; direct external-save lifecycle revised and
+reapproved through Spec 008 on 2026-11-20
 
 ## Intent
 
@@ -16,10 +17,10 @@ constraints rather than unresolved product behavior.
 
 ## Goals
 
-- Use ordinary Open, Save, and Save As workflows while making external-format
-  export explicit.
-- Preserve the external source unchanged unless the user explicitly replaces
-  or exports to it.
+- Use ordinary Open, Save, Save As, and Save a Copy workflows for editable score
+  formats while reserving Export for rendered or non-editable outputs.
+- Preserve an external source unchanged on open. Ordinary Save may replace it
+  only through a verified writer for the same associated format and version.
 - Preserve unsupported source data for conservative round trips when safe.
 - Explain semantic loss by musical object before writing a less capable target.
 - Keep a complete native working state when an external format is lossy.
@@ -52,9 +53,10 @@ Rejected.
 ### Direct open and save with a native working state
 
 Score opens supported formats as documents, remembers their source profile, and
-uses a complete native state for editing and ordinary Save. Replacing or
-exporting an external source is explicit and receives loss analysis when
-needed. Chosen.
+uses a complete native state for editing. Ordinary Save writes the associated
+writable external format and version; migrating to native or writing another
+target is explicit. Lossy external saves preserve richer session-only state
+until final tab or application closure under Spec 008. Chosen.
 
 ### Central hidden document repositories with scattered working files
 
@@ -88,12 +90,16 @@ addition to their extensions.
 
 - Open detects the format from content as well as extension and never rewrites
   the source merely by opening it.
-- Save updates the authoritative native working state.
+- Save updates the associated writable external format and version while
+  retaining the complete native session state described by Spec 008.
 - Save As creates a native document or selects another supported format and
-  version; export may explicitly replace the remembered external source.
+  version and makes it the active target after verification. Save a Copy writes
+  another target without changing the active document.
 - When the source adapter is read-only, the first Save becomes Save As, offers
   supported native and external targets, and never overwrites the source.
-- A lossy write never proceeds silently.
+- The first lossy external write requires semantic review. After the user
+  chooses to remain in that format, later saves in the same session remain
+  non-blocking and the final closure review protects native-only data.
 - A failed write leaves the previous file intact.
 - Writes use a verified temporary output and atomic replacement where the
   platform permits it.
@@ -133,17 +139,19 @@ Association uses document identity where available, together with source path,
 content fingerprint, and source revision metadata.
 
 - After the user begins editing, the native working copy is the authoritative
-  working state. The external source remains unchanged until an explicit Save
-  As or export.
+  in-session state. Ordinary Save updates a supported writable external source
+  while retaining content the target cannot represent.
 - Reopening the external file offers the newer native working state when one
   exists.
 - Restarting from the external file does not immediately delete the previous
   native state.
 - If both external and native states changed, Score offers comparison rather
   than silently choosing one.
-- After a lossy external save, the complete native state remains the preferred
-  working version until explicitly discarded.
-- Native states containing exclusive changes are never deleted automatically.
+- After a lossy external save, the complete native state remains active until
+  the tab or application closes. Closure offers native consolidation, return to
+  editing, or explicit discard as defined by Spec 008.
+- Native states containing exclusive changes are never deleted automatically;
+  explicit discard during the final closure check is the deliberate exception.
 - Regenerable and clean entries may follow configurable age, count, and disk
   quota policies.
 - Settings expose size, last use, protection, conversion to a permanent native
@@ -372,4 +380,6 @@ combination. The later specification owns their detailed behavior.
 
 Approved for implementation planning on 2026-11-15. The storage and project
 prototypes listed under Remaining decisions must produce evidence before their
-container mechanics are fixed or production implementation begins.
+container mechanics are fixed or production implementation begins. The direct
+external-save lifecycle was revised and reapproved through Spec 008 on
+2026-11-20.

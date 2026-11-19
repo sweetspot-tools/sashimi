@@ -261,7 +261,40 @@ commitments.
 - Before a lossy save, show what will be deleted, approximated, flattened, or
   otherwise represented differently.
 - Keep ordinary Save associated with the opened format and version; require an
-  explicit semantic loss review when that target cannot represent current work.
+  explicit semantic loss review on the first incompatible save. If the user
+  remains in the external format, keep later saves non-blocking during that
+  session and perform one complete native-consolidation check when its tab or
+  the application closes.
+- Keep a complete native session state while directly editing an external
+  format. After the first accepted lossy save, mark native-only information
+  discreetly without disabling its editing or playback.
+- Use Save As to change the active format and Save a Copy to create another
+  editable score file without changing the active session. Reserve Export for
+  rendered or non-editable outputs such as PDF, images, MIDI, and future audio.
+- Normalize external documents into Score's visual language rather than
+  imitating source-application layout. Preserve source layout only as optional
+  round-trip data where safe.
+- Use a versioned provenance-bearing interchange model between adapters and
+  canonical Score semantics. Re-read every write candidate and compare its
+  actual semantics before replacing the destination.
+- Keep musically relevant unknown data visible at its score position, list
+  non-musical unknown data in the compatibility panel, and preserve harmless
+  technical data silently while remaining fully inspectable.
+- Version every adapter. Update official adapters with Score; install and
+  update external adapters manually in the first release. Permit unsigned
+  adapters only through an explicit developer mode.
+- Hide experimental writers unless the user deliberately enables them. Do not
+  advertise a writer as supported until format/version-specific certification
+  includes semantic round trips and validation in the target application.
+- Permit cautious read-only or recovery opening of recognizable future format
+  versions after bounded validation. Never overwrite such a source.
+- Make reinterpretation by a newer adapter manual, semantically comparable,
+  and protected by a safety revision where versioning exists.
+- Store compact opaque payloads needed for functional round trip in `.score`,
+  not the complete source by default. Offer full-source archival only as an
+  explicit size-disclosed option.
+- Give external-only documents persistent recovery but no portable full
+  version history. Require migration to `.score` for Score versioning.
 - Preserve uninterpreted source data for conservative same-format round trips
   until an edit invalidates its association.
 - Maintain a complete native working state for lossy external formats and offer
