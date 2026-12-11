@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sashimi</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #292436;
+    --muted: #685f76;
+    --stroke: #ddd6e5;
+    --accent: #6546ab;
+    --accent-dark: #4a2d8d;
+    --lavender: #eee7fa;
+    --paper: #fffcf6;
+    --chrome: #f7f3fa;
+    --plum: #2b2038;
+    --salmon: #f0a691;
+    font: 14px/1.45 system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: #eae4ef; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  button[aria-pressed="true"] { font-weight: 650; }
+  .stage { padding: 14px 18px; }
+  .compare { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: clamp(24px, 4vw, 38px); line-height: 1.06; letter-spacing: -.055em; }
+  .profile-switch { display: flex; gap: 3px; padding: 3px; border: 1px solid #d5cadf; border-radius: 10px; background: #f6f1f8; }
+  .profile-switch button { padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); white-space: nowrap; }
+  .profile-switch button[aria-pressed="true"] { color: #fff; background: var(--accent-dark); }
+  .app { display: grid; grid-template-rows: 44px 28px 32px minmax(0, 1fr) auto 49px; min-height: 610px; height: calc(100dvh - 90px); border: 1px solid #8e7b9d; border-radius: 15px; overflow: hidden; box-shadow: 0 18px 54px #34214526; background: var(--chrome); }
+  .titlebar { display: flex; align-items: center; gap: 13px; padding: 0 18px; color: #fff7fb; background: var(--plum); }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 720; letter-spacing: -.025em; }
+  .brand-mark { width: 18px; height: 12px; border: 1px solid #ffbcab; border-radius: 65% 35% 64% 36%; background: repeating-linear-gradient(150deg, #f6a58e 0 3px, #ffd8cb 3px 4px); transform: rotate(-12deg); }
+  .menubar { display: flex; gap: 2px; align-items: center; padding: 0 10px; background: #382a47; border-bottom: 1px solid #1f1629; }
+  .menubar button { background: transparent; border: 0; color: #eadcef; padding: 3px 10px; border-radius: 4px; font-size: 12.5px; }
+  .menubar button:hover { background: #4e3b61; }
+  .commands .command-group.techniques button { font-size: 11px; min-width: 38px; }
+  .transport .toggle[aria-pressed="true"] { background: var(--accent); border-color: #9a7ed6; }
+  .transport .speed { font-size: 11px; color: #eadcef; margin-left: 6px; }
+  .tab { color: #f7ecfa; background: #40304e; border: 1px solid #5b4867; border-radius: 7px; padding: 4px 11px; }
+  .titlebar .position { margin-left: auto; color: #e9d8ee; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .viewbar { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--stroke); font-size: 12px; }
+  .viewbar .track-caption { font-weight: 670; }
+  .viewbar .tuning { color: var(--muted); }
+  .viewbar button { padding: 1px 5px; background: transparent; border: 0; color: var(--accent-dark); margin-left: auto; }
+  .workspace { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .workspace[data-profile="sidebar"] { grid-template: minmax(0, 1fr) / 176px minmax(0, 1fr); }
+  .commands { display: flex; align-items: center; gap: 12px; padding: 8px 15px; border-bottom: 1px solid var(--stroke); background: var(--chrome); }
+  .command-group { display: flex; align-items: center; gap: 4px; }
+  .command-group + .command-group { padding-left: 12px; border-left: 1px solid var(--stroke); }
+  .command-group span { margin-right: 4px; font-size: 11px; color: var(--muted); }
+  .commands button { min-width: 33px; height: 30px; border-radius: 5px; border: 1px solid #ddd6e5; background: #fffafe; }
+  .commands button[aria-pressed="true"] { color: var(--accent-dark); border-color: #b7a3d8; background: var(--lavender); }
+  .commands button:disabled { opacity: .48; cursor: default; }
+  [data-profile="sidebar"] .commands { align-items: stretch; justify-content: start; flex-direction: column; border-right: 1px solid var(--stroke); border-bottom: 0; padding: 14px 12px; }
+  [data-profile="sidebar"] .command-group { display: grid; grid-template-columns: repeat(3, 1fr); }
+  [data-profile="sidebar"] .command-group span { grid-column: 1 / -1; margin: 0 0 3px; }
+  [data-profile="sidebar"] .command-group + .command-group { padding: 10px 0 0; border: 0; border-top: 1px solid var(--stroke); }
+  .score-scroll { overflow: auto; min-width: 0; background: #eae5ed; }
+  .paper { width: min(940px, calc(100% - clamp(24px, 6vw, 80px))); min-width: 520px; min-height: 100%; margin: 0 auto; padding: 28px clamp(16px, 4vw, 49px) 22px; background: var(--paper); box-shadow: 0 1px 16px #21122b10; }
+  .paper-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 15px; }
+  .paper-head h2 { margin: 0; font: 600 clamp(24px, 2.7vw, 34px)/1.08 Georgia, serif; letter-spacing: -.035em; }
+  .paper-head span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .system { margin: 0 0 13px; }
+  .section-name { display: inline-block; margin: 0 0 5px 44px; padding: 2px 6px; color: #5e3a73; background: #eee0f1; font-size: 10px; font-weight: 670; border-radius: 3px; }
+  .staff-row { display: grid; grid-template-columns: 44px repeat(4, minmax(0, 1fr)); position: relative; }
+  .staff-gutter { color: #302939; position: relative; }
+  .clef { position: absolute; top: 6px; left: 3px; font-family: "Noto Music", "DejaVu Sans", serif; font-size: 30px; line-height: 1; }
+  .meter { position: absolute; top: 10px; right: 7px; font: bold 15px/.84 Georgia, serif; text-align: center; }
+  .tab-mark { position: absolute; top: calc(var(--tab-top, 79px) - 1px); left: 15px; font: bold 10px/1.02 system-ui, sans-serif; }
+  .bars { display: grid; grid-template-columns: repeat(4, 1fr); min-width: 0; min-height: 128px; border-right: 1px solid #635a69; border-image: linear-gradient(transparent 7px, #635a69 7px 40px, transparent 40px var(--tab-top, 79px), #635a69 var(--tab-top, 79px) calc(var(--tab-top, 79px) + var(--tab-height, 41px)), transparent calc(var(--tab-top, 79px) + var(--tab-height, 41px))) 1; background: repeating-linear-gradient(to bottom, #877c88 0 1px, transparent 1px 8px) left 0 top 7px / 100% var(--staff-height, 33px) no-repeat, repeating-linear-gradient(to bottom, #877c88 0 1px, transparent 1px 8px) left 0 top var(--tab-top, 79px) / 100% var(--tab-height, 41px) no-repeat; position: relative; }
+  .staff-row.bass { --tab-height: 25px; }
+  .staff-row.tab-only { --tab-top: 11px; --staff-height: 0px; }
+  .tab-only .bars { min-height: 62px; border-image: linear-gradient(transparent 11px, #635a69 11px calc(11px + var(--tab-height, 41px)), transparent calc(11px + var(--tab-height, 41px))) 1; }
+  .bars:last-child { border-right: 2px solid #524958; }
+  .bar-number { position: absolute; left: 4px; top: -11px; color: var(--muted); font-size: 9px; }
+  .event { background: transparent; border: none; position: relative; padding: 0; border-radius: 3px; min-width: 0; text-align: left; }
+  .event:hover { background: #ae8dde23; }
+  .event[aria-pressed="true"] { background: #a578cf25; box-shadow: inset 0 0 0 1px #9068ba66; }
+  .event.playing { background: #edac954f; box-shadow: inset 2px 0 0 #b45140; }
+  .note { position: absolute; left: calc(50% - 5px); top: var(--note-top); display: block; width: 10px; height: 7px; border-radius: 50%; background: #2f2736; transform: rotate(-16deg); }
+  .note::after { position: absolute; left: 8px; bottom: 3px; width: 1px; height: 22px; background: #2f2736; content: ""; transform: rotate(16deg); transform-origin: bottom; }
+  .note.eighth::before { content: ""; position: absolute; left: 11px; bottom: 16px; width: 8px; height: 8px; border-top: 2px solid #2f2736; border-radius: 0 7px 0 0; transform: rotate(32deg); }
+  .ledger { position: absolute; left: calc(50% - 8px); width: 16px; height: 1px; background: #635a69; }
+  .accidental { color: #2f2736; position: absolute; left: calc(50% - 15px); top: calc(var(--note-top) - 6px); font-size: 15px; }
+  .fret { position: absolute; left: 50%; top: var(--fret-top); padding: 0 2px; min-width: 13px; transform: translateX(-50%); color: #302337; background: var(--paper); text-align: center; font: 650 12px/1.1 ui-monospace, monospace; }
+  .event[aria-pressed="true"] .fret { background: var(--accent-dark); color: white; border-radius: 2px; }
+  .tracks { padding: 5px 14px; border-top: 1px solid var(--stroke); background: #f1ebf5; }
+  .track-row { display: grid; grid-template-columns: 210px repeat(2, 1fr); gap: 3px; margin: 2px 0; align-items: stretch; }
+  .track-row button { min-width: 0; height: 23px; border: 1px solid transparent; text-align: left; padding: 1px 8px; border-radius: 3px; }
+  .track-name { background: transparent; font-size: 11px; }
+  .track-name[aria-pressed="true"] { border-color: #c5b1d9; background: #fbf7fe; color: var(--accent-dark); }
+  .track-head { display: flex; gap: 3px; align-items: center; }
+  .track-head .track-name { flex: 1; height: 23px; }
+  .track-head .ms { flex: none; width: 23px; padding: 0; text-align: center; font-size: 10px; font-weight: 700; border: 1px solid #ddd6e5; background: #fffafe; border-radius: 3px; height: 23px; }
+  .track-head .ms[aria-pressed="true"] { color: #fff; background: var(--accent-dark); border-color: var(--accent-dark); }
+  .track-head input[type=range] { width: 46px; accent-color: var(--accent); }
+  .clip { font-size: 10px; color: #5e3c74; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #cdb3d7 0 25%), #e4d3eb; }
+  .track-row:nth-child(2) .clip { color: #694145; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #debaaf 0 25%), #f1d9cf; }
+  .transport { display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--plum); color: #fbf5fc; }
+  .transport button { border: 1px solid #695572; background: #463451; color: white; border-radius: 5px; min-width: 33px; height: 29px; }
+  .transport .play { color: var(--plum); background: var(--salmon); border-color: var(--salmon); }
+  .clock { min-width: 98px; margin-left: 5px; font-variant-numeric: tabular-nums; }
+  .transport .tempo { color: #eadcef; }
+  .transport .zoom { margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 11px; }
+  .transport .zoom button { min-width: 27px; }
+  .hint { margin: 10px 0 0; color: #595066; font-size: 12px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 660px) {
+    .stage { padding: 15px 8px; }
+    .compare { gap: 8px; align-items: start; flex-direction: column; }
+    .app { height: 74dvh; min-height: 490px; }
+    .workspace[data-profile="sidebar"] { grid-template-columns: 124px minmax(0, 1fr); }
+    [data-profile="sidebar"] .commands { padding-inline: 8px; }
+    .commands { padding-inline: 8px; gap: 6px; }
+    .command-group + .command-group { padding-left: 6px; }
+    .command-group span { display: none; }
+    [data-profile="sidebar"] .command-group span { display: block; }
+    .track-row { grid-template-columns: 83px repeat(2, 1fr); }
+    .transport { padding-inline: 8px; gap: 4px; }
+  }
+</style>
+</head>
+<body>
+<main class="stage">
+  <header class="compare">
+    <h1>Sashimi</h1>
+    <div class="profile-switch" role="group" aria-label="Disposizione degli strumenti">
+      <button type="button" data-choice="horizontal" aria-pressed="false">Orizzontale</button>
+      <button type="button" data-choice="sidebar" aria-pressed="true">Laterale</button>
+    </div>
+  </header>
+  <div class="app">
+    <div class="titlebar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Sashimi</div>
+      <span class="tab" id="document-name">Bassa marea</span>
+      <span class="position" id="position">Battuta 1 · 1</span>
+    </div>
+    <nav class="menubar" aria-label="Menu"><button type="button">File</button><button type="button">Modifica</button><button type="button">Traccia</button><button type="button">Battuta</button><button type="button">Sezione</button><button type="button">Nota</button><button type="button">Effetti</button><button type="button">Suono</button><button type="button">Visualizza</button><button type="button">Finestra</button><button type="button">Aiuto</button></nav>
+    <div class="viewbar">
+      <span class="track-caption" id="active-track">Chitarra</span>
+      <span class="tuning" id="tuning">Mi · La · Re · Sol · Si · Mi</span>
+      <button type="button" id="notation-toggle" aria-pressed="false">Solo tablatura</button>
+    </div>
+    <div class="workspace" id="workspace" data-profile="sidebar">
+      <div class="commands" aria-label="Strumenti di notazione">
+        <div class="command-group">
+          <span>Durata</span>
+          <button type="button" data-duration="eighth" aria-label="Croma" aria-pressed="false">♪</button>
+          <button type="button" data-duration="quarter" aria-label="Semiminima" aria-pressed="true">♩</button>
+        </div>
+        <div class="command-group">
+          <span>Tasto</span>
+          <button type="button" id="fret-down" aria-label="Diminuisci tasto">−</button>
+          <button type="button" id="fret-up" aria-label="Aumenta tasto">+</button>
+          <button type="button" id="undo" aria-label="Annulla modifica" title="Annulla modifica" disabled>↶</button>
+        </div>
+      </div>
+        <div class="command-group techniques">
+          <span>Tecniche</span>
+          <button type="button" disabled title="Non ancora disponibile">Legato</button>
+          <button type="button" disabled title="Non ancora disponibile">P.M.</button>
+          <button type="button" disabled title="Non ancora disponibile">Bend</button>
+          <button type="button" disabled title="Non ancora disponibile">Slide</button>
+          <button type="button" disabled title="Non ancora disponibile">Vibrato</button>
+          <button type="button" disabled title="Non ancora disponibile">Nota morta</button>
+        </div>
+      <div class="score-scroll" id="score-scroll">
+        <article class="paper" id="paper" aria-label="Partitura di Bassa marea">
+          <div class="paper-head"><h2>Bassa marea</h2><span>♩ = 108</span></div>
+          <div id="systems"></div>
+        </article>
+      </div>
+    </div>
+    <div class="tracks" id="tracks" aria-label="Tracce e sezioni"></div>
+    <div class="transport" aria-label="Trasporto">
+      <button type="button" class="play" id="play" aria-label="Riproduci">▶</button>
+      <button type="button" id="stop" aria-label="Stop">■</button>
+      <span class="clock" id="clock">0:00 / 0:18</span>
+      <button type="button" class="toggle" aria-pressed="false" title="Metronomo (non ancora disponibile)" disabled>Metronomo</button>
+      <button type="button" class="toggle" aria-pressed="false" title="Ripeti (non ancora disponibile)" disabled>Loop</button>
+      <span class="tempo">♩ 108</span><span class="speed">Velocità 100%</span>
+      <div class="zoom">
+        <button type="button" id="zoom-out" aria-label="Riduci zoom">−</button>
+        <span id="zoom-value">100%</span>
+        <button type="button" id="zoom-in" aria-label="Aumenta zoom">+</button>
+      </div>
+    </div>
+  </div>
+  <span id="status" class="sr-only" role="status"></span>
+</main>
+<script>
+  const sections = ['Intro', 'Strofa'];
+  const guitarPhrases = [
+    [[5, 0], [5, 3], [4, 0], [4, 2]], [[4, 2], [4, 0], [5, 3], [5, 0]],
+    [[5, 3], [5, 5], [4, 2], [3, 0]], [[4, 2], [4, 0], [5, 3], [5, 0]],
+    [[4, 2], [3, 2], [3, 5], [2, 2]], [[4, 0], [3, 0], [3, 2], [3, 4]],
+    [[5, 3], [4, 2], [3, 0], [3, 2]], [[5, 0], [4, 2], [3, 2], [4, 2]],
+  ];
+  const bassPhrases = [
+    [[3, 0], [3, 0], [3, 3], [2, 2]], [[3, 0], [3, 0], [3, 3], [2, 0]],
+    [[3, 3], [3, 3], [2, 2], [2, 0]], [[3, 0], [3, 0], [3, 3], [2, 2]],
+    [[3, 0], [3, 0], [2, 2], [2, 2]], [[2, 0], [2, 0], [2, 2], [2, 4]],
+    [[3, 3], [3, 3], [2, 2], [2, 0]], [[3, 0], [3, 0], [2, 2], [3, 0]],
+  ];
+  const tracks = [
+    { name: 'Chitarra', tuning: 'Mi · La · Re · Sol · Si · Mi', pitches: [64, 59, 55, 50, 45, 40], clef: '𝄞', phrases: guitarPhrases },
+    { name: 'Basso', tuning: 'Mi · La · Re · Sol', pitches: [43, 38, 33, 28], clef: '𝄢', phrases: bassPhrases },
+  ].map(track => ({
+    ...track,
+    events: track.phrases.flat().map(([string, fret]) => ({ string, fret, duration: 'quarter' })),
+  }));
+  const byId = id => document.getElementById(id);
+  const beatSeconds = 60 / 108;
+  const beatCount = tracks[0].events.length;
+  const diatonicSteps = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+  const sharpPitches = [1, 3, 6, 8, 10];
+  const state = { track: 0, selected: 0, playback: null, tabOnly: false, zoom: 100, history: [] };
+  let interval = null;
+  let playing = false;
+  let audioContext;
+
+  function button(label, className) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = className;
+    node.textContent = label;
+    return node;
+  }
+
+  function selectEvent(index, focus = false) {
+    state.selected = index;
+    refresh();
+    if (focus) byId('systems').querySelector('[data-event="' + index + '"]').focus({ preventScroll: true });
+  }
+
+  function staffStep(pitch) {
+    return Math.floor(pitch / 12) * 7 + diatonicSteps[pitch % 12];
+  }
+
+  function renderPitch(cell, pitch, duration) {
+    const bottomLine = state.track === 0 ? 64 : 43;
+    const step = staffStep(pitch + 12) - staffStep(bottomLine);
+    cell.style.setProperty('--note-top', (36 - step * 4) + 'px');
+    for (let line = step < 0 ? -2 : 10; step < 0 ? line >= step : line <= step; line += step < 0 ? -2 : 2) {
+      const ledger = document.createElement('span');
+      ledger.className = 'ledger';
+      ledger.style.top = (39 - line * 4) + 'px';
+      ledger.setAttribute('aria-hidden', 'true');
+      cell.append(ledger);
+    }
+    if (sharpPitches.includes(pitch % 12)) {
+      const accidental = document.createElement('span');
+      accidental.className = 'accidental';
+      accidental.textContent = '♯';
+      accidental.setAttribute('aria-hidden', 'true');
+      cell.append(accidental);
+    }
+    const note = document.createElement('span');
+    note.className = 'note ' + duration;
+    note.setAttribute('aria-hidden', 'true');
+    cell.append(note);
+  }
+
+  function renderScore() {
+    const track = tracks[state.track];
+    const systems = sections.map((section, sectionIndex) => {
+      const wrapper = document.createElement('section');
+      wrapper.className = 'system';
+      const label = document.createElement('span');
+      label.className = 'section-name';
+      label.textContent = section;
+      const row = document.createElement('div');
+      row.className = 'staff-row';
+      row.classList.toggle('bass', state.track === 1);
+      const gutter = document.createElement('div');
+      gutter.className = 'staff-gutter';
+      gutter.setAttribute('aria-hidden', 'true');
+      gutter.innerHTML = (state.tabOnly ? '' : '<span class="clef">' + track.clef + '</span><span class="meter">4<br>4</span>') + '<span class="tab-mark">T<br>A<br>B</span>';
+      row.append(gutter);
+      for (let measure = 0; measure < 4; measure++) {
+        const measureIndex = sectionIndex * 4 + measure;
+        const bar = document.createElement('div');
+        bar.className = 'bars';
+        const number = document.createElement('span');
+        number.className = 'bar-number';
+        number.textContent = measureIndex + 1;
+        bar.append(number);
+        for (let beat = 0; beat < 4; beat++) {
+          const index = measureIndex * 4 + beat;
+          const event = track.events[index];
+          const pitch = track.pitches[event.string] + event.fret;
+          const cell = button('', 'event');
+          cell.dataset.event = index;
+          cell.setAttribute('aria-label', 'Battuta ' + (measureIndex + 1) + ', movimento ' + (beat + 1) + ', tasto ' + event.fret);
+          cell.style.setProperty('--fret-top', ((state.tabOnly ? 5 : 73) + event.string * 8) + 'px');
+          if (!state.tabOnly) renderPitch(cell, pitch, event.duration);
+          const fret = document.createElement('span');
+          fret.className = 'fret';
+          fret.textContent = event.fret;
+          cell.append(fret);
+          cell.addEventListener('click', () => selectEvent(index));
+          bar.append(cell);
+        }
+        row.append(bar);
+      }
+      if (state.tabOnly) row.classList.add('tab-only');
+      wrapper.append(label, row);
+      return wrapper;
+    });
+    byId('systems').replaceChildren(...systems);
+    refresh();
+  }
+
+  function selectTrack(index, position) {
+    state.track = index;
+    state.selected = position;
+    renderScore();
+  }
+
+  function renderTracks() {
+    const rows = tracks.map((track, index) => {
+      const row = document.createElement('div');
+      row.className = 'track-row';
+      const name = button(track.name, 'track-name');
+      name.dataset.track = index;
+      name.addEventListener('click', () => selectTrack(index, state.selected));
+      const head = document.createElement('div');
+      head.className = 'track-head';
+      const mk = (label, key, title) => {
+        const b = button(label, 'ms');
+        b.title = title;
+        b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', () => {
+          track[key] = !track[key];
+          b.setAttribute('aria-pressed', String(track[key]));
+        });
+        return b;
+      };
+      const vol = document.createElement('input');
+      vol.type = 'range'; vol.min = 0; vol.max = 100; vol.value = 80;
+      vol.setAttribute('aria-label', 'Volume ' + track.name);
+      vol.addEventListener('input', () => { track.volume = vol.value / 100; });
+      head.append(name, mk('M', 'muted', 'Muto'), mk('S', 'solo', 'Solo'), vol);
+      row.append(head);
+      sections.forEach((section, sectionIndex) => {
+        const clip = button(section, 'clip');
+        clip.setAttribute('aria-label', track.name + ', ' + section);
+        clip.addEventListener('click', () => {
+          selectTrack(index, sectionIndex * 16);
+          byId('systems').children[sectionIndex].scrollIntoView({ block: 'nearest' });
+        });
+        row.append(clip);
+      });
+      return row;
+    });
+    byId('tracks').replaceChildren(...rows);
+  }
+
+  function refresh() {
+    const track = tracks[state.track];
+    byId('active-track').textContent = track.name;
+    byId('tuning').textContent = track.tuning;
+    byId('document-name').textContent = state.history.length ? 'Bassa marea *' : 'Bassa marea';
+    const position = state.playback ?? state.selected;
+    byId('position').textContent = 'Battuta ' + (Math.floor(position / 4) + 1) + ' · ' + (position % 4 + 1);
+    byId('clock').textContent = time(position * beatSeconds) + ' / ' + time(beatCount * beatSeconds);
+    byId('undo').disabled = state.history.length === 0;
+    byId('systems').querySelectorAll('[data-event]').forEach(cell => {
+      const index = Number(cell.dataset.event);
+      cell.setAttribute('aria-pressed', String(index === state.selected));
+      cell.classList.toggle('playing', playing && index === state.playback);
+    });
+    byId('tracks').querySelectorAll('[data-track]').forEach(item => {
+      item.setAttribute('aria-pressed', String(Number(item.dataset.track) === state.track));
+    });
+    document.querySelectorAll('[data-duration]').forEach(item => {
+      item.setAttribute('aria-pressed', String(item.dataset.duration === track.events[state.selected].duration));
+    });
+  }
+
+  function edit(patch, restoreFocus = false) {
+    const event = tracks[state.track].events[state.selected];
+    if (Object.entries(patch).every(([key, value]) => event[key] === value)) return;
+    state.history.push({ track: state.track, index: state.selected, event: { ...event } });
+    Object.assign(event, patch);
+    renderScore();
+    byId('status').textContent = 'Tasto ' + event.fret + ' modificato';
+    if (restoreFocus) selectEvent(state.selected, true);
+  }
+
+  function changeFret(delta) {
+    const current = tracks[state.track].events[state.selected].fret;
+    edit({ fret: Math.max(0, Math.min(24, current + delta)) });
+  }
+
+  function undo() {
+    const last = state.history.pop();
+    if (!last) return;
+    tracks[last.track].events[last.index] = last.event;
+    selectTrack(last.track, last.index);
+    byId('status').textContent = 'Modifica annullata';
+  }
+
+  function time(seconds) {
+    const rounded = Math.round(seconds);
+    return Math.floor(rounded / 60) + ':' + String(rounded % 60).padStart(2, '0');
+  }
+
+  function sound(index) {
+    if (audioContext?.state !== 'running') return;
+    const anySolo = tracks.some(t => t.solo);
+    tracks.forEach((track, trackIndex) => {
+      if (track.muted || (anySolo && !track.solo)) return;
+      const event = track.events[index];
+      const pitch = track.pitches[event.string] + event.fret;
+      const start = audioContext.currentTime;
+      const duration = event.duration === 'eighth' ? beatSeconds / 2 : beatSeconds * .86;
+      const oscillator = audioContext.createOscillator();
+      const envelope = audioContext.createGain();
+      oscillator.type = trackIndex === 0 ? 'triangle' : 'sine';
+      oscillator.frequency.value = 440 * 2 ** ((pitch - 69) / 12);
+      envelope.gain.setValueAtTime(.001, start);
+      envelope.gain.linearRampToValueAtTime((trackIndex === 0 ? .08 : .1) * (track.volume ?? .8) / .8, start + .015);
+      envelope.gain.exponentialRampToValueAtTime(.001, start + duration);
+      oscillator.connect(envelope).connect(audioContext.destination);
+      oscillator.start(start);
+      oscillator.stop(start + duration);
+    });
+  }
+
+  function stop(reset = false) {
+    clearInterval(interval);
+    playing = false;
+    if (reset) state.playback = null;
+    byId('play').textContent = '▶';
+    byId('play').setAttribute('aria-label', 'Riproduci');
+    refresh();
+  }
+
+  async function play() {
+    if (playing) return stop();
+    if (window.AudioContext) {
+      audioContext ??= new AudioContext();
+      await audioContext.resume();
+    }
+    state.playback ??= state.selected;
+    playing = true;
+    byId('play').textContent = 'Ⅱ';
+    byId('play').setAttribute('aria-label', 'Pausa');
+    const update = () => {
+      refresh();
+      byId('systems').querySelector('.playing').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      sound(state.playback);
+    };
+    update();
+    interval = setInterval(() => {
+      state.playback++;
+      if (state.playback >= beatCount) return stop(true);
+      update();
+    }, beatSeconds * 1000);
+  }
+
+  function zoom(delta) {
+    state.zoom = Math.max(80, Math.min(130, state.zoom + delta));
+    byId('paper').style.zoom = state.zoom + '%';
+    byId('zoom-value').textContent = state.zoom + '%';
+  }
+
+  document.querySelectorAll('[data-choice]').forEach(choice => {
+    choice.addEventListener('click', () => {
+      byId('workspace').dataset.profile = choice.dataset.choice;
+      document.querySelectorAll('[data-choice]').forEach(item => {
+        item.setAttribute('aria-pressed', String(item === choice));
+      });
+    });
+  });
+  byId('notation-toggle').addEventListener('click', event => {
+    state.tabOnly = !state.tabOnly;
+    event.target.setAttribute('aria-pressed', String(state.tabOnly));
+    event.target.textContent = state.tabOnly ? 'Mostra notazione' : 'Solo tablatura';
+    renderScore();
+  });
+  document.querySelectorAll('[data-duration]').forEach(item => {
+    item.addEventListener('click', () => edit({ duration: item.dataset.duration }));
+  });
+  byId('fret-down').addEventListener('click', () => changeFret(-1));
+  byId('fret-up').addEventListener('click', () => changeFret(1));
+  byId('undo').addEventListener('click', undo);
+  byId('play').addEventListener('click', play);
+  byId('stop').addEventListener('click', () => stop(true));
+  byId('zoom-out').addEventListener('click', () => zoom(-10));
+  byId('zoom-in').addEventListener('click', () => zoom(10));
+  byId('systems').addEventListener('keydown', event => {
+    const index = Number(event.target.closest('[data-event]')?.dataset.event);
+    if (Number.isNaN(index)) return;
+    if (/^[0-9]$/.test(event.key)) {
+      event.preventDefault();
+      state.selected = index;
+      edit({ fret: Number(event.key) }, true);
+    } else if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      const delta = event.key === 'ArrowLeft' ? -1 : 1;
+      selectEvent(Math.max(0, Math.min(beatCount - 1, index + delta)), true);
+    }
+  });
+  renderTracks();
+  renderScore();
+</script>
+</body>
+</html>
