@@ -539,8 +539,6 @@ commitments.
   workstation.
 - Audio-track importing, effect processing, amplifier simulation, multitrack
   mixing, and mastering are not product goals.
-- A narrowly scoped recording workflow may be added later when its output is
-  editable musical notation rather than an audio arrangement.
 - Do not build an online score catalog, subscription content library, or store
   into the core product.
 - Do not require accounts, paid connections, or external proprietary services
@@ -549,7 +547,14 @@ commitments.
 - Optional network and AI integrations must be removable and must degrade to a
   complete local application when unavailable.
 
-## Future audio transcription
+## Audio transcription (dropped)
+
+Audio-to-notation and audio-to-tablature transcription were dropped from the
+product direction on 2026-12-11. The discussion identified dependable
+transcription of full chords and power chords as a requirement for a useful
+feature. Existing evidence fell short of validating that workflow for Sashimi.
+
+### Earlier exploration
 
 - Capture a performance from an audio input for transcription into notation
   and tablature.
@@ -583,6 +588,23 @@ commitments.
   uncertain transcription as fact.
 - Treat monophonic transcription as the likely first milestone; reliable
   polyphonic transcription is a separate, substantially harder capability.
+
+## Workspace profile choice
+
+- Both workspace profiles (Modern sidebar and horizontal tools) are offered and
+  the user chooses; the choice is personal application state.
+- Modern is the default for new installations.
+- Switching profiles preserves active track, measure, selection, and undo
+  history.
+
+## Implementation stack
+
+- Prototype stack: Rust core with Tauri 2 and a TypeScript interface; notation
+  and tablature rendered as SVG. The app lives in `app/`.
+- The choice is provisional until the prototype validates rendering
+  performance on dense scores, audio latency, and WebKitGTK behavior on Linux.
+- Visual reference for the workspace: Guitar Pro 8, adapting from there by
+  joint decision.
 
 ## Composition assistance
 

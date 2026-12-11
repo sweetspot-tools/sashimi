@@ -164,6 +164,11 @@ Printed-page preview is a separate mode.
 
 ## Workspace profiles
 
+The user chooses the workspace profile; it is a personal setting, never imposed
+by the document. The Modern profile is the default for new installations.
+Switching profiles preserves the active track, measure, selection, and
+undo history.
+
 ### Horizontal tools
 
 One or more configurable horizontal toolbars appear above the score. This
