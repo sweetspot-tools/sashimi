@@ -4,7 +4,7 @@ Status: approved on 2026-12-04
 
 ## Intent
 
-Score should help musicians understand and explore the tonal material around
+Sashimi should help musicians understand and explore the tonal material around
 the writing cursor without judging the composition, blocking chromatic notes,
 or covering the score with permanent analysis. Harmonic guidance is an
 optional writing instrument: it exposes scale and chord context through a
@@ -70,7 +70,7 @@ This normalizes pitched events to sounding pitch, builds simultaneous and
 metrical evidence, evaluates chord candidates, evaluates tonal candidates, and
 then segments possible tonal regions. It produces ranked candidates with
 confidence and inspectable reasons and recomputes only affected regions.
-Chosen because it can honor Score's structural model while remaining
+Chosen because it can honor Sashimi's structural model while remaining
 deterministic and testable.
 
 ### Learned local analyzer
@@ -94,7 +94,7 @@ Harmonic guidance distinguishes three classes of information:
    overlay is visible.
 
 An authored declaration always takes precedence over a derived proposal in its
-scope. Score may report a discrepancy, uncertainty, or possible change, but it
+scope. Sashimi may report a discrepancy, uncertainty, or possible change, but it
 does not replace or edit the declaration.
 
 Derived results may be cached for responsiveness. A cache is disposable,
@@ -104,7 +104,7 @@ truth. Reopening or collaborating on a composition must not require the cache.
 ## Global tonal context
 
 The first release has one global tonal context at a given synchronized
-performance position. Score does not expose independent per-track keys or
+performance position. Sashimi does not expose independent per-track keys or
 polytonal contexts.
 
 All synchronized pitched tracks contribute in parallel. Analysis uses sounding
@@ -118,7 +118,7 @@ change the analysis. An explicit track or event selection may intentionally
 restrict an analysis command.
 
 When independent structure groups cannot be mapped to a reliable shared
-performance interval, Score does not invent a global result. It reports the
+performance interval, Sashimi does not invent a global result. It reports the
 synchronization limitation and may provide clearly labeled isolated analysis
 for the selected group.
 
@@ -187,7 +187,7 @@ The first-release chord vocabulary supports at least:
 - inversions and an explicitly authored bass note.
 
 Rootless pitch collections may produce a clearly uncertain candidate when the
-context supports one or more missing-root interpretations. Score never invents
+context supports one or more missing-root interpretations. Sashimi never invents
 and confirms a rootless interpretation as an authored chord automatically.
 Chord objects remain semantic rather than storing only rendered symbol text,
 so notation, transposition, analysis, comparison, and adapters can operate on
@@ -313,7 +313,7 @@ For a fretboard:
 For a keyboard or pitch grid:
 
 - activating a key specifies pitch;
-- on a fretted active track, Score chooses a valid fingering according to the
+- on a fretted active track, Sashimi chooses a valid fingering according to the
   existing pitch-to-position policy and exposes alternatives when material;
 - multiple activations at the same cursor build a chord;
 - activating an already active pitch removes it.
@@ -351,7 +351,7 @@ themselves.
 
 ### Confirming a key or scale proposal
 
-Confirmation is an explicit semantic edit. Score shows:
+Confirmation is an explicit semantic edit. Sashimi shows:
 
 - the proposed tonic, scale, and compatible key signature;
 - confidence and meaningful alternatives;
@@ -372,7 +372,7 @@ assistant scale in force until explicitly changed or removed.
 ### Enharmonic respelling
 
 Changing a key signature over existing music always preserves sounding pitch.
-Score previews optional respelling of accidentals and enharmonic note names.
+Sashimi previews optional respelling of accidentals and enharmonic note names.
 “Adapt accidentals and spelling” is selected by default, but the user may turn
 it off or adjust individual choices before confirmation.
 
@@ -400,7 +400,7 @@ state that a possible tonal change was detected and offer inspection.
 
 Inspection shows the proposed boundary, range, competing interpretations, and
 the evidence sufficient to understand the suggestion. Dismissing a proposal
-does not alter the music. Score may suppress the same unchanged proposal until
+does not alter the music. Sashimi may suppress the same unchanged proposal until
 relevant content changes, avoiding repeated interruptions.
 
 ## Whole-composition analysis review

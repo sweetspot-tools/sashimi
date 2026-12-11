@@ -4,7 +4,7 @@ Status: approved on 2026-11-19
 
 ## Intent
 
-Score must provide dependable, musical playback without becoming a digital
+Sashimi must provide dependable, musical playback without becoming a digital
 audio workstation. A new installation should produce sound with minimal setup,
 while advanced users may combine sound banks, external MIDI devices, and
 external applications. Playback must derive from the same semantic score and
@@ -50,13 +50,13 @@ external-application synchronization remain separate future designs.
 
 ### Tightly coupled internal synthesizer
 
-Score translates the composition directly for one internal engine. This is
+Sashimi translates the composition directly for one internal engine. This is
 initially simple but makes mixed banks, external routing, specialized
 articulations, loss analysis, and future protocols difficult. Rejected.
 
 ### Semantic performance compiler with modular destinations
 
-Score compiles the written composition and active internal working state into a
+Sashimi compiles the written composition and active internal working state into a
 destination-neutral performance plan. Renderers translate that plan for the
 internal synthesizer, MIDI ports, devices, file exporters, and future external
 adapters. Chosen because it preserves musical meaning and centralizes timing,
@@ -64,7 +64,7 @@ structure, diagnostics, and fallback policy.
 
 ### MIDI as the internal performance representation
 
-Score converts early to MIDI and distributes the resulting events. This offers
+Sashimi converts early to MIDI and distributes the resulting events. This offers
 immediate compatibility but loses the distinction among strings, techniques,
 sections, semantic dynamics, and destination capabilities too soon. Rejected.
 
@@ -92,12 +92,12 @@ make future polytempo impossible.
 
 ## Internal synthesis and first-run sound
 
-Score distributes an embeddable cross-platform sample-based synthesis engine.
+Sashimi distributes an embeddable cross-platform sample-based synthesis engine.
 The exact dependency is an implementation choice subject to license and
 packaging validation; public product requirements do not bind the design to a
 specific third-party implementation.
 
-During connected installation or first run, Score offers a short curated
+During connected installation or first run, Sashimi offers a short curated
 catalog of freely distributable sound banks:
 
 - one lightweight General MIDI bank is preselected;
@@ -124,18 +124,18 @@ absolute path.
 
 Resolution uses three layers:
 
-1. Score has a dependable General MIDI emergency mapping.
+1. Sashimi has a dependable General MIDI emergency mapping.
 2. The user has personal default mappings by instrument or instrument family.
 3. A composition may publish explicit per-track assignments and a playback
    profile that overrides general defaults.
 
-When a requested bank is absent, Score opens and plays the composition using
+When a requested bank is absent, Sashimi opens and plays the composition using
 the best local fallback. A single discreet toast on the first relevant opening,
 plus a persistent non-blocking sound-status indicator, offers details and
 download actions. Ignoring the toast never prevents playback. Installing the
 bank may activate the requested presets without reopening the file.
 
-Files may identify only entries in Score's curated catalog for automatic
+Files may identify only entries in Sashimi's curated catalog for automatic
 download. A file-provided arbitrary URL is never downloaded. Unknown custom
 banks require manual local association. A manual association may be remembered
 globally and remains editable or removable.
@@ -195,7 +195,7 @@ humanization only when explicitly requested.
 
 ## Essential balance controls
 
-Score exposes only the controls needed to inspect a composition:
+Sashimi exposes only the controls needed to inspect a composition:
 
 - master volume;
 - per-track volume and panorama;
@@ -218,11 +218,11 @@ Each track may target one or more of:
 - no output.
 
 Multi-destination routing is supported, including internal and external output
-from the same track. Score warns about possible doubled sound when an external
+from the same track. Sashimi warns about possible doubled sound when an external
 audio return and the internal synthesizer are both monitored, but does not
 forbid intentional layering.
 
-Every destination has a machine-local latency profile. Score uses driver- or
+Every destination has a machine-local latency profile. Sashimi uses driver- or
 backend-reported latency when available, supplies an estimated value otherwise,
 and permits measurement or manual correction. Faster destinations are delayed
 or slower destinations are scheduled in advance so their audible results align
@@ -253,7 +253,7 @@ Insertion cursor, selection, and playback cursor remain distinct.
 - Playback navigation never moves the insertion cursor silently.
 - Commands and shortcuts remain remappable.
 
-When written material has several performance occurrences, Score chooses the
+When written material has several performance occurrences, Sashimi chooses the
 first compatible occurrence initially. If playback already establishes a
 structural context, it chooses the nearest compatible occurrence in that
 context. The pass number is visible and may be changed explicitly; no blocking
@@ -269,7 +269,7 @@ is used. This is a fixed product behavior rather than a preference.
 
 Loop is explicit and never enabled merely because a selection exists. With a
 selection it uses the selected time interval; otherwise it uses the interval
-defined in the overview. At the end boundary Score sends the required release,
+defined in the overview. At the end boundary Sashimi sends the required release,
 sustain-off, and controller cleanup, truncates all tails, restores the loop
 entry state, and restarts cleanly. Tails never overlap the next cycle.
 
@@ -361,7 +361,7 @@ The default result is the complete linear performance:
 
 - every repeat, ending, section occurrence, and linked occurrence is unrolled
   exactly as heard;
-- one musical MIDI track is emitted per Score track, subject to additional
+- one musical MIDI track is emitted per Sashimi track, subject to additional
   technical channel or port allocation;
 - tempo, meter, key, marker, section, instrument, controller, and supported
   technique events appear at their performance positions;
@@ -402,7 +402,7 @@ channels:
 - destination capability determines whether multi-port output is safe.
 
 If a compatible destination cannot represent the required channels or ports,
-Score preserves pitch, onset, duration, and structure first, then applies the
+Sashimi preserves pitch, onset, duration, and structure first, then applies the
 least damaging documented technique approximation. The pre-export report names
 each affected scope and loss. It never silently applies a channel-wide bend to
 unrelated notes.
@@ -430,14 +430,14 @@ the same bar grid and musical context on an external linear timeline.
 
 Combined playback and combined export use the same synchronization validity
 rules from Spec 001. When participating structure groups disagree at a required
-anchor, Score refuses a misleading combined export and identifies the first
+anchor, Sashimi refuses a misleading combined export and identifies the first
 incompatibility. It offers separate export of an individually playable group or
 compatible group subset. It never truncates silently at the mismatch or places
 incompatible groups together in one apparently synchronized file.
 
 ## Export analysis and atomic output
 
-Before export, Score compares semantic requirements with the selected format
+Before export, Sashimi compares semantic requirements with the selected format
 and destination profile. It reports at least:
 
 - unsupported techniques or controllers;

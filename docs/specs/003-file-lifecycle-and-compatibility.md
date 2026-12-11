@@ -5,7 +5,7 @@ reapproved through Spec 008 on 2026-11-20
 
 ## Intent
 
-Score must open supported native and external score files directly, preserve
+Sashimi must open supported native and external score files directly, preserve
 the author's work without silent conversion, and make every lossy save
 understandable before it occurs. A document may optionally include bounded
 version history and connect to a private remote, but ordinary unversioned files
@@ -31,7 +31,7 @@ constraints rather than unresolved product behavior.
 ## Non-goals
 
 - Publishing an online score library or store.
-- Requiring an account, remote, or version history to use Score.
+- Requiring an account, remote, or version history to use Sashimi.
 - Defining exact third-party format mappings in public documentation.
 - Real-time collaboration protocols.
 - Final semantic merge algorithms and revision-browser interface design.
@@ -52,7 +52,7 @@ Rejected.
 
 ### Direct open and save with a native working state
 
-Score opens supported formats as documents, remembers their source profile, and
+Sashimi opens supported formats as documents, remembers their source profile, and
 uses a complete native state for editing. Ordinary Save writes the associated
 writable external format and version; migrating to native or writing another
 target is explicit. Lossy external saves preserve richer session-only state
@@ -75,7 +75,7 @@ the default.
 
 ### Self-contained versioned document
 
-One Score container carries the current canonical state and a bounded Git
+One Sashimi container carries the current canonical state and a bounded Git
 history. It is portable and keeps manual file exchange coherent, at the cost of
 file growth and atomic archive rewriting. Chosen for single compositions,
 subject to an early storage prototype.
@@ -103,12 +103,12 @@ addition to their extensions.
 - A failed write leaves the previous file intact.
 - Writes use a verified temporary output and atomic replacement where the
   platform permits it.
-- The native Score format preserves invalid provisional states and diagnostics
+- The native Sashimi format preserves invalid provisional states and diagnostics
   described by Spec 001.
 
 ## Conservative round trip
 
-When an adapter encounters source data it cannot yet interpret fully, Score
+When an adapter encounters source data it cannot yet interpret fully, Sashimi
 preserves it as opaque data associated with stable source and musical
 identities.
 
@@ -124,7 +124,7 @@ identities.
 
 ## Loss analysis
 
-Before a lossy save, Score compiles the target representation without changing
+Before a lossy save, Sashimi compiles the target representation without changing
 the document and produces a navigable semantic comparison.
 
 The comparison groups effects by section, structure group, track, measure, and
@@ -145,7 +145,7 @@ content fingerprint, and source revision metadata.
   exists.
 - Restarting from the external file does not immediately delete the previous
   native state.
-- If both external and native states changed, Score offers comparison rather
+- If both external and native states changed, Sashimi offers comparison rather
   than silently choosing one.
 - After a lossy external save, the complete native state remains active until
   the tab or application closes. Closure offers native consolidation, return to
@@ -157,7 +157,7 @@ content fingerprint, and source revision metadata.
 - Settings expose size, last use, protection, conversion to a permanent native
   document, and selective or complete cleanup.
 
-If the external source changes while its native working state is open, Score
+If the external source changes while its native working state is open, Sashimi
 suspends ordinary saving and offers a semantic comparison, merge, save as a
 separate copy, or explicit rejection of the external change. It never silently
 chooses one state.
@@ -167,7 +167,7 @@ chooses one state.
 Crash recovery is distinct from version history. Unversioned documents may
 still use a small rotating set of temporary recovery states.
 
-- Recovery data lives in Score's persistent application-state area, not in the
+- Recovery data lives in Sashimi's persistent application-state area, not in the
   document and not in an ordinary discardable cache.
 - The initial default is three rotating states captured after two minutes of
   changed work.
@@ -180,14 +180,14 @@ still use a small rotating set of temporary recovery states.
   initially set to 512 MB. Settings provide a numeric value with MB or GB as
   the unit and enforce an initial minimum of 128 MB.
 - Settings show total and categorized use and permit safe global or selective
-  cleanup. Score evicts the oldest clean, regenerable, and least recently used
+  cleanup. Sashimi evicts the oldest clean, regenerable, and least recently used
   entries first. Unrecovered changes, unsynchronized data, and the three active
   recovery states are never removed merely to meet the quota, which may
   therefore be exceeded temporarily.
 
 ## Imperfect and damaged inputs
 
-Score uses three handling levels:
+Sashimi uses three handling levels:
 
 - A structurally valid file with unsupported constructs opens normally; unknown
   data is preserved where possible and diagnostics identify affected objects.
@@ -195,14 +195,14 @@ Score uses three handling levels:
   reconstructed regions remain visible, and the result can be saved only to a
   new file.
 - A file whose fundamental structure, timing, or identities cannot be
-  established safely is not opened for editing. Score provides a report and
+  established safely is not opened for editing. Sashimi provides a report and
   may offer separate future recovery tools.
 
-Score never invents notes, durations, or structural intent silently.
+Sashimi never invents notes, durations, or structural intent silently.
 
 ## Optional versioning
 
-The user's preference determines whether a new or imported Score document is
+The user's preference determines whether a new or imported Sashimi document is
 created as versioned or unversioned.
 
 - An unversioned document contains only its current state, round-trip data, and
@@ -218,17 +218,17 @@ Git repository. The default local safety window contains the current state plus
 four preceding synchronized automatic revisions. The creator may configure the
 window when creating the document.
 
-Periodic recovery checkpoints are not musical revisions. By default, Score
+Periodic recovery checkpoints are not musical revisions. By default, Sashimi
 creates one automatic revision when a changed composition is closed cleanly;
 multiple saves within that editing session are therefore compacted into that
-revision. The user may create an intermediate named revision explicitly. Score
+revision. The user may create an intermediate named revision explicitly. Sashimi
 also creates a safety revision before applying remote changes, restoring an
 older state, converting data, or performing another operation that could
 replace substantial work. Confirmed crash recovery becomes a revision marked
 as recovered when the user accepts and saves it. Identical states never produce
 duplicate revisions.
 
-A revision is synchronized only after its commit has been uploaded and Score
+A revision is synchronized only after its commit has been uploaded and Sashimi
 has verified that the intended remote reference resolves to that exact object.
 A local save, a fetch, or an attempted but unconfirmed push does not qualify.
 New revisions are pushed automatically when a remote is available; failed or
@@ -244,7 +244,7 @@ The local container also retains, irrespective of that window:
 When a remote exists, older synchronized automatic and named revisions may be
 remote-only. The document retains their identity and descriptive metadata and
 downloads their content on demand. Unused synchronized experiments follow the
-same rule. After successful push, Score repacks and returns to the ordinary
+same rule. After successful push, Sashimi repacks and returns to the ordinary
 window. Offline or unpushed work may therefore grow the file temporarily and
 must never be removed merely to satisfy a size target.
 
@@ -261,7 +261,7 @@ identity. It does not alter the remote or other collaborators.
 
 For the owner, the destructive project operation includes deletion of the
 private remote, revocation of remote access, and conversion of the owner's copy
-to an unversioned document. Score must explain that already downloaded copies
+to an unversioned document. Sashimi must explain that already downloaded copies
 cannot be recalled. Both paths offer a backup before destruction and complete
 atomically.
 
@@ -275,7 +275,7 @@ Remotes are optional and exist only for versioned documents or projects.
 - The owner selects each collaborator's permissions and whether changes require
   approval before entering the primary version.
 - Credentials and private keys are stored through operating-system credential
-  facilities, never inside the Score document.
+  facilities, never inside the Sashimi document.
 - Fetch is automatic when a remote exists: on open, periodically, after network
   reconnection, before push, and on explicit request.
 - Fetch never changes the open score, current branch, or working selection.
@@ -287,23 +287,23 @@ Remotes are optional and exist only for versioned documents or projects.
 
 Opening the same local `.score` concurrently is guarded by an application lock.
 A second opener defaults to read-only. If another process changes the file on
-disk, Score suspends ordinary replacement and offers semantic comparison,
+disk, Sashimi suspends ordinary replacement and offers semantic comparison,
 merge, save as a separate copy, or explicit rejection of the external state.
 
 Each versioned composition has one independent private repository and remote.
-A multicomposition project is a virtual entity materialized in Score's
+A multicomposition project is a virtual entity materialized in Sashimi's
 persistent application data rather than a required directory or user-visible
 project file. Its private project repository stores project metadata and pins
 exact revisions of independently versioned compositions through repository
-references, initially expected to use submodules. Score maps each composition's
+references, initially expected to use submodules. Sashimi maps each composition's
 stable identity to a `.score` file that may live anywhere in the user's file
 system; it does not require an ordinary visible submodule checkout.
 
-A private catalog repository maintained by Score, or an equivalent scan limited
+A private catalog repository maintained by Sashimi, or an equivalent scan limited
 to repositories explicitly authorized by the user, discovers project and
 composition manifests. After installation and provider authentication, the
 library can show remote-only projects and compositions. The user chooses where
-to download each composition; Score then updates its identity-to-path mapping.
+to download each composition; Sashimi then updates its identity-to-path mapping.
 Provider authorization must be limited to granted repositories.
 
 Adding an already versioned composition preserves its repository, history, and

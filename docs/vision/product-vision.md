@@ -1,15 +1,15 @@
 # Product vision
 
-Score aims to become a professional Linux-first environment for musical
+Sashimi aims to become a professional Linux-first environment for musical
 notation and tablature. It should combine precise engraving, direct editing,
 reliable MIDI playback, broad file compatibility, and composition assistance
 without constraining the musician.
 
-Score is tablature-first in its primary editing workflow while treating
+Sashimi is tablature-first in its primary editing workflow while treating
 standard notation as a first-class, synchronized, professional representation.
 It is not a general scorewriter with tablature added as a secondary display.
 
-Score should present a familiar musical surface while progressively revealing
+Sashimi should present a familiar musical surface while progressively revealing
 workflows that break existing limitations. It should innovate through what a
 musician can accomplish, not through arbitrary terminology or placement.
 Linux is the primary platform and must receive native-quality rendering,

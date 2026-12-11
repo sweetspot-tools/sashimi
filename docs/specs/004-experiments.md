@@ -4,7 +4,7 @@ Status: approved on 2026-11-15
 
 ## Intent
 
-Score must let a composer try multiple musical and structural alternatives
+Sashimi must let a composer try multiple musical and structural alternatives
 inside one composition, switch among them quickly, compare them in playback,
 and promote a chosen result without copying disconnected material or exposing
 repository mechanics. Experiments are part of the composition and remain
@@ -67,7 +67,7 @@ switchable scopes in one composition. Rejected as the product model.
 An experiment group has a stable identity, name, scope, Original view, and a
 dynamic ordered collection of alternatives.
 
-- Score generates a descriptive name from the current section, range, and
+- Sashimi generates a descriptive name from the current section, range, and
   tracks without interrupting creation. The name remains editable.
 - Alternatives use `A`, `B`, `C` through `Z`, then `AA`, `AB`, and so
   on. Optional names may supplement these stable labels.
@@ -113,7 +113,7 @@ uses its state at extension time as its recorded base. The command previews the
 expanded range and affected tracks before committing.
 
 An edit that changes shared duration or synchronization cannot remain scoped to
-one track. Score requires explicit expansion to the complete affected
+one track. Sashimi requires explicit expansion to the complete affected
 structure-group segment and every track needed to reach the same exit anchor.
 Unrelated track content may remain unchanged or contain rests. The structural
 edit fails atomically if the required expansion is declined.
@@ -137,7 +137,7 @@ Several experiment groups may exist and be active simultaneously.
 - Compatible semantic changes combine into one rendered working view.
 - Alternatives that change the same identity or incompatible structural facts
   cannot be active together.
-- Score asks which group to keep active and never invents a priority.
+- Sashimi asks which group to keep active and never invents a priority.
 - Consolidating one group does not remove other groups.
 - A group overlapping newly consolidated content remains fixed to its recorded
   base and is marked as based on an older Original.
@@ -156,10 +156,10 @@ the ordinary push and manual-integration rules.
 ## Switching and playback
 
 When playback is stopped, switching alternatives is immediate. During playback,
-Score queues the requested change and applies it at the next safe shared anchor:
+Sashimi queues the requested change and applies it at the next safe shared anchor:
 normally the next corresponding measure boundary or the entry to the experiment
 scope. If structurally divergent alternatives have no safe common anchor before
-scope exit, Score waits until the next common entry anchor or until playback
+scope exit, Sashimi waits until the next common entry anchor or until playback
 stops; it never guesses a position or silently restarts. The interface
 distinguishes the current alternative from the queued alternative and explains
 why a structural switch is waiting.
@@ -227,8 +227,8 @@ are no local-only or remote-only classes of experiment.
   bounded local-history rules, but it remains shared composition content and is
   fetched when selected.
 - Every alternative in the saved active combination is pinned for local
-  availability. Score must download it before accepting that combination as
-  active. If it is unavailable offline, Score keeps the prior locally complete
+  availability. Sashimi must download it before accepting that combination as
+  active. If it is unavailable offline, Sashimi keeps the prior locally complete
   combination and reports the missing payload instead of silently falling back
   to Original.
 
@@ -237,7 +237,7 @@ are no local-only or remote-only classes of experiment.
 Consolidate promotes one selected alternative into the Original and closes only
 that experiment group.
 
-1. Score compares the alternative's base, the selected result, and the current
+1. Sashimi compares the alternative's base, the selected result, and the current
    Original.
 2. It presents conflicts and any current Original changes that would be
    replaced.

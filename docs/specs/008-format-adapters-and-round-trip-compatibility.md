@@ -4,8 +4,8 @@ Status: approved on 2026-11-20
 
 ## Intent
 
-Score must behave as a direct editor for supported external notation and
-tablature formats without pretending that every format can represent Score's
+Sashimi must behave as a direct editor for supported external notation and
+tablature formats without pretending that every format can represent Sashimi's
 complete musical model. Users may remain in an external format for an entire
 working session, save repeatedly to that format, or migrate deliberately to
 `.score`. Every conversion must be attributable, testable, and understandable
@@ -24,7 +24,7 @@ ignored private research.
 - Keep ordinary Save associated with the opened format and version when a
   verified writer exists.
 - Permit continued work in a less capable external format without discarding
-  richer session-only Score data prematurely.
+  richer session-only Sashimi data prematurely.
 - Compare the complete semantic state with the file actually produced and
   re-read before accepting a lossy write.
 - Preserve unknown source data conservatively while its associations remain
@@ -33,7 +33,7 @@ ignored private research.
   adapters.
 - Support official, experimental, and future third-party adapters without
   compromising the main process or document model.
-- Normalize imported notation into Score's visual language while retaining
+- Normalize imported notation into Sashimi's visual language while retaining
   source data needed for functional round trips.
 - Make compatibility claims evidence-based and version-specific.
 
@@ -58,13 +58,13 @@ ignored private research.
 - Letting format limitations interrupt composition before the user first
   chooses to save to that external target.
 - Treating an adapter that can emit bytes as a certified writer.
-- Allowing a malformed or hostile file or adapter to compromise Score.
+- Allowing a malformed or hostile file or adapter to compromise Sashimi.
 
 ## Approaches considered
 
 ### Direct adapter access to the canonical model
 
-Each adapter reads and writes Score objects directly. This minimizes initial
+Each adapter reads and writes Sashimi objects directly. This minimizes initial
 indirection but makes every adapter reimplement provenance, opaque data,
 diagnostics, loss analysis, and validation. Behavioral drift and unsafe model
 coupling make it unsuitable. Rejected.
@@ -72,7 +72,7 @@ coupling make it unsuitable. Rejected.
 ### Shared conversion pipeline with a provenance-bearing interchange model
 
 Adapters translate between source bytes and a versioned transient interchange
-model. Shared conversion stages map that model to and from Score's canonical
+model. Shared conversion stages map that model to and from Sashimi's canonical
 semantics, preserve source identities and opaque payloads, classify certainty,
 and generate diagnostics. Candidate output is re-read through the same pipeline
 and compared before replacement. Chosen.
@@ -129,7 +129,7 @@ The required direction remains:
 - reading historical formats from selected external editors;
 - reading and writing their selected current native formats.
 
-Native Score remains the only target guaranteed to preserve every Score
+Native Sashimi remains the only target guaranteed to preserve every Sashimi
 feature.
 
 ## Format detection
@@ -147,7 +147,7 @@ ranked set of adapter and version candidates with evidence and confidence.
 
 The chosen adapter identity and version, source format and version, detector
 evidence, content fingerprint, and conversion report become session
-provenance. They do not make the external file depend on Score.
+provenance. They do not make the external file depend on Sashimi.
 
 ## Provenance-bearing interchange model
 
@@ -165,10 +165,10 @@ It carries at least:
 - opaque payloads and the identities to which they are attached;
 - diagnostics and source recovery boundaries;
 - visual-source hints that may be retained for round trip but are not canonical
-  Score layout.
+  Sashimi layout.
 
 The adapter is responsible for source syntax. Shared converters are responsible
-for canonical Score semantics and common policy. No adapter may retain live
+for canonical Sashimi semantics and common policy. No adapter may retain live
 pointers into the canonical document or mutate it outside a semantic import or
 export transaction.
 
@@ -181,7 +181,7 @@ An ordinary read follows these stages:
 
 1. Detect format and version with bounded input.
 2. Select a compatible adapter and execution mode.
-3. Parse into the interchange model without mutating a Score document.
+3. Parse into the interchange model without mutating a Sashimi document.
 4. Validate structural invariants and resource limits.
 5. Convert semantic entities into a candidate canonical document.
 6. Compile timing, structure, identities, and diagnostics.
@@ -207,7 +207,7 @@ Opening a recognized future version is allowed only after isolated bounded
 analysis validates fundamental structure. It is never described as official
 support, never overwrites the source, and permits only Save As or Save a Copy.
 
-Score does not invent missing notes, durations, structural paths, or musical
+Sashimi does not invent missing notes, durations, structural paths, or musical
 intent to make a damaged file look complete.
 
 ## Imported approximations and unknown data
@@ -231,9 +231,9 @@ Approximations are not hidden permanently. Filters may reduce the visible list
 temporarily, but every loss and approximation remains discoverable and no
 "never show again" state suppresses it.
 
-## Score-native presentation
+## Sashimi-native presentation
 
-Every imported document uses Score's notation, tablature, spacing, continuous
+Every imported document uses Sashimi's notation, tablature, spacing, continuous
 view, and workspace profiles. Adapters do not reproduce another application's
 visual identity.
 
@@ -267,7 +267,7 @@ For the first-save decision, a material incompatibility is any change that:
 Equivalent serialization, byte ordering, source-application UI state, cache
 data, and harmless technical metadata that remains safely preserved do not
 trigger the blocking choice. Non-musical but author-visible losses remain
-material even though Score displays imported content in its own visual style.
+material even though Sashimi displays imported content in its own visual style.
 
 Choosing to remain external establishes an accepted external-target session:
 
@@ -275,8 +275,8 @@ Choosing to remain external establishes an accepted external-target session:
 - the complete canonical state remains active in memory and persistent
   recovery;
 - content absent from the verified external state remains editable and usable
-  by Score playback;
-- only after this first accepted lossy save does Score visually distinguish
+  by Sashimi playback;
+- only after this first accepted lossy save does Sashimi visually distinguish
   session-only information;
 - subsequent Save commands update the external file without more blocking loss
   questions during that session;
@@ -289,13 +289,13 @@ external file.
 
 ## Session-only compatibility markers
 
-Before the first external save decision, Score does not gray or pre-emptively
+Before the first external save decision, Sashimi does not gray or pre-emptively
 mark features merely because the current source format cannot write them. This
 keeps early composition free of target-format pressure.
 
 After the user accepts the first lossy external save, objects or properties not
 present in the last verified external state receive a subdued compatibility
-treatment. The treatment means "active in Score, absent from the external
+treatment. The treatment means "active in Sashimi, absent from the external
 file," never "musically disabled." It should favor a small indicator, outline,
 or overlay rather than fading whole notes into apparent inactivity.
 
@@ -407,7 +407,7 @@ conditions.
 - Provenance records distinguish preserved, reinterpreted, invalidated,
   approximated, omitted, and lost data.
 
-When a newer adapter can interpret stored opaque data, Score offers a discreet
+When a newer adapter can interpret stored opaque data, Sashimi offers a discreet
 manual reinterpretation action. It presents a semantic comparison and creates
 a safety revision in versioned documents. Even an apparently lossless
 reinterpretation never changes the document silently.
@@ -434,22 +434,22 @@ in version history when technically possible.
 ## Versioning boundary for external documents
 
 An external-only document has persistent recovery and the complete native
-session state described above, but not Score's portable bounded Git history.
+session state described above, but not Sashimi's portable bounded Git history.
 Full musical versioning begins only after migration to `.score`.
 
-Score does not create permanent invisible repositories or sidecars merely to
-version a legacy file. A user who wants both Score history and a current
+Sashimi does not create permanent invisible repositories or sidecars merely to
+version a legacy file. A user who wants both Sashimi history and a current
 external deliverable keeps `.score` authoritative and uses Save a Copy for the
 external format.
 
 ## Official, experimental, and external adapters
 
 Every adapter has a stable identifier, semantic version, provenance, manifest,
-and declared interchange-schema and Score API ranges.
+and declared interchange-schema and Sashimi API ranges.
 
 ### Official adapters
 
-- Ship with Score and update with the whole application in the first release.
+- Ship with Sashimi and update with the whole application in the first release.
 - Are enabled normally after compatibility and license review.
 - May use an optimized in-process implementation only behind the same bounded
   contract and test suite.
@@ -478,7 +478,7 @@ because another adapter suggested it, or because it appears least lossy.
 - Are versioned packages installed and updated manually in the first release.
 - Execute outside the main process with a restricted interchange contract.
 - Have no implicit network, credential, repository, or unrelated-file access.
-- Fail independently without closing Score.
+- Fail independently without closing Sashimi.
 - Remain experimental writers until certified.
 
 There is no first-release marketplace. A mature external adapter may later be
@@ -487,7 +487,7 @@ settings and provenance deliberately.
 
 Unsigned adapters are accepted only when the user explicitly enables developer
 mode and performs a manual installation. They remain visibly untrusted. An
-incompatible adapter is disabled without preventing Score startup.
+incompatible adapter is disabled without preventing Sashimi startup.
 
 ## Adapter permissions and isolation
 

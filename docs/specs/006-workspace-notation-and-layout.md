@@ -4,7 +4,7 @@ Status: approved on 2026-11-17
 
 ## Intent
 
-Score must provide a professional Linux-native writing environment that feels
+Sashimi must provide a professional Linux-native writing environment that feels
 immediately recognizable to musicians while enabling structural, experimental,
 and collaborative workflows unavailable in conventional tablature editors.
 Innovation must appear progressively through familiar notation, transport,
@@ -43,12 +43,12 @@ becoming separate applications.
 Musicians first encounter recognizable notation, tablature, transport, tracks,
 tools, and shortcuts. Linked sections, independent structures, experiments,
 semantic history, and collaboration appear through contextual and optional
-flows. Score breaks conventions through better work, not gratuitous placement
+flows. Sashimi breaks conventions through better work, not gratuitous placement
 or terminology.
 
 ### Linux is primary
 
-Score must feel native rather than like a reduced port: fast startup, sharp
+Sashimi must feel native rather than like a reduced port: fast startup, sharp
 rendering, dependable MIDI and desktop integration, correct scaling, and
 straightforward installation are product requirements. Quality is not judged
 relative to other Linux applications.
@@ -114,7 +114,7 @@ Independent structures may be enabled at composition level:
 - synchronization anchors coordinate independently written structures;
 - returning to Shared structure is immediate only while every group remains
   compatible;
-- otherwise Score previews the transformations required and never discards
+- otherwise Sashimi previews the transformations required and never discards
   material silently.
 
 ## Multitrack representations
@@ -160,7 +160,7 @@ Printed-page preview is a separate mode.
 
 One or more configurable horizontal toolbars appear above the score. This
 profile favors density, direct access, and users accustomed to broad notation
-tool rows. It uses the contemporary Score visual system rather than an
+tool rows. It uses the contemporary Sashimi visual system rather than an
 historical theme.
 
 ### Modern
@@ -226,7 +226,7 @@ beat, voice, string, and selection summary.
 
 ## Editing and playback indicators
 
-Score distinguishes:
+Sashimi distinguishes:
 
 - insertion cursor: the rhythmic, voice, and string destination for entry;
 - selection: the objects affected by the next command;
@@ -265,7 +265,7 @@ subsequent notation, sounding pitch, validation, and tablature context until
 another event supersedes them. Creating or moving one over existing material
 uses the established preserve-sounding-pitch versus preserve-position preview,
 defaulting to sounding pitch. A configuration change cannot occur inside a
-sustained or tied note whose meaning would become ambiguous; Score requires the
+sustained or tied note whose meaning would become ambiguous; Sashimi requires the
 musical boundary to be resolved explicitly.
 
 ## Musical automation
@@ -279,7 +279,7 @@ global timeline in the bottom overview.
 - Closing leaves a compact summary.
 - Global tempo uses a composition lane; track-specific MIDI meaning uses a
   track lane.
-- General mixing, effect, and production automation remains outside Score.
+- General mixing, effect, and production automation remains outside Sashimi.
 
 This hybrid lane model is provisional and requires usability testing.
 

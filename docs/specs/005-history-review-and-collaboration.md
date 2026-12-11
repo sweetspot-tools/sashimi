@@ -4,7 +4,7 @@ Status: approved on 2026-11-17
 
 ## Intent
 
-Score must let musicians understand who changed what, compare musical states,
+Sashimi must let musicians understand who changed what, compare musical states,
 comment, restore earlier work, and review other people's changes without
 learning Git. The first collaboration model is asynchronous through private
 remotes or portable change packages. Real-time editing remains future work over
@@ -51,13 +51,13 @@ review difficult. Rejected.
 
 ### Semantic revision layer over Git
 
-Score presents musical revisions, proposals, comments, and semantic conflicts.
+Sashimi presents musical revisions, proposals, comments, and semantic conflicts.
 Git supplies identities, transport, integrity, and storage underneath.
 Technical commits remain hidden from normal musical history. Chosen.
 
 ### Separate proprietary history store
 
-Score implements independent revision and merge storage and uses Git only as a
+Sashimi implements independent revision and merge storage and uses Git only as a
 remote archive. This duplicates integrity, history, and synchronization.
 Rejected.
 
@@ -107,7 +107,7 @@ Revert never rewrites or deletes history. It creates a new semantic change that
 restores selected earlier content.
 
 The user may restore a complete composition, section, track set, measure range,
-or individual compatible change. Score visibly expands a restore to include
+or individual compatible change. Sashimi visibly expands a restore to include
 required dependencies, or rejects it atomically when coherence cannot be
 preserved. It never creates invalid rhythm, dangling identities, or
 unsynchronized structure to satisfy a narrow selection.
@@ -165,10 +165,10 @@ until reconciliation.
 
 Guided provider integrations configure private repositories, protected primary
 references, and separate protected paths or references for proposals and
-comments. Can comment cannot advance musical state. Score validates semantic
+comments. Can comment cannot advance musical state. Sashimi validates semantic
 authorization in addition to repository validity. On an arbitrary Git remote,
 the application enforces roles locally but can guarantee server-side
-enforcement only when equivalent protections are configured; Score reports
+enforcement only when equivalent protections are configured; Sashimi reports
 that limitation explicitly.
 
 ## Incoming proposals
@@ -209,7 +209,7 @@ ours, theirs, heads, or branches.
 
 ## Portable change packages
 
-The .scorec extension identifies a portable Score change package containing:
+The .scorec extension identifies a portable Sashimi change package containing:
 
 - composition identity and base revision or content fingerprint;
 - one or more consecutive author revisions grouped as one proposal;
@@ -233,7 +233,7 @@ execute embedded code or repository configuration.
 ## Attribution and trust
 
 Each installation has a local author profile with name and optional email.
-Score distinguishes identity verified through a remote, a package signed by a
+Sashimi distinguishes identity verified through a remote, a package signed by a
 known local identity, and an author merely declared in package metadata.
 
 Unverified packages may be compared, but trust is shown before application.
@@ -249,7 +249,7 @@ Comments and .scorec review remain available without persistent versioning.
   the current session.
 - Persistent timelines, milestones, remotes, and historical selective restore
   are unavailable.
-- Score may offer versioning but never enables it implicitly.
+- Sashimi may offer versioning but never enables it implicitly.
 
 An unversioned .score retains a small append-only discussion audit containing
 comment edits, resolutions, reopenings, and deletion tombstones. This is not

@@ -4,7 +4,7 @@ Status: approved on 2026-11-28
 
 ## Intent
 
-Score must let a musician find, organize, download, exchange, and assemble
+Sashimi must let a musician find, organize, download, exchange, and assemble
 compositions without forcing those compositions into one physical directory.
 The library is an index over user-owned files and authorized private remotes;
 it is not a hidden replacement for the filesystem. A project is an ordered,
@@ -118,7 +118,7 @@ file. Its manifest stores project metadata, profile definition, ordered
 occurrences, revision pins or fingerprints, named project versions when
 available, and shared tags.
 
-Enabling project versioning is explicit. Before conversion, Score lists every
+Enabling project versioning is explicit. Before conversion, Sashimi lists every
 unversioned member composition and requires each one to be saved as a native
 `.score` composition and explicitly versioned. Cancellation leaves the local
 project and its members unchanged. A versioned project never silently imports
@@ -133,9 +133,9 @@ composition or project.
 
 ### Private remote catalog
 
-On first remote connection, Score may propose creating one private catalog for
-the user. It contains only the manifests needed to discover authorized Score
-projects and compositions. Score must not enumerate or inspect unrelated
+On first remote connection, Sashimi may propose creating one private catalog for
+the user. It contains only the manifests needed to discover authorized Sashimi
+projects and compositions. Sashimi must not enumerate or inspect unrelated
 repositories. A compatible remote may also be added explicitly without using
 the private catalog.
 
@@ -146,9 +146,9 @@ scanned recursively by default, subject to configurable exclusions, bounded
 resource use, symlink-loop protection, and permission errors that do not abort
 the rest of the scan.
 
-Score never scans a new folder merely because it exists. Opening a supported
+Sashimi never scans a new folder merely because it exists. Opening a supported
 file outside the authorized folders adds that file as an individual library
-item. Score may discreetly propose adding its parent folder, but scanning
+item. Sashimi may discreetly propose adding its parent folder, but scanning
 begins only after confirmation.
 
 The searchable index may include:
@@ -166,7 +166,7 @@ in the catalog merely to support search.
 
 ## Moves, missing files, and duplicate identities
 
-When a known file is moved or renamed inside indexed locations, Score uses its
+When a known file is moved or renamed inside indexed locations, Sashimi uses its
 internal identity to update the path mapping. A matching file found later in a
 different authorized location may repair a missing mapping without changing
 the composition.
@@ -177,7 +177,7 @@ remote state remain available. Only the user removes it from the local library.
 Removing a missing item from the catalog does not delete a remote or project
 reference.
 
-If two accessible files declare the same composition identity, Score does not
+If two accessible files declare the same composition identity, Sashimi does not
 choose automatically. It shows their paths, timestamps, revisions, and local
 modification states and asks the user to classify them. Available outcomes are:
 
@@ -187,7 +187,7 @@ modification states and asks the user to classify them. Available outcomes are:
 - assign it a new composition identity with provenance;
 - compare divergent content before deciding.
 
-There is at most one primary writable local copy of a composition per Score
+There is at most one primary writable local copy of a composition per Sashimi
 installation. Promotion of a replica is always explicit.
 
 ## Shared and personal organization
@@ -250,7 +250,7 @@ mutating the named snapshot.
 
 When a project occurrence is pinned to a revision other than the writable
 primary composition, opening it from the project presents the pinned revision
-exactly and read-only. Score never substitutes the current primary content and
+exactly and read-only. Sashimi never substitutes the current primary content and
 never creates an invisible writable temporary copy. The user may explicitly:
 
 - compare the pinned revision with the current primary revision;
@@ -280,7 +280,7 @@ The user may choose:
 
 Opening a remote-only song downloads the exact project-selected revision. A
 configurable base folder provides the default destination. Each project may
-override it, and individual songs may override the project destination. Score
+override it, and individual songs may override the project destination. Sashimi
 asks for a destination only when no applicable default exists.
 
 Changing a project's preferred folder offers a previewed move of already
@@ -288,7 +288,7 @@ downloaded primary files. The user may exclude individual files, leaving them
 where they are without breaking the virtual project.
 
 “Available offline” may be applied to one composition, a project group, or a
-whole project. Score never automatically removes unsynchronized changes,
+whole project. Sashimi never automatically removes unsynchronized changes,
 locally modified content, or explicitly offline-pinned data.
 
 ## Project and library deletion semantics
@@ -305,7 +305,7 @@ Removing an occurrence never deletes the composition. Local file deletion uses
 the operating-system trash when available and leaves remote content intact.
 
 Permanent deletion is available directly from the library through a protected
-owner-only flow. Before it proceeds, Score shows every current project and
+owner-only flow. Before it proceeds, Sashimi shows every current project and
 named version that references the composition, offers a backup, and explains
 that copies already downloaded by collaborators cannot be recalled. Current
 projects retain an explicit missing-composition occurrence rather than silently
@@ -314,11 +314,11 @@ changing their structure.
 Removing an item from the library places its catalog record, cached metadata,
 personal labels, and prior path mapping in an application quarantine for 30
 days by default. The duration is configurable. This does not copy or retain the
-musical file itself. A file explicitly deleted through Score uses the
+musical file itself. A file explicitly deleted through Sashimi uses the
 operating-system trash when available; recovery of that payload belongs to the
 operating system. Removing an offline download uses the same recoverable file
 operation where available and never deletes its remote authority. Quarantine
-does not promise recovery of content deleted outside Score or permanently
+does not promise recovery of content deleted outside Sashimi or permanently
 deleted from all storage.
 
 ## Portable `.scorep` projects
@@ -338,20 +338,20 @@ access and a network connection to retrieve missing compositions.
 On import, identity-matched compositions are compared rather than duplicated
 silently. Newer or divergent local content is never overwritten merely because
 the package contains a pinned revision. If the package declares the identity
-of an existing project, Score compares project manifests, named versions, and
+of an existing project, Sashimi compares project manifests, named versions, and
 member revisions and offers an explicit update, reconciliation, or import as a
 new independent project identity. It never silently replaces the existing
 project or creates an indistinguishable duplicate.
 
 ## Catalog backup, recovery, and rebuild
 
-Score keeps a lightweight local backup of catalog structure and user
+Sashimi keeps a lightweight local backup of catalog structure and user
 preferences. This backup may include projects known to the installation,
 profile templates, personal labels, dynamic collections, path preferences, and
 non-secret remote descriptors. Credentials and keys remain in operating-system
 secure storage and are never copied into this backup.
 
-If the working catalog is deleted or damaged, Score can rebuild it from:
+If the working catalog is deleted or damaged, Sashimi can rebuild it from:
 
 - explicitly selected local library folders and individual files;
 - stable identities and metadata stored inside native documents;
@@ -403,7 +403,7 @@ The following product decisions are deliberately deferred:
 - whether audio associations belong to the composition, project, or a separate
   media layer in each use case.
 
-This future capability must remain score-oriented and must not turn Score into
+This future capability must remain score-oriented and must not turn Sashimi into
 a general audio production workstation.
 
 ## Failure and offline behavior
@@ -413,7 +413,7 @@ a general audio production workstation.
 - A failed lazy download leaves the remote-only occurrence intact and retryable.
 - A failed move keeps the original primary mapping and reports partial results.
 - An unresolved duplicate identity blocks automatic writable-primary selection.
-- A missing pinned revision is reported as a project integrity problem; Score
+- A missing pinned revision is reported as a project integrity problem; Sashimi
   does not silently substitute the newest revision.
 - Project browsing, cached metadata, downloaded files, labels, and dynamic
   collections remain useful offline.
@@ -438,7 +438,7 @@ a general audio production workstation.
    still resolve through the stable identity.
 3. A removable disk is disconnected. Its compositions remain searchable and
    visibly unavailable until the disk returns or the user removes them.
-4. Two divergent files expose one identity. Score asks which is primary and
+4. Two divergent files expose one identity. Sashimi asks which is primary and
    offers semantic comparison; neither is overwritten.
 5. A setlist contains the same song twice with different contextual notes.
    Both occurrences point to one composition revision without copying it.

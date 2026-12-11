@@ -1,12 +1,12 @@
-# Score
+# Sashimi — Tab & Score Editor
 
 > **Project status:** early discovery. Every requirement, direction, priority,
 > and proposed behavior currently recorded in this repository is provisional
 > and must be revisited, deepened, and explicitly approved before it becomes a
 > final specification or implementation commitment.
 
-Score is a Linux-first professional application for writing, reading, arranging,
-and playing musical notation and tablature.
+Sashimi is a Linux-first professional application for writing, reading,
+arranging, and playing musical notation and tablature.
 
 The repository currently contains the product vision, specifications, design
 decisions, and public project notes. Implementation will begin only after the

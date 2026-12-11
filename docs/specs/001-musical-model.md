@@ -4,7 +4,7 @@ Status: approved on 2026-11-13
 
 ## Intent
 
-Score needs a musical model that is tablature-first, produces professional
+Sashimi needs a musical model that is tablature-first, produces professional
 standard notation, supports independently structured groups of tracks, and
 still compiles into one deterministic performance timeline. The model must
 preserve imperfect imported or in-progress material without silently changing
@@ -54,7 +54,7 @@ libraries, or file-format implementations.
 
 All tracks share measures, meter, repeats, and flow. This is simple to render
 and compatible with many legacy formats, but it cannot express the independent
-part structures that distinguish Score. Rejected.
+part structures that distinguish Sashimi. Rejected.
 
 ### Structure groups with a shared performance plan
 
@@ -210,7 +210,7 @@ the sounding open-string pitch without changing its displayed fret number.
 The initiating edit determines intent:
 
 - Editing string or fret recalculates pitch.
-- Editing pitch requests a playable fingering. Score may propose alternatives,
+- Editing pitch requests a playable fingering. Sashimi may propose alternatives,
   but does not silently choose an impossible position.
 - Changing tuning or capo requires an explicit choice between preserving
   concert pitches and preserving string/fret positions, with a preview of
@@ -334,7 +334,7 @@ For each pair of consecutive shared anchors:
 - disagreement reports which group arrives early or late, by how much, and
   through which expanded path.
 
-Score never time-stretches, compresses, trims, or pads a group automatically to
+Sashimi never time-stretches, compresses, trims, or pads a group automatically to
 force synchronization. The musician may repair structure or add an explicit
 structural silence or additional anchor.
 

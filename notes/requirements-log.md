@@ -271,16 +271,16 @@ commitments.
 - Use Save As to change the active format and Save a Copy to create another
   editable score file without changing the active session. Reserve Export for
   rendered or non-editable outputs such as PDF, images, MIDI, and future audio.
-- Normalize external documents into Score's visual language rather than
+- Normalize external documents into Sashimi's visual language rather than
   imitating source-application layout. Preserve source layout only as optional
   round-trip data where safe.
 - Use a versioned provenance-bearing interchange model between adapters and
-  canonical Score semantics. Re-read every write candidate and compare its
+  canonical Sashimi semantics. Re-read every write candidate and compare its
   actual semantics before replacing the destination.
 - Keep musically relevant unknown data visible at its score position, list
   non-musical unknown data in the compatibility panel, and preserve harmless
   technical data silently while remaining fully inspectable.
-- Version every adapter. Update official adapters with Score; install and
+- Version every adapter. Update official adapters with Sashimi; install and
   update external adapters manually in the first release. Permit unsigned
   adapters only through an explicit developer mode.
 - Hide experimental writers unless the user deliberately enables them. Do not
@@ -294,7 +294,7 @@ commitments.
   not the complete source by default. Offer full-source archival only as an
   explicit size-disclosed option.
 - Give external-only documents persistent recovery but no portable full
-  version history. Require migration to `.score` for Score versioning.
+  version history. Require migration to `.score` for Sashimi versioning.
 - Preserve uninterpreted source data for conservative same-format round trips
   until an edit invalidates its association.
 - Maintain a complete native working state for lossy external formats and offer
@@ -305,7 +305,7 @@ commitments.
   A document created as versioned remains so until an explicit destructive
   detach operation removes its history.
 - Provisionally package the current native state and a bounded Git history in
-  one portable Score document; exact storage and shallow-history mechanics
+  one portable Sashimi document; exact storage and shallow-history mechanics
   remain under discussion.
 - Fetch automatically when a private remote exists, but never apply or merge
   remote changes without an explicit user decision.
@@ -313,7 +313,7 @@ commitments.
   collaboration permissions. Never store credentials in project files.
 - A collaborator detaching a copy creates an independent identity without
   changing the remote. An owner deleting versioning also deletes the remote and
-  revokes access, while already downloaded copies remain outside Score's
+  revokes access, while already downloaded copies remain outside Sashimi's
   control.
 - Keep the current state and four preceding synchronized automatic revisions in
   a normal versioned composition. Always retain unpushed work and merge data;
@@ -329,7 +329,7 @@ commitments.
   through submodules. Member `.score` files may live anywhere in the user's
   filesystem and are mapped by stable identity.
 - Discover authorized remote projects and compositions through a private
-  Score-managed catalog or an equivalent restricted manifest scan. Let users
+  Sashimi-managed catalog or an equivalent restricted manifest scan. Let users
   materialize remote-only compositions to chosen filesystem paths.
 - Require explicit conversion before an unversioned composition joins a
   versioned multicomposition project.
@@ -446,8 +446,8 @@ commitments.
 
 ## DAW linking and synchronization
 
-- Let Score connect to a running digital audio workstation and stay in sync
-  with it. The link is optional. Score remains complete without it.
+- Let Sashimi connect to a running digital audio workstation and stay in sync
+  with it. The link is optional. Sashimi remains complete without it.
 - Keep exact external-application priorities and comparative implementation
   research private. Public requirements remain adapter-neutral.
 - Design the link around a DAW-neutral interface with one adapter per DAW, so
@@ -456,13 +456,13 @@ commitments.
 ### What synchronized means
 
 - Transport follow: when the user presses play or record in the DAW, the score
-  scrolls in the Score window in time with it. Stop and pause are followed too.
+  scrolls in the Sashimi window in time with it. Stop and pause are followed too.
 - Position follow: when the user moves the external playback cursor back to an
-  earlier bar, the Score playback position moves with it.
+  earlier bar, the Sashimi playback position moves with it.
 - The position link works in both directions. Moving the playback position in
-  Score moves the DAW cursor.
+  Sashimi moves the DAW cursor.
 - Project alignment: the two applications exchange the information needed to
-  keep their projects consistent, so a bar in Score corresponds to the same bar
+  keep their projects consistent, so a bar in Sashimi corresponds to the same bar
   in the DAW project.
 
 ### Connecting and controlling the link
@@ -474,17 +474,17 @@ commitments.
 - Detect when the two projects diverge, for example after a tempo or meter
   change on either side. Show where they diverge and let the user choose how to
   resolve it.
-- Let the user turn synchronization off at any moment. Score then keeps its own
+- Let the user turn synchronization off at any moment. Sashimi then keeps its own
   tempo map and bar grid untouched.
 
 ### Repeats on the DAW timeline
 
 - The DAW timeline is linear. Repeats, endings, and linked section instances
   appear unrolled there, so each pass is laid out in performance order.
-- Score maps each DAW position back to a written measure and to the pass
+- Sashimi maps each DAW position back to a written measure and to the pass
   number. Following the DAW cursor through a repeat therefore highlights the
   correct written measure on every pass.
-- Moving the playback position in Score to a written measure on a particular
+- Moving the playback position in Sashimi to a written measure on a particular
   pass moves the DAW cursor to the matching unrolled position.
 
 ### Connection layers
@@ -517,9 +517,9 @@ commitments.
 - Which side owns the tempo map and measure grid by default, and how the user
   switches that ownership.
 - How detached track structure groups map onto the unrolled DAW timeline.
-- Whether Score itself should also run on macOS and Windows, since some of
+- Whether Sashimi itself should also run on macOS and Windows, since some of
   these DAWs may not run on Linux. The alternative is a network link between
-  Score on Linux and a DAW on another machine. Direction under consideration:
+  Sashimi on Linux and a DAW on another machine. Direction under consideration:
   keep the core and the DAW link portable so more platforms stay possible,
   without committing to additional ports yet.
 - Which connection mechanism each DAW offers, and what each one can and cannot
@@ -527,15 +527,15 @@ commitments.
 
 ### Boundaries
 
-- Linking does not turn Score into a DAW. Score does not host, record, or mix
+- Linking does not turn Sashimi into a DAW. Sashimi does not host, record, or mix
   audio for this feature.
 - The link must not require accounts, paid services, or network access beyond
   what the user sets up between their own applications.
-- If the DAW disconnects, Score keeps working as a standalone application.
+- If the DAW disconnects, Sashimi keeps working as a standalone application.
 
 ## Product boundaries
 
-- Score is a notation and composition application, not a digital audio
+- Sashimi is a notation and composition application, not a digital audio
   workstation.
 - Audio-track importing, effect processing, amplifier simulation, multitrack
   mixing, and mastering are not product goals.
@@ -599,7 +599,7 @@ commitments.
   widely used external assistants; expand to additional cloud and local models
   through the same interface.
 - Let users supply and control their own provider accounts and credentials.
-  Score must neither resell access nor require a paid AI connection.
+  Sashimi must neither resell access nor require a paid AI connection.
 - Keep credentials in the operating system's secure credential storage and
   never inside score documents.
 - Before sending score content externally, disclose the destination and the

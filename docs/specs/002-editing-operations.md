@@ -4,7 +4,7 @@ Status: approved on 2026-11-13
 
 ## Intent
 
-Score must make tablature writing fast from the keyboard while ensuring that
+Sashimi must make tablature writing fast from the keyboard while ensuring that
 every edit has predictable musical and structural consequences. Editing must
 never infer a destructive structural action merely because selected content
 happens to fill a measure.
@@ -50,7 +50,7 @@ final key combinations or visual styling.
 
 ### Automatic intent inference
 
-Score infers whether an edit is structural from completeness, selection shape,
+Sashimi infers whether an edit is structural from completeness, selection shape,
 and nearby content. This is fast in simple cases but changes behavior after
 small musical edits and makes destructive outcomes difficult to predict.
 Rejected.
@@ -151,7 +151,7 @@ partial entities:
 
 - a sustained note beginning before a selected range is shortened at the
   selection boundary when the selected portion is cleared or replaced;
-- Score does not invent a new attack after the removed range;
+- Sashimi does not invent a new attack after the removed range;
 - tuplets, other irregular rhythmic groups, and grace-note groups are atomic,
   so a partial selection expands visibly to include the complete group;
 - ties and time-spanning techniques are shortened when a valid remainder
@@ -243,7 +243,7 @@ Clipboard content maps to destinations deterministically:
 - voices map by voice number, and creating a missing voice requires explicit
   confirmation;
 - between incompatible tablature instruments or tunings, concert pitch has
-  priority and Score searches for a playable string/fret realization;
+  priority and Sashimi searches for a playable string/fret realization;
 - if no realization exists, the musical note remains visible as unassigned and
   diagnosed rather than being discarded;
 - preserving literal string/fret positions at the cost of changed pitch is a
@@ -283,7 +283,7 @@ content, then places the clipboard content at the selection start.
 
 - Unselected content retains its authored order.
 - If pasted material is shorter than the selected time range, the remainder is
-  empty musical time; Score does not invent authored rests merely to fill it.
+  empty musical time; Sashimi does not invent authored rests merely to fill it.
 - If pasted material is longer, excess remains in the affected measure and is
   diagnosed; it is not truncated or moved into the next measure.
 - Replacement does not delete structural measures or section instances.
@@ -309,7 +309,7 @@ measures after the target structural measure in the same structure group.
 
 A structural measure block cannot cross a global song-section boundary. If a
 selection partially intersects a repeat, alternate ending, or comparable flow
-construct, Score visibly expands it to contain the complete construct before
+construct, Sashimi visibly expands it to contain the complete construct before
 copy or deletion. Internal markers and links are copied with new identities;
 links from the block to external entities are omitted and diagnosed. Implicit
 section entry and exit anchors are never ordinary clipboard content.
