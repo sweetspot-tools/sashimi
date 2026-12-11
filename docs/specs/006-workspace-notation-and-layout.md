@@ -107,6 +107,14 @@ different default:
 New compositions use Shared structure by default. All tracks share measures,
 meter, repeats, and form in the familiar way.
 
+A personal application setting controls whether the user can enable
+independent structures and detach tracks into separate structure groups.
+With the setting off, new compositions use Shared structure, and commands
+that enable independent structures or create detached groups are unavailable
+in either workspace profile. Existing independent groups remain readable,
+editable, and playable in their saved structure. Returning an existing
+composition to Shared structure remains an explicit composition operation.
+
 Independent structures may be enabled at composition level:
 
 - enabling them does not detach anything automatically;
