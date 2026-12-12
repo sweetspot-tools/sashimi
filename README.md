@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/design/branding/sashimi/sashimi-bacchette.png" width="160" alt="Sashimi">
+</p>
+
 # Sashimi — Tab & Score Editor
 
 > **Project status:** early discovery. Every requirement, direction, priority,
