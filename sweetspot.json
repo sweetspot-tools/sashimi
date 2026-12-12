@@ -1,0 +1,13 @@
+{
+  "id": "sashimi",
+  "name": "Sashimi",
+  "description": "Linux-first tab and score editor for writing, reading, arranging and playing notation and tablature",
+  "image": "https://raw.githubusercontent.com/sweetspot-tools/.github/main/profile/images/sashimi.png",
+  "assets": [
+    {
+      "platform": "linux",
+      "format": "standalone",
+      "pattern": "sashimi-*-linux-standalone.zip"
+    }
+  ]
+}
