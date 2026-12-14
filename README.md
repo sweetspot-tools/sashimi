@@ -16,6 +16,10 @@ The repository currently contains the product vision, specifications, design
 decisions, and public project notes. Implementation will begin only after the
 relevant specifications have been discussed and approved.
 
+## Install
+
+Once a release is out, [Sweetspot Center](https://github.com/sweetspot-tools/sweetspot-center) installs and updates Sashimi (Linux).
+
 ## Documentation
 
 - `docs/vision/` — product direction and boundaries
