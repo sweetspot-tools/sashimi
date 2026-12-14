@@ -1,3 +1,4 @@
+use sashimi_audio::{Clock, Engine, Sound, Voice};
 use sashimi_formats::{MAX_BYTES, model::Opened};
 use serde::Serialize;
 use std::io::{Read, Write};
@@ -86,12 +87,53 @@ fn library_save(app: tauri::AppHandle, text: String) -> Result<(), String> {
     })
 }
 
+// Playback. `play`, `mix` and `halt` run in order of arrival and take microseconds; opening the output and rendering
+// voices take longer, so they run elsewhere and ahead of time.
+
+#[tauri::command(async)]
+fn audio_wake(engine: tauri::State<Engine>, voices: Vec<Voice>) -> Result<(), String> {
+    engine.wake()?;
+    engine.prepare(&voices);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn audio_sleep(engine: tauri::State<Engine>) {
+    engine.sleep();
+}
+
+#[tauri::command]
+fn audio_play(engine: tauri::State<Engine>, sounds: Vec<Sound>) -> Result<Clock, String> {
+    engine.play(&sounds)
+}
+
+#[tauri::command]
+fn audio_mix(engine: tauri::State<Engine>, gains: Vec<[f32; 2]>) {
+    engine.mix(gains);
+}
+
+#[tauri::command]
+fn audio_halt(engine: tauri::State<Engine>) {
+    engine.halt();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // On Wayland GTK 3 only knows whole scales: at 125% it paints at 200% and lets the compositor
+    // shrink every frame, over twice the pixels. Through XWayland the window is painted 1:1.
+    // Wayland stays as a fallback, and an explicit choice in the environment wins.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GDK_BACKEND").is_none() {
+        // SAFETY: first statement of the program, no other thread exists yet.
+        unsafe { std::env::set_var("GDK_BACKEND", "x11,wayland") };
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_path, choose_and_open, startup_file, library_load, library_save])
+        .manage(Engine::default())
+        .invoke_handler(tauri::generate_handler![
+            open_path, choose_and_open, startup_file, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

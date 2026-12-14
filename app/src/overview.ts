@@ -1,0 +1,58 @@
+// Griglia delle tracce: una riga disegnata per traccia, non un elemento per battuta.
+import { Song, fretted } from "./model";
+import { h } from "./dialogs";
+import { instrumentOf } from "./track";
+
+export const CELL = 24;
+const filled = new WeakMap<object, boolean>();
+const hasNotes = (cell: Song["tracks"][0]["bars"][0]) => {
+  let f = filled.get(cell);
+  if (f === undefined) filled.set(cell, (f = cell.some(v => v.some(b => b.notes.length > 0))));
+  return f;
+};
+const path = (bars: Song["tracks"][0]["bars"], full: boolean) => {
+  let d = "";
+  bars.forEach((c, i) => { if (hasNotes(c) === full) d += `M${i * CELL + 5} 1h14a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-14a4 4 0 0 1-4-4v-14a4 4 0 0 1 4-4z`; });
+  return d;
+};
+let frame = "", drawn: (object | null)[] = [], now = "", loopKey = "";
+
+export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: number) => string, onRebuild: () => void) {
+  const n = song.bars.length, secs = song.bars.flatMap((b, i) => (b.section ? [{ name: b.section, i, at: startOf(i) }] : []));
+  const key = JSON.stringify([n, secs, song.tracks.map(t => [t.name, t.color, t.kind, t.instrument, t.strings.length, t.visible, t.mute, t.solo])]);
+  if (key !== frame) {
+    frame = key; drawn = []; now = loopKey = "";
+    root.innerHTML = `<div id="ovgrid" style="--n:${n};--sec:${secs.length ? 18 : 4}px"><div class="ovhead ovcorner">Tracce<button type="button" data-cmd="newTrack">+ Aggiungi traccia</button></div><span class="ovbg" style="grid-row:1"></span><span class="ovbg" style="grid-row:2"></span>${secs.map((x, k) => `<button type="button" class="ovsec" data-bar="${x.i}" style="grid-column:${x.i + 2}/${secs[k + 1] ? secs[k + 1].i + 2 : -1}" title="${h(x.name)}, da battuta ${x.i + 1}${x.at && `, a ${x.at}`}"><span><b>${h(x.name)}</b><small>${x.at}</small></span></button>`).join("")}${song.bars.map((_, i) => `<button type="button" class="ovh0" data-h="${i}" data-bar="${i}" style="grid-column:${i + 2}" title="Battuta ${i + 1}"><span>${i % 4 === 0 || n < 33 ? i + 1 : ""}</span></button>`).join("")}
+  ${song.tracks.map((t, ti) => `<div class="ovhead" data-track="${ti}" style="--c:${t.color};grid-row:${ti + 3}"><button type="button" class="tn" data-tr="${ti}" title="${h(t.name)} — ${h(instrumentOf(t).label)}${fretted(t) ? `, ${t.strings.length} corde` : ""}. Clic sulla traccia attiva per modificarla"><i></i>${h(t.name)}</button><button type="button" class="ms gear" data-set="${ti}" title="Strumento e corde" aria-label="Strumento e corde di ${h(t.name)}"><svg viewBox="0 0 20 20" class="shape"><path d="M3 6h6M13 6h4M3 14h3M10 14h7M11 4v4M8 12v4"/></svg></button><button type="button" class="ms" data-k="visible" data-t="${ti}" aria-pressed="${t.visible}" title="Mostra nella partitura completa" aria-label="Mostra ${h(t.name)}"><svg viewBox="0 0 20 20" class="shape"><path d="M2 10q8-10 16 0q-8 10-16 0M10 7.5a2.5 2.5 0 1 0 .1 0"/></svg></button><button type="button" class="ms" data-k="mute" data-t="${ti}" aria-pressed="${t.mute}" title="Muto">M</button><button type="button" class="ms" data-k="solo" data-t="${ti}" aria-pressed="${t.solo}" title="Solo">S</button><input type="range" data-live="volume" data-t="${ti}" min="0" max="100" value="${t.volume}" aria-label="Volume ${h(t.name)}"><input type="range" class="pan" data-live="pan" data-t="${ti}" min="-100" max="100" value="${t.pan}" aria-label="Panorama ${h(t.name)}"></div><div class="cells" data-t="${ti}" style="--c:${t.color};grid-row:${ti + 3}"><svg width="${n * CELL}" height="${CELL}"><path class="e"/><path class="f"/></svg></div>`).join("")}<i id="ovnow"></i><i id="ovplay" hidden></i></div>`;
+    onRebuild();
+  }
+  const rows = root.querySelectorAll<SVGSVGElement>(".cells svg");
+  song.tracks.forEach((t, i) => {
+    if (drawn[i] !== t.bars) { drawn[i] = t.bars; rows[i].children[0].setAttribute("d", path(t.bars, false)); rows[i].children[1].setAttribute("d", path(t.bars, true)); }
+    for (const k of ["volume", "pan"] as const) {
+      const el = root.querySelector<HTMLInputElement>(`[data-live="${k}"][data-t="${i}"]`)!;
+      if (+el.value !== t[k]) { el.value = String(t[k]); onRebuild(); }
+    }
+  });
+}
+
+export function markOverview(root: HTMLElement, track: number, bar: number, loop: [number, number] | null) {
+  const at = `${track}:${bar}`;
+  if (at !== now) {
+    now = at;
+    root.querySelectorAll(".now").forEach(x => x.classList.remove("now"));
+    root.querySelector(`[data-h="${bar}"]`)?.classList.add("now");
+    root.querySelector(`[data-track="${track}"]`)?.classList.add("now");
+    const i = root.querySelector<HTMLElement>("#ovnow");
+    if (i) i.style.transform = `translate(${bar * CELL}px,${track * CELL}px)`;
+  }
+  const lk = String(loop);
+  if (lk !== loopKey) { loopKey = lk; root.querySelectorAll<HTMLElement>("[data-h]").forEach(x => x.classList.toggle("loop", !!loop && +x.dataset.h! >= loop[0] && +x.dataset.h! <= loop[1])); }
+}
+/** Posizione della riproduzione, 0..1 nella battuta; null la nasconde. */
+export function playOverview(root: HTMLElement, bar: number | null, part = 0) {
+  const i = root.querySelector<HTMLElement>("#ovplay");
+  if (!i) return;
+  i.hidden = bar === null;
+  if (bar !== null) i.style.transform = `translateX(${(bar + part) * CELL}px)`;
+}

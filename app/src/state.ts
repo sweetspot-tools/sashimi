@@ -1,3 +1,4 @@
+import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
@@ -7,7 +8,9 @@ export const prefs = {
   profile: "sidebar" as "sidebar" | "horizontal",
   tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track" as "track" | "score",
   theme: "auto" as "auto" | "light" | "dark", panel: "none" as "none" | "instrument" | "keyboard" | "roll", overview: 172, overviewOpen: true,
-  pinned: [] as string[], hidden: [] as string[], closed: [] as string[], groupOrder: [] as string[],
+  layout: "wide" as "wide" | "page",
+  // strumenti: preferiti, nascosti, gruppi chiusi, righe di gruppi e pulsanti spostati dall'utente
+  pinned: [] as string[], hidden: [] as string[], closed: [] as string[], rows: [] as string[][], tools: {} as Record<string, string[]>,
 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}")); } catch { /* preferenze illeggibili: valori iniziali */ }
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
@@ -19,17 +22,25 @@ export const st = {
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
   dirty: false,
   file: null as { name: string; format: string; issues: Issue[] } | null,
-  undo: [] as { song: string; cur: Cursor; label: string }[],
-  redo: [] as { song: string; cur: Cursor; label: string }[],
+  undo: [] as { song: Song; cur: Cursor; label: string }[],
+  redo: [] as { song: Song; cur: Cursor; label: string }[],
   clip: [] as Beat[],
   clipFrom: null as Track | null,
   hint: "", // avviso nella riga di stato, fino alla prossima azione
   play: null as { bar: number; tick: number } | null,
 };
 
-let notify: (docChanged: boolean) => void = () => {};
-export const onChange = (f: typeof notify) => (notify = f);
-export const refresh = (doc = false) => notify(doc);
+let listener: (docChanged: boolean) => void = () => {}, sound: (() => void) | null = null;
+export const onChange = (f: typeof listener) => (listener = f);
+const ring = () => { const f = sound; sound = null; f?.(); };
+/** Prima il suono, poi lo schermo. */
+const notify = (doc: boolean) => { ring(); listener(doc); };
+/** Esegue una modifica facendo sentire la nota appena è scritta, senza aspettare che venga disegnata. */
+export function sounding(hear: () => void, change: () => void) { sound = hear; change(); ring(); }
+/** Fotografia del brano disegnata a schermo: si aggiorna a ogni modifica. */
+export let snap: Song = snapshot(st.song, null);
+const sync = () => (snap = snapshot(st.song, snap));
+export const refresh = (doc = false) => { if (doc) sync(); notify(doc); };
 
 export const track = (): Track => st.song.tracks[st.cur.track];
 export const voice = (bar = st.cur.bar): Beat[] => track().bars[bar][st.cur.voice] ?? [];
@@ -38,23 +49,22 @@ export const note = (): Note | undefined => beat()?.notes.find(n => n.s === st.c
 const full = (bar: number) => voiceTicks(voice(bar)) >= barTicks(st.song.bars[bar]);
 
 export function edit(label: string, fn: () => void) {
-  const before = JSON.stringify(st.song), cur = { ...st.cur };
+  const before = sync(), cur = { ...st.cur };
   fn();
-  if (JSON.stringify(st.song) === before) return refresh();
+  if (sync() === before) return refresh();
   st.undo.push({ song: before, cur, label });
-  // limite anche in memoria: un brano lungo pesa centinaia di KB a passo
-  for (let size = st.undo.reduce((a, u) => a + u.song.length, 0); st.undo.length > 200 || (size > 3e7 && st.undo.length > 5); ) size -= st.undo.shift()!.song.length;
+  if (st.undo.length > 1000) st.undo.shift();
   st.redo = [];
   st.dirty = true;
   clamp();
-  refresh(true);
+  notify(true);
 }
 function swap(from: typeof st.undo, to: typeof st.undo) {
   const e = from.pop();
   if (!e) return;
-  to.push({ song: JSON.stringify(st.song), cur: { ...st.cur }, label: e.label });
-  st.song = JSON.parse(e.song) as Song;
-  st.cur = e.cur; st.anchor = null; st.dirty = true;
+  to.push({ song: sync(), cur: { ...st.cur }, label: e.label });
+  st.song = restore(e.song, st.song);
+  st.cur = { ...e.cur }; st.anchor = null; st.dirty = true;
   clamp();
   refresh(true);
 }

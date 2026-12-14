@@ -1,4 +1,5 @@
-import { Beat, Song, Track, barTicks, beatTicks, voiceTicks, Q } from "./model";
+import { Ink, LineName, TextName } from "./ink";
+import { Bar, Beat, Song, Track, barTicks, beatTicks, voiceTicks, Q } from "./model";
 
 // Glifi SMuFL del font Bravura
 export const G = {
@@ -15,7 +16,6 @@ export const G = {
   dyn: { ppp: "", pp: "", p: "", mp: "", mf: "", f: "", ff: "", fff: "" } as Record<string, string>,
 };
 const digits = (n: number) => String(n).split("").map(c => String.fromCharCode(0xe080 + +c)).join("");
-const esc = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 const SP = 8, STAFF = 32, TAB = 11, HW = 9.4;
@@ -56,58 +56,70 @@ const BOTTOM: Record<string, number> = { G: 30, G8: 30, F: 18, F8: 18, P: 0 };
 
 export interface BeatBox { voice: number; index: number; tick: number; x: number }
 export interface BarBox {
-  track: number; bar: number; x0: number; x1: number; top: number; bottom: number;
-  staffTop: number | null; tabTop: number | null; beats: BeatBox[]; system: number;
+  x0: number; x1: number; top: number; bottom: number;
+  staffTop: number | null; tabTop: number | null; beats: BeatBox[];
+  warning?: string;
 }
-export interface Layout { svg: string; width: number; height: number; boxes: BarBox[]; systems: { top: number; bottom: number }[] }
+/** Identità numerica di un oggetto immutabile: due battute con lo stesso numero sono uguali. */
+let uids = 0;
+const uidMap = new WeakMap<object, number>();
+const uid = (o: object) => { let n = uidMap.get(o); if (!n) uidMap.set(o, (n = ++uids)); return n; };
 
-interface Metrics { onsets: number[]; gaps: number[]; lead: number; natural: number }
+/** Spazi di una battuta, comuni a tutte le tracce mostrate. `keyLead` manca a inizio sistema. */
+interface Metrics { id: number; onsets: number[]; gaps: number[]; lead: number; keyLead: number; sum: number }
+const metricsByKey = new Map<string, Metrics>(), metricsByValue = new Map<string, Metrics>();
 
-function metrics(song: Song, ids: number[], m: number, first: boolean): Metrics {
+function metrics(song: Song, ids: number[], tracksKey: string, m: number): Metrics {
+  const bar = song.bars[m], prev = song.bars[m - 1];
+  let key = `${tracksKey}|${uid(bar)}|${prev ? `${prev.key},${prev.ts}` : ""}`;
+  for (const t of ids) key += "," + uid(song.tracks[t].bars[m]);
+  const known = metricsByKey.get(key);
+  if (known) return known;
   const set = new Set<number>([0]);
-  const cap = barTicks(song.bars[m]);
+  const cap = barTicks(bar);
   let end = cap;
   const wide = new Set<number>(); // attacchi preceduti da un'alterazione o da un'acciaccatura
-  const ka = keyAlts(song.bars[m].key);
-  for (const t of ids) for (const v of song.tracks[t].bars[m]) {
-    let k = 0;
-    for (const bt of v) {
-      set.add(Math.round(k));
-      const tr = song.tracks[t];
-      if (bt.grace !== undefined || (tr.clef !== "P" && bt.notes.some(n => { const q = spell(tr.strings[n.s] + tr.capo + n.f, song.bars[m].key, n.flip); return q.alt !== ka[((q.diat % 7) + 7) % 7]; }))) wide.add(Math.round(k));
-      k += beatTicks(bt);
+  const ka = keyAlts(bar.key);
+  for (const t of ids) {
+    const tr = song.tracks[t];
+    for (const v of tr.bars[m]) {
+      let k = 0;
+      for (const bt of v) {
+        const at = Math.round(k);
+        set.add(at);
+        if (bt.grace !== undefined || (tr.clef !== "P" && bt.notes.some(n => { const q = spell(tr.strings[n.s] + tr.capo + n.f, bar.key, n.flip); return q.alt !== ka[((q.diat % 7) + 7) % 7]; }))) wide.add(at);
+        k += beatTicks(bt);
+      }
+      k = Math.round(k);
+      if (v.length && k < cap) set.add(k);
+      end = Math.max(end, k);
     }
-    k = Math.round(k);
-    if (v.length && k < cap) set.add(k);
-    end = Math.max(end, k);
   }
   const onsets = [...set].sort((a, c) => a - c);
   const gaps = onsets.map((t, i) => Math.max(19, 33 * (((onsets[i + 1] ?? end) - t) / Q) ** 0.55) + (wide.has(onsets[i + 1]) ? 11 : 0));
-  const bar = song.bars[m], prev = song.bars[m - 1];
   let lead = 17;
-  if (!first && prev && prev.key !== bar.key) lead += Math.max(Math.abs(bar.key), Math.abs(prev.key)) * 8 + 6;
+  const keyLead = prev && prev.key !== bar.key ? Math.max(Math.abs(bar.key), Math.abs(prev.key)) * 8 + 6 : 0;
   if (prev && String(prev.ts) !== String(bar.ts)) lead += 24;
   if (wide.has(0)) lead += 13;
   if (bar.repeatStart) lead += 8;
-  return { onsets, gaps, lead, natural: lead + gaps.reduce((a, c) => a + c, 0) + 4 };
+  // spazi uguali, stesso oggetto: cambiare un tasto non sposta nulla e non ridisegna le altre tracce
+  const value = `${onsets}|${gaps}|${lead}|${keyLead}`;
+  let mt = metricsByValue.get(value);
+  if (!mt) metricsByValue.set(value, (mt = { id: metricsByValue.size + 1, onsets, gaps, lead, keyLead, sum: gaps.reduce((a, c) => a + c, 0) }));
+  metricsByKey.set(key, mt);
+  return mt;
 }
 
 class Pen {
-  out: string[] = [];
+  ink = new Ink();
   min = 0;
   max = 0;
   constructor(public h: number) { this.max = h; }
   see(y: number) { if (y < this.min) this.min = y; if (y > this.max) this.max = y; }
-  g(x: number, y: number, ch: string, cls = "", size = 32) {
-    this.out.push(`<text class="m ${cls}" x="${r1(x)}" y="${r1(y)}" font-size="${size}">${ch}</text>`);
-  }
-  t(x: number, y: number, s: string, cls = "", anchor = "middle") {
-    this.out.push(`<text class="${cls}" x="${r1(x)}" y="${r1(y)}" text-anchor="${anchor}">${esc(s)}</text>`);
-  }
-  l(x1: number, y1: number, x2: number, y2: number, cls = "ln") {
-    this.out.push(`<path class="${cls}" d="M${r1(x1)} ${r1(y1)}L${r1(x2)} ${r1(y2)}"/>`);
-  }
-  p(d: string, cls: string) { this.out.push(`<path class="${cls}" d="${d}"/>`); }
+  g(x: number, y: number, ch: string, size: 32 | 28 | 24 | 20 = 32) { this.ink.text(`m${size}`, r1(x), r1(y), ch); }
+  t(x: number, y: number, s: string, name: TextName, anchor: "start" | "middle" = "middle") { this.ink.text(name, r1(x), r1(y), s, anchor); }
+  l(x1: number, y1: number, x2: number, y2: number, name: LineName = "ln") { this.ink.path(name, `M${r1(x1)} ${r1(y1)}L${r1(x2)} ${r1(y2)}`); }
+  p(d: string, name: LineName) { this.ink.path(name, d); }
 }
 const arc = (x1: number, x2: number, y: number, up: boolean) => {
   const h = (up ? -1 : 1) * Math.min(9, 4 + (x2 - x1) * 0.07), mid = (x1 + x2) / 2;
@@ -241,7 +253,7 @@ function drawStaff(song: Song, track: Track, placed: Placed[], centers: Map<numb
     });
     if (bt.grace !== undefined) {
       const s = spell(track.strings[bt.notes[0].s] + track.capo + bt.grace + oct, song.bars[p.bar].key).diat - bottom;
-      pen.g(p.x - 18, y(s), G.black, "", 20); pen.l(p.x - 12.6, y(s), p.x - 12.6, y(s) - 17); pen.l(p.x - 17, y(s) - 7, p.x - 8, y(s) - 14);
+      pen.g(p.x - 18, y(s), G.black, 20); pen.l(p.x - 12.6, y(s), p.x - 12.6, y(s) - 17); pen.l(p.x - 17, y(s) - 7, p.x - 8, y(s) - 14);
       pen.p(arc(p.x - 15, p.x - 2, y(s) + 5, false), "fill");
       pen.see(y(s) - 18);
     }
@@ -332,25 +344,25 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
       }
       if (n.slide === "out") pen.l(p.x + w / 2 + 1, y - 2, p.x + w / 2 + 10, y + 4);
       if (n.slide === "in") pen.l(p.x - w / 2 - 10, y + 4, p.x - w / 2 - 1, y - 2);
-      pen.out.push(`<rect class="paperbg" x="${r1(p.x - w / 2)}" y="${y - 5}" width="${r1(w)}" height="10"/>`);
-      pen.t(p.x, y + 4.2, txt, "fret" + (p.voice ? " v2" : ""));
-      if (p.beat.grace !== undefined && n === p.beat.notes[0]) pen.t(p.x - 14, y + 3, String(p.beat.grace), "fret gr");
+      pen.ink.rect("bg", r1(p.x - w / 2), y - 5, r1(w), 10);
+      pen.t(p.x, y + 4.2, txt, p.voice ? "fret2" : "fret");
+      if (p.beat.grace !== undefined && n === p.beat.notes[0]) pen.t(p.x - 14, y + 3, String(p.beat.grace), "grace");
       if (n.bend) {
         const tx = p.x + 17, ty = -9;
-        pen.p(`M${r1(p.x + w / 2)} ${y}Q${r1(tx)} ${y} ${r1(tx)} ${ty}`, "ln");
+        pen.p(`M${r1(p.x + w / 2)} ${y}Q${r1(tx)} ${y} ${r1(tx)} ${ty}`, "bend");
         pen.p(`M${tx - 3} ${ty + 1}L${tx} ${ty - 6}L${tx + 3} ${ty + 1}Z`, "fill");
         pen.t(tx, ty - 8, bendLabel(n.bend), "fx"); pen.see(ty - 18);
       }
       last.set(lk, { x: p.x, f: n.f, n });
     }
-    if (p.beat.stroke) { pen.g(p.x - 4, h + 22, p.beat.stroke === "down" ? G.downBow : G.upBow, "", 24); pen.see(h + 24); }
+    if (p.beat.stroke) { pen.g(p.x - 4, h + 22, p.beat.stroke === "down" ? G.downBow : G.upBow, 24); pen.see(h + 24); }
   }
   if (rhythm) {
     const sy = h + 12, ey = h + 32, groups = beamGroups(song, placed), inBeam = new Set(groups.flat());
     for (const p of placed) {
-      if (!p.beat.notes.length) { pen.g(p.x - 4, h / 2, G.rest[p.beat.d], "", 28); continue; }
+      if (!p.beat.notes.length) { pen.g(p.x - 4, h / 2, G.rest[p.beat.d], 28); continue; }
       if (p.beat.d > 1) pen.l(p.x, p.beat.d === 2 ? sy + 9 : sy, p.x, ey, "stem");
-      if (p.beat.d >= 8 && !inBeam.has(p)) pen.g(p.x - 0.6, ey, G.flagDown[p.beat.d], "", 24);
+      if (p.beat.d >= 8 && !inBeam.has(p)) pen.g(p.x - 0.6, ey, G.flagDown[p.beat.d], 24);
       if (p.beat.dots) pen.g(p.x + 4, ey - 3, G.dot);
     }
     groups.forEach(g => drawBeams(pen, g.map(p => ({ x: p.x, y: ey, d: p.beat.d })), false));
@@ -371,9 +383,9 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
         let d = `M${r1(a.x - 4)} ${r1(row - 3)}`;
         for (let x = a.x - 4, u = 1; x < end; x += 5, u = -u) d += `q2.5 ${u * -4} 5 0`;
         pen.p(d, "wave");
-      } else if (sp.glyph) pen.g(a.x - 6, row, sp.glyph, "", 24);
+      } else if (sp.glyph) pen.g(a.x - 6, row, sp.glyph, 24);
       else {
-        pen.t(a.x - 5, row, sp.label, "fx it", "start");
+        pen.t(a.x - 5, row, sp.label, "fxit", "start");
         const lx = a.x - 5 + sp.label.length * 5.6 + 4;
         if (sp.line && j > k && z.x + 5 > lx) pen.p(`M${r1(lx)} ${r1(row - 3)}H${r1(z.x + 5)}v5`, "dash");
       }
@@ -386,181 +398,241 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
   return pen;
 }
 
-/** Zona cliccabile che apre la modifica di un'indicazione. */
-const hot = (cmd: string, bar: number, x: number, y: number, w: number, h: number, tip: string, beat = "") =>
-  `<rect class="hot" data-ed="${cmd}" data-bar="${bar}"${beat} x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" rx="3"><title>${tip}</title></rect>`;
+/** Zona cliccabile che apre la modifica di un'indicazione. `bar` è contata dall'inizio del sistema. */
+export interface Hot { cmd: string; bar: number; x: number; y: number; w: number; h: number; tip: string; at?: [number, number] }
+const hot = (cmd: string, bar: number, x: number, y: number, w: number, h: number, tip: string, at?: [number, number]): Hot => ({ cmd, bar, x, y, w, h, tip, at });
 
-export function layoutScore(song: Song, ids: number[], width: number, activeVoice: number): Layout {
-  const hots: string[] = [];
-  const out: string[] = [], boxes: BarBox[] = [], systems: { top: number; bottom: number }[] = [];
-  const multi = ids.length > 1, L = multi ? 26 : 14, R = 14;
-  let Y = 96, m = 0;
-  out.push(`<text class="title" x="${width / 2}" y="42" text-anchor="middle">${esc(song.title)}</text>`);
-  out.push(`<text class="artist" x="${width / 2}" y="64" text-anchor="middle">${esc(song.artist)}</text>`);
-  while (m < song.bars.length) {
-    const key = song.bars[m].key, head = 43 + Math.abs(key) * 8 + (m === 0 ? 20 : 0);
-    const ms: Metrics[] = [];
+/* ---------- sistemi e righi ---------- */
+
+interface Col { x0: number; x1: number; xs: Map<number, number>; lead: number }
+/** Disposizione orizzontale di un sistema. Le battute sono numerate dall'inizio del sistema, così inserirne una prima non cambia nulla. */
+export interface Cols {
+  id: number; bars: Bar[]; prev?: Bar; list: Col[]; right: number; head: number; width: number;
+  first: boolean; last: boolean; multi: boolean; marks: number; endings: number;
+}
+/** Un rigo, cioè una traccia in un sistema, in coordinate proprie. */
+export interface Strip {
+  ink: Ink; hots: Hot[]; height: number; advance: number; gTop: number; gBot: number; numY: number;
+  boxes: BarBox[]; used: number;
+}
+export const left = (multi: boolean) => (multi ? 26 : 14);
+const R = 14;
+const colsByKey = new Map<string, Cols>();
+const strips = new Map<string, Strip>();
+let generation = 0, colIds = 0;
+
+const trackKey = (t: Track) => `${t.kind}|${t.clef}|${t.show}|${t.capo}|${t.strings}|${t.color}|${t.name}`;
+
+/** Va a capo e dispone le battute: costa poco, il disegno dei righi è a parte. */
+export function breakSystems(song: Song, ids: number[], width: number): { from: number; cols: Cols }[] {
+  if (metricsByKey.size > 40000) metricsByKey.clear();
+  if (colsByKey.size > 4000) colsByKey.clear();
+  generation++;
+  const multi = ids.length > 1, L = left(multi), out: { from: number; cols: Cols }[] = [], N = song.bars.length;
+  const tracksKey = ids.map(i => { const t = song.tracks[i]; return `${t.clef === "P"}${t.capo}/${t.strings}`; }).join(";");
+  for (let m = 0; m < N; ) {
+    const key = song.bars[m].key, head = 43 + Math.abs(key) * 8 + (m === 0 ? 20 : 0), ms: Metrics[] = [], leads: number[] = [];
     let used = head;
-    while (m + ms.length < song.bars.length) {
-      const i = m + ms.length, mt = metrics(song, ids, i, ms.length === 0);
-      if (ms.length && used + mt.natural > width - L - R) break;
-      ms.push(mt); used += mt.natural;
+    while (m + ms.length < N) {
+      const mt = metrics(song, ids, tracksKey, m + ms.length), lead = mt.lead + (ms.length ? mt.keyLead : 0), natural = lead + mt.sum + 4;
+      if (ms.length && used + natural > width - L - R) break;
+      ms.push(mt); leads.push(lead); used += natural;
     }
-    const isLast = m + ms.length >= song.bars.length;
-    const leads = ms.reduce((a, c) => a + c.lead + 4, 0), flex = used - head - leads;
-    let k = (width - L - R - head - leads) / Math.max(1, flex);
-    if (isLast) k = Math.min(k, 1.45);
-    if (k < 0.5) k = 0.5;
-    // posizioni orizzontali
-    let x = L + head;
-    const cols = ms.map((mt, i) => {
-      const x0 = x, xs = new Map<number, number>();
-      let cx = x0 + mt.lead;
-      mt.onsets.forEach((t, q) => { xs.set(t, cx); cx += mt.gaps[q] * k; });
-      x = cx + 4;
-      return { bar: m + i, x0, x1: x, xs, lead: mt.lead };
-    });
-    const right = x;
-    // fascia superiore comune
-    const top = Y;
-    const anyEnding = cols.some(c => song.bars[c.bar].ending), anyMark = cols.some(c => { const b = song.bars[c.bar]; return b.section || b.tempo || b.sign; });
-    if (anyMark) Y += 24;
-    const markY = Y - 6;
-    if (anyEnding) Y += 18;
-    const endY = Y - 15;
-    const sysIndex = systems.length;
-    let sysTop: number | null = null, sysBottom = 0;
-    for (const id of ids) {
-      const tr = song.tracks[id];
-      const placed: Placed[] = [], centers = new Map<number, [number, number]>();
-      const boxBeats = new Map<number, BeatBox[]>();
-      const maxV = Math.max(...cols.map(c => tr.bars[c.bar].length));
-      for (let v = 0; v < maxV; v++) for (const c of cols) {
-        const arr = tr.bars[c.bar][v] ?? [], bb = boxBeats.get(c.bar) ?? [];
-        boxBeats.set(c.bar, bb);
-        let t = 0;
-        arr.forEach((beat, i) => {
-          const q = Math.round(t), bx = c.xs.get(q)!;
-          placed.push({ bar: c.bar, voice: v, i, beat, tick: q, x: bx });
-          bb.push({ voice: v, index: i, tick: q, x: bx });
-          t += beatTicks(beat);
-        });
-        if (v === 0 && !tr.bars[c.bar].some(q => q.length)) centers.set(c.bar, [c.x0 + c.lead - 10, c.x1]);
-        t = Math.round(t);
-        if (t < barTicks(song.bars[c.bar])) bb.push({ voice: v, index: arr.length, tick: t, x: c.xs.get(t) ?? c.x0 + c.lead });
-      }
-      const showStaff = tr.show !== "tab", showTab = tr.show !== "staff";
-      const staff = showStaff ? drawStaff(song, tr, placed, centers, L + head) : null;
-      const tab = showTab ? drawTab(song, tr, placed, L + head, !showStaff) : null;
-      const hasUp = placed.some(p => p.beat.chord || p.beat.text), hasDyn = placed.some(p => p.beat.dyn || p.beat.hairpin);
-      const trTop = Y;
-      if (hasUp) Y += 18;
-      const upY = Y - 5;
-      let staffTop: number | null = null, tabTop: number | null = null;
-      if (staff) { staffTop = Y - staff.min + (id === ids[0] && staff.min < -4 ? 13 : 5); Y = staffTop + staff.max + 5; }
-      if (hasDyn) Y += 20;
-      const dynY = Y - 6;
-      if (tab) { tabTop = Y - tab.min + 5; Y = tabTop + tab.max + 8; }
-      const tabH = (tr.strings.length - 1) * TAB;
-      const gTop = staffTop ?? tabTop!, gBot = tabTop !== null ? tabTop + tabH : staffTop! + STAFF;
-      sysTop ??= gTop; sysBottom = gBot;
-
-      if (staff) {
-        for (let i = 0; i < 5; i++) out.push(`<path class="sl" d="M${L} ${staffTop! + i * SP}H${r1(right)}"/>`);
-        const cl = tr.clef, cy = staffTop! + (cl[0] === "G" ? 24 : cl[0] === "F" ? 8 : 16);
-        out.push(`<text class="m" x="${L + 5}" y="${cy}" font-size="32">${{ G: G.clefG, G8: G.clefG8, F: G.clefF, F8: G.clefF8, P: G.clefP }[cl]}</text>`);
-        const sig = (kk: number, sx: number, nat = false) => {
-          if (cl === "P") return;
-          const st = kk > 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1], d = cl[0] === "F" ? -2 : 0;
-          for (let i = 0; i < Math.abs(kk); i++)
-            out.push(`<text class="m" x="${r1(sx + i * 8)}" y="${staffTop! + STAFF - (st[i] + d) * 4}" font-size="32">${nat ? G.natural : kk > 0 ? G.sharp : G.flat}</text>`);
-        };
-        sig(key, L + 34);
-        const time = (ts: [number, number], tx: number) => {
-          for (const [n, ty] of [[ts[0], 8], [ts[1], 24]])
-            out.push(`<text class="m" x="${r1(tx)}" y="${staffTop! + ty}" font-size="32" text-anchor="middle">${digits(n)}</text>`);
-        };
-        if (m === 0) { time(song.bars[0].ts, L + head - 8); hots.push(hot("ts", 0, L + head - 18, staffTop! - 2, 20, STAFF + 4, "Modifica il tempo della battuta")); }
-        if (key && cl !== "P") hots.push(hot("key", m, L + 32, staffTop! - 4, Math.abs(key) * 8 + 2, STAFF + 8, "Modifica la tonalità"));
-        cols.forEach((c, i) => {
-          const bar = song.bars[c.bar], prev = song.bars[c.bar - 1];
-          let sx = c.x0 + 8;
-          if (i && prev && prev.key !== bar.key) { const kk = bar.key || prev.key; hots.push(hot("key", c.bar, sx - 2, staffTop! - 4, Math.abs(kk) * 8 + 4, STAFF + 8, "Modifica la tonalità")); sig(kk, sx, !bar.key); sx += Math.abs(kk) * 8 + 6; }
-          if (prev && String(prev.ts) !== String(bar.ts)) { time(bar.ts, sx + 8); hots.push(hot("ts", c.bar, sx - 2, staffTop! - 2, 20, STAFF + 4, "Modifica il tempo della battuta")); }
-        });
-        out.push(`<g transform="translate(0 ${r1(staffTop!)})">${staff.out.join("")}</g>`);
-      }
-      if (tab) {
-        for (let i = 0; i < tr.strings.length; i++) out.push(`<path class="sl" d="M${L} ${r1(tabTop! + i * TAB)}H${r1(right)}"/>`);
-        "TAB".split("").forEach((c, i) => out.push(`<text class="tabclef" x="${L + 14}" y="${r1(tabTop! + tabH / 2 - 7 + i * 11.5)}" text-anchor="middle">${c}</text>`));
-        out.push(`<g transform="translate(0 ${r1(tabTop!)})">${tab.out.join("")}</g>`);
-      }
-      const at = (p: Placed) => ` data-at="${id},${p.voice},${p.i}"`;
-      for (const p of placed) {
-        if (p.beat.chord) out.push(`<text class="chord" x="${r1(p.x - 5)}" y="${r1(upY)}">${esc(p.beat.chord)}</text>`), hots.push(hot("chord", p.bar, p.x - 7, upY - 12, p.beat.chord.length * 8 + 6, 16, "Modifica la sigla", at(p)));
-        if (p.beat.text) out.push(`<text class="txt" ${p.x + p.beat.text.length * 6.2 > width - R ? `text-anchor="end" x="${width - R}"` : `x="${r1(p.x - 5)}"`} y="${r1(upY - (p.beat.chord ? 13 : 0))}">${esc(p.beat.text)}</text>`), hots.push(hot("text", p.bar, Math.max(L, Math.min(p.x - 7, width - R - p.beat.text.length * 6.5)), upY - (p.beat.chord ? 25 : 12), p.beat.text.length * 6.5 + 6, 16, "Modifica il testo", at(p)));
-        if (p.beat.dyn) out.push(`<text class="m" x="${r1(p.x - 6)}" y="${r1(dynY)}" font-size="28">${G.dyn[p.beat.dyn]}</text>`);
-      }
-      for (let i = 0; i < placed.length; i++) {
-        const kind = placed[i].beat.hairpin;
-        if (!kind) continue;
-        let j = i;
-        while (placed[j + 1]?.beat.hairpin === kind && placed[j + 1].voice === placed[i].voice) j++;
-        const a = placed[i].x + (placed[i].beat.dyn ? 14 : 0), z = placed[j].x + 18, yy = dynY - 4;
-        out.push(`<path class="ln" d="${kind === "cresc" ? `M${z} ${yy - 5}L${a} ${yy}L${z} ${yy + 5}` : `M${a} ${yy - 5}L${z} ${yy}L${a} ${yy + 5}`}"/>`);
-        i = j;
-      }
-      // stanghette e diagnostica
-      const segs: [number, number][] = [];
-      if (staff) segs.push([staffTop!, staffTop! + STAFF]);
-      if (tab) segs.push([tabTop!, tabTop! + tabH]);
-      cols.forEach((c, i) => {
-        const bar = song.bars[c.bar], end = c.bar === song.bars.length - 1;
-        for (const [a, z] of segs) {
-          if (bar.repeatEnd || end) {
-            out.push(`<path class="thin" d="M${r1(c.x1 - 6)} ${a}V${z}"/><path class="thick" d="M${r1(c.x1 - 1.7)} ${a}V${z}"/>`);
-            if (bar.repeatEnd) for (const q of [-1, 1]) out.push(`<circle cx="${r1(c.x1 - 11)}" cy="${(a + z) / 2 + q * (z - a) * 0.13}" r="2"/>`);
-          } else {
-            out.push(`<path class="thin" d="M${r1(c.x1)} ${a}V${z}"/>`);
-            if (bar.double) out.push(`<path class="thin" d="M${r1(c.x1 - 3.5)} ${a}V${z}"/>`);
-          }
-          if (bar.repeatStart) {
-            out.push(`<path class="thick" d="M${r1(c.x0 + 2)} ${a}V${z}"/><path class="thin" d="M${r1(c.x0 + 6.5)} ${a}V${z}"/>`);
-            for (const q of [-1, 1]) out.push(`<circle cx="${r1(c.x0 + 11)}" cy="${(a + z) / 2 + q * (z - a) * 0.13}" r="2"/>`);
-          }
-        }
-        const cap = barTicks(bar), over = tr.bars[c.bar].some(v => v.length && voiceTicks(v) !== cap);
-        if (over) {
-          const more = tr.bars[c.bar].some(v => voiceTicks(v) > cap);
-          out.push(`<g class="diag ${more ? "over" : "under"}"><title>${more ? "Battuta con troppe note" : "Battuta incompleta"}</title><rect x="${r1(c.x0 + 1)}" y="${r1(gTop - 1)}" width="${r1(c.x1 - c.x0 - 2)}" height="${r1(gBot - gTop + 2)}"/></g>`);
-        }
-        if (id === ids[0]) out.push(`<text class="num" x="${r1(c.x0 + (i ? 2 : 4))}" y="${r1(gTop - 5 + (staff && staff.min < -4 ? staff.min : 0))}">${c.bar + 1}</text>`);
-        boxes.push({ track: id, bar: c.bar, x0: c.x0, x1: c.x1, top: trTop, bottom: Y, staffTop, tabTop, beats: boxBeats.get(c.bar)!, system: sysIndex });
+    const last = m + ms.length >= N, prev = song.bars[m - 1], bars = song.bars.slice(m, m + ms.length);
+    const ck = `${width}|${multi}|${m === 0}|${last}|${prev ? uid(prev) : 0}|${ms.map(x => x.id)}|${bars.map(uid)}`;
+    let cols = colsByKey.get(ck);
+    if (!cols) {
+      const fixed = leads.reduce((a, c) => a + c + 4, 0), flex = used - head - fixed;
+      let k = (width - L - R - head - fixed) / Math.max(1, flex);
+      if (last) k = Math.min(k, 1.45);
+      if (k < 0.5) k = 0.5;
+      let x = L + head;
+      const list = ms.map((mt, i) => {
+        const x0 = x, xs = new Map<number, number>();
+        let cx = x0 + leads[i];
+        mt.onsets.forEach((t, q) => { xs.set(t, cx); cx += mt.gaps[q] * k; });
+        x = cx + 4;
+        return { x0, x1: x, xs, lead: leads[i] };
       });
-      out.push(`<path class="thin" d="M${L} ${r1(gTop)}V${r1(gBot)}"/>`);
-      if (multi) out.push(`<text class="trk" transform="translate(12 ${r1((gTop + gBot) / 2)}) rotate(-90)" text-anchor="middle" fill="${tr.color}">${esc(tr.name)}</text>`);
-      Y += multi ? 12 : 4;
+      colsByKey.set(ck, (cols = {
+        id: ++colIds, bars, prev, list, right: x, head, width, first: m === 0, last, multi,
+        marks: bars.some(b => b.section || b.tempo || b.sign) ? 24 : 0, endings: bars.some(b => b.ending) ? 18 : 0,
+      }));
     }
-    for (const c of cols) {
-      const bar = song.bars[c.bar];
-      // le indicazioni vicine al margine destro rientrano nella pagina
-      let mx = Math.min(c.x0 + 2, width - R - (bar.section ? bar.section.length * 7.4 + 24 : 0) - (bar.tempo ? 54 : 0));
-      if (bar.section) {
-        const w = bar.section.length * 7.4 + 14;
-        out.push(`<rect class="secbox" x="${r1(mx)}" y="${r1(markY - 13)}" width="${r1(w)}" height="17" rx="3"/><text class="sec" x="${r1(mx + w / 2)}" y="${r1(markY)}" text-anchor="middle">${esc(bar.section)}</text>`);
-        hots.push(hot("section", c.bar, mx, markY - 13, w, 17, "Modifica la sezione"));
-        mx += w + 10;
-      }
-      if (bar.tempo) { out.push(`<text class="m" x="${r1(mx)}" y="${r1(markY)}" font-size="19">${G.met[4]}</text><text class="tempo" x="${r1(mx + 11)}" y="${r1(markY)}">= ${+bar.tempo.toFixed(2)}</text>`); hots.push(hot("tempo", c.bar, mx - 3, markY - 16, 54, 21, "Modifica la velocità")); mx += 60; }
-      if (bar.sign) out.push(`<text class="m" x="${r1(mx)}" y="${r1(markY)}" font-size="22">${G[bar.sign]}</text>`);
-      if (bar.ending) out.push(`<path class="ln" d="M${r1(c.x0 + 2)} ${r1(endY + 13)}V${r1(endY)}H${r1(c.x1 - 3)}"/><text class="fx" x="${r1(c.x0 + 7)}" y="${r1(endY + 11)}">${String(bar.ending) === String(song.bars[c.bar - 1]?.ending) && c.bar !== cols[0].bar ? "" : bar.ending.join(", ") + "."}</text>`), hots.push(hot("ending", c.bar, c.x0 + 2, endY, 34, 13, "Modifica il finale alternativo"));
-      if (bar.repeatEnd && bar.repeatEnd > 2) out.push(`<text class="fx" x="${r1(c.x1 - 4)}" y="${r1(sysTop! - 5)}" text-anchor="end">×${bar.repeatEnd}</text>`);
-    }
-    if (multi) out.push(`<path class="thick" d="M${L - 4} ${r1(sysTop!)}V${r1(sysBottom)}"/>`);
-    systems.push({ top, bottom: Y });
-    Y += 22;
+    out.push({ from: m, cols });
     m += ms.length;
   }
-  void activeVoice;
-  return { svg: out.join("") + hots.join(""), width, height: Y + 30, boxes, systems };
+  return out;
 }
+
+const stripKey = (tr: Track, cols: Cols, from: number, top: boolean) => {
+  let k = `${cols.id}|${top}|${trackKey(tr)}|`;
+  for (let i = 0; i < cols.bars.length; i++) k += uid(tr.bars[from + i]) + ",";
+  return k;
+};
+// altezza dell'ultimo rigo in cui si è vista una battuta: ottima stima per i sistemi non ancora disegnati
+const seenHeight = new WeakMap<object, number>();
+export function estimate(tr: Track, cols: Cols, from: number, top: boolean): { strip?: Strip; advance: number } {
+  const strip = strips.get(stripKey(tr, cols, from, top));
+  if (strip) { strip.used = generation; return { strip, advance: strip.advance }; }
+  let h = 0;
+  for (let i = 0; i < cols.bars.length; i++) h = Math.max(h, seenHeight.get(tr.bars[from + i]) ?? 0);
+  return { advance: h || (tr.show !== "tab" ? 62 : 0) + (tr.show !== "staff" ? (tr.strings.length - 1) * TAB + 34 : 0) };
+}
+/** Toglie dalla memoria i righi non più usati da un po'. */
+export function forget(live: number) {
+  if (strips.size < Math.max(600, live * 4)) return;
+  for (const [k, v] of strips) if (v.used < generation - 40) strips.delete(k);
+}
+
+export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): Strip {
+  const key0 = stripKey(tr, cols, from, isTop), known = strips.get(key0);
+  if (known) { known.used = generation; return known; }
+  const hots: Hot[] = [], out = new Ink(), boxes: BarBox[] = [];
+  const { bars, list, multi, head, right, width } = cols, L = left(multi), cells = bars.map((_, i) => tr.bars[from + i]);
+  const song = { bars } as Song, track = { ...tr, bars: cells };
+  const placed: Placed[] = [], centers = new Map<number, [number, number]>(), boxBeats: BeatBox[][] = bars.map(() => []);
+  const maxV = Math.max(...cells.map(c => c.length));
+  for (let v = 0; v < maxV; v++) list.forEach((c, m) => {
+    const arr = cells[m][v] ?? [], bb = boxBeats[m];
+    let t = 0;
+    arr.forEach((beat, i) => {
+      const q = Math.round(t), bx = c.xs.get(q)!;
+      placed.push({ bar: m, voice: v, i, beat, tick: q, x: bx });
+      bb.push({ voice: v, index: i, tick: q, x: bx });
+      t += beatTicks(beat);
+    });
+    if (v === 0 && !cells[m].some(q => q.length)) centers.set(m, [c.x0 + c.lead - 10, c.x1]);
+    t = Math.round(t);
+    if (t < barTicks(bars[m])) bb.push({ voice: v, index: arr.length, tick: t, x: c.xs.get(t) ?? c.x0 + c.lead });
+  });
+  const staff = tr.show !== "tab" ? drawStaff(song, track, placed, centers, L + head) : null;
+  const tab = tr.show !== "staff" ? drawTab(song, track, placed, L + head, !staff) : null;
+  const hasUp = placed.some(p => p.beat.chord || p.beat.text), hasDyn = placed.some(p => p.beat.dyn || p.beat.hairpin);
+  let Y = hasUp ? 18 : 0;
+  const upY = Y - 5;
+  let staffTop: number | null = null, tabTop: number | null = null;
+  if (staff) { staffTop = Math.round(Y - staff.min) + (isTop && staff.min < -4 ? 13 : 5); Y = staffTop + staff.max + 5; }
+  if (hasDyn) Y += 20;
+  const dynY = Y - 6;
+  if (tab) { tabTop = Math.round(Y - tab.min) + 5; Y = tabTop + tab.max + 8; }
+  Y = Math.ceil(Y);
+  const tabH = (tr.strings.length - 1) * TAB, gTop = staffTop ?? tabTop!, gBot = tabTop !== null ? tabTop + tabH : staffTop! + STAFF;
+
+  if (staff) {
+    const sTop = staffTop!;
+    let d = "";
+    for (let i = 0; i < 5; i++) d += `M${L} ${r1(sTop + i * SP)}H${r1(right)}`;
+    out.path("sl", d);
+    const cl = tr.clef, cy = sTop + (cl[0] === "G" ? 24 : cl[0] === "F" ? 8 : 16);
+    out.text("m32", L + 5, r1(cy), { G: G.clefG, G8: G.clefG8, F: G.clefF, F8: G.clefF8, P: G.clefP }[cl]);
+    const sig = (kk: number, sx: number, nat = false) => {
+      if (cl === "P") return;
+      const steps = kk > 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1], dd = cl[0] === "F" ? -2 : 0;
+      for (let i = 0; i < Math.abs(kk); i++)
+        out.text("m32", r1(sx + i * 8), r1(sTop + STAFF - (steps[i] + dd) * 4), nat ? G.natural : kk > 0 ? G.sharp : G.flat);
+    };
+    const key = bars[0].key;
+    sig(key, L + 34);
+    const time = (ts: [number, number], tx: number) => {
+      for (const [n, ty] of [[ts[0], 8], [ts[1], 24]])
+        out.text("m32", r1(tx), r1(sTop + ty), digits(n), "middle");
+    };
+    if (cols.first) { time(bars[0].ts, L + head - 8); hots.push(hot("ts", 0, L + head - 18, sTop - 2, 20, STAFF + 4, "Modifica il tempo della battuta")); }
+    if (key && cl !== "P") hots.push(hot("key", 0, L + 32, sTop - 4, Math.abs(key) * 8 + 2, STAFF + 8, "Modifica la tonalità"));
+    list.forEach((c, i) => {
+      const bar = bars[i], prev = i ? bars[i - 1] : cols.prev;
+      let sx = c.x0 + 8;
+      if (i && prev && prev.key !== bar.key) { const kk = bar.key || prev.key; hots.push(hot("key", i, sx - 2, sTop - 4, Math.abs(kk) * 8 + 4, STAFF + 8, "Modifica la tonalità")); sig(kk, sx, !bar.key); sx += Math.abs(kk) * 8 + 6; }
+      if (prev && String(prev.ts) !== String(bar.ts)) { time(bar.ts, sx + 8); hots.push(hot("ts", i, sx - 2, sTop - 2, 20, STAFF + 4, "Modifica il tempo della battuta")); }
+    });
+    out.add(staff.ink, r1(sTop));
+  }
+  if (tab) {
+    let d = "";
+    for (let i = 0; i < tr.strings.length; i++) d += `M${L} ${r1(tabTop! + i * TAB)}H${r1(right)}`;
+    out.path("sl", d);
+    "TAB".split("").forEach((c, i) => out.text("tabclef", L + 14, r1(tabTop! + tabH / 2 - 7 + i * 11.5), c, "middle"));
+    out.add(tab.ink, r1(tabTop!));
+  }
+  const at = (p: Placed): [number, number] => [p.voice, p.i];
+  for (const p of placed) {
+    if (p.beat.chord) out.text("chord", r1(p.x - 5), r1(upY), p.beat.chord), hots.push(hot("chord", p.bar, p.x - 7, upY - 12, p.beat.chord.length * 8 + 6, 16, "Modifica la sigla", at(p)));
+    const over = !!p.beat.text && p.x + p.beat.text.length * 6.2 > width - R;
+    if (p.beat.text) out.text("txt", over ? width - R : r1(p.x - 5), r1(upY - (p.beat.chord ? 13 : 0)), p.beat.text, over ? "end" : "start"), hots.push(hot("text", p.bar, Math.max(L, Math.min(p.x - 7, width - R - p.beat.text.length * 6.5)), upY - (p.beat.chord ? 25 : 12), p.beat.text.length * 6.5 + 6, 16, "Modifica il testo", at(p)));
+    if (p.beat.dyn) out.text("m28", r1(p.x - 6), r1(dynY), G.dyn[p.beat.dyn]);
+  }
+  for (let i = 0; i < placed.length; i++) {
+    const kind = placed[i].beat.hairpin;
+    if (!kind) continue;
+    let j = i;
+    while (placed[j + 1]?.beat.hairpin === kind && placed[j + 1].voice === placed[i].voice) j++;
+    const a = r1(placed[i].x + (placed[i].beat.dyn ? 14 : 0)), z = r1(placed[j].x + 18), yy = dynY - 4;
+    out.path("ln", kind === "cresc" ? `M${z} ${r1(yy - 5)}L${a} ${r1(yy)}L${z} ${r1(yy + 5)}` : `M${a} ${r1(yy - 5)}L${z} ${r1(yy)}L${a} ${r1(yy + 5)}`);
+    i = j;
+  }
+  // stanghette e diagnostica
+  const segs: [number, number][] = [];
+  if (staff) segs.push([staffTop!, staffTop! + STAFF]);
+  if (tab) segs.push([tabTop!, tabTop! + tabH]);
+  const warnings: string[] = [];
+  let thin = "", thick = "";
+  list.forEach((c, i) => {
+    const bar = bars[i], end = cols.last && i === bars.length - 1;
+    for (const [a0, z0] of segs) {
+      const a = r1(a0), z = r1(z0), dots = (x: number) => { for (const q of [-1, 1]) out.dot(r1(x), r1((a0 + z0) / 2 + q * (z0 - a0) * 0.13), 2); };
+      if (bar.repeatEnd || end) {
+        thin += `M${r1(c.x1 - 6)} ${a}V${z}`; thick += `M${r1(c.x1 - 1.7)} ${a}V${z}`;
+        if (bar.repeatEnd) dots(c.x1 - 11);
+      } else {
+        thin += `M${r1(c.x1)} ${a}V${z}`;
+        if (bar.double) thin += `M${r1(c.x1 - 3.5)} ${a}V${z}`;
+      }
+      if (bar.repeatStart) { thick += `M${r1(c.x0 + 2)} ${a}V${z}`; thin += `M${r1(c.x0 + 6.5)} ${a}V${z}`; dots(c.x0 + 11); }
+    }
+    const cap = barTicks(bar), wrong = cells[i].filter(v => v.length && voiceTicks(v) !== cap);
+    if (wrong.length) {
+      const more = wrong.some(v => voiceTicks(v) > cap);
+      out.rect(more ? "over" : "under", r1(c.x0 + 1), r1(gTop - 1), r1(c.x1 - c.x0 - 2), r1(gBot - gTop + 2));
+      warnings[i] = more ? "Battuta con troppe note" : "Battuta incompleta";
+    }
+    boxes.push({ x0: c.x0, x1: c.x1, top: 0, bottom: Y, staffTop, tabTop, beats: boxBeats[i], warning: warnings[i] });
+  });
+  out.path("thin", `${thin}M${L} ${r1(gTop)}V${r1(gBot)}`);
+  if (thick) out.path("thick", thick);
+  if (multi) out.aside(12, r1((gTop + gBot) / 2), tr.name);
+  const strip: Strip = { ink: out, hots, height: Y, advance: Y + (multi ? 12 : 4), gTop, gBot, numY: gTop - 5 + (staff && staff.min < -4 ? staff.min : 0), boxes, used: generation };
+  for (const c of cells) seenHeight.set(c, strip.advance);
+  strips.set(key0, strip);
+  return strip;
+}
+
+/** Numeri di battuta, sezioni, velocità, finali: ciò che sta sopra il primo rigo. `tops` sono le posizioni dei righi. */
+export function drawMarks(cols: Cols, from: number, list: Strip[], tops: number[]): { ink: Ink; hots: Hot[] } {
+  const hots: Hot[] = [], out = new Ink(), { bars, width, multi } = cols, L = left(multi), top = list[0], t0 = tops[0];
+  const markY = cols.marks - 6, endY = cols.marks + cols.endings - 15, sysTop = t0 + top.gTop, n = list.length - 1;
+  cols.list.forEach((c, i) => {
+    const bar = bars[i];
+    out.text("num", r1(c.x0 + (i ? 2 : 4)), r1(t0 + top.numY), String(from + i + 1));
+    // le indicazioni vicine al margine destro rientrano nella pagina
+    let mx = Math.min(c.x0 + 2, width - R - (bar.section ? bar.section.length * 7.4 + 24 : 0) - (bar.tempo ? 54 : 0));
+    if (bar.section) {
+      const w = bar.section.length * 7.4 + 14;
+      out.rect("secbox", r1(mx), r1(markY - 13), r1(w), 17); out.text("sec", r1(mx + w / 2), r1(markY), bar.section, "middle");
+      hots.push(hot("section", i, mx, markY - 13, w, 17, "Modifica la sezione"));
+      mx += w + 10;
+    }
+    if (bar.tempo) { out.text("m19", r1(mx), r1(markY), G.met[4]); out.text("tempo", r1(mx + 11), r1(markY), `= ${+bar.tempo.toFixed(2)}`); hots.push(hot("tempo", i, mx - 3, markY - 16, 54, 21, "Modifica la velocità")); mx += 60; }
+    if (bar.sign) out.text("m22", r1(mx), r1(markY), G[bar.sign]);
+    if (bar.ending) out.path("ln", `M${r1(c.x0 + 2)} ${r1(endY + 13)}V${r1(endY)}H${r1(c.x1 - 3)}`), out.text("fx", r1(c.x0 + 7), r1(endY + 11), i && String(bar.ending) === String(bars[i - 1].ending) ? "" : bar.ending.join(", ") + "."), hots.push(hot("ending", i, c.x0 + 2, endY, 34, 13, "Modifica il finale alternativo"));
+    if (bar.repeatEnd && bar.repeatEnd > 2) out.text("fx", r1(c.x1 - 4), r1(sysTop - 5), `×${bar.repeatEnd}`, "end");
+  });
+  if (multi) out.path("thick", `M${L - 4} ${r1(sysTop)}V${r1(tops[n] + list[n].gBot)}`);
+  return { ink: out, hots };
+}
+export const header = (song: Song, width: number) => {
+  const ink = new Ink();
+  ink.text("title", width / 2, 42, song.title, "middle");
+  ink.text("artist", width / 2, 64, song.artist, "middle");
+  return ink;
+};

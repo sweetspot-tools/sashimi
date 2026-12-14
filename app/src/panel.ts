@@ -8,7 +8,8 @@ import { player } from "./player";
 const root = document.getElementById("panel")!;
 const BLACK = [1, 3, 6, 8, 10];
 const isBlack = (m: number) => BLACK.includes(m % 12);
-const hear = (midi: number) => { const n = S.beat()?.notes.find(x => midiOf(S.track(), x) === midi); if (n) void player.preview(S.track(), st.cur.track, [n]); };
+const hear = (midi: number) => { const n = S.beat()?.notes.find(x => midiOf(S.track(), x) === midi); if (n) player.preview(S.track(), st.cur.track, [n]); };
+const hearNote = () => { const n = S.note(); if (n) hear(midiOf(S.track(), n)); };
 
 /** Movimenti che suonano adesso, o quello sotto il cursore. */
 function sounding(): Beat[] {
@@ -58,38 +59,60 @@ function rows(): number[] {
   const [lo, hi] = range();
   return Array.from({ length: hi - lo + 1 }, (_, i) => hi - i);
 }
-const barX = (bar: number) => { let x = 0; for (let i = 0; i < bar; i++) x += (barTicks(st.song.bars[i]) / Q) * PXQ; return x; };
+/** Inizio di ogni battuta, più la fine dell'ultima: si ricalcola con la griglia. */
+let starts: number[] = [0];
+const barX = (bar: number) => starts[Math.min(bar, starts.length - 1)];
 let rowList: number[] = [], rowH = 13, rollTrack = "", rollAt = "";
+
+// Le note stanno in un gruppo per battuta: si riscrive solo il gruppo che cambia.
+let rollFrame = "", drawnBars: string[] = [], drawnCells: object[] = [];
+const rollKey = () => { const t = S.track(); return `${t.kind}|${t.strings}|${t.capo}|${rows()}|${JSON.stringify(st.song.bars.map(b => [b.ts, b.section]))}`; };
+function rollNotes() {
+  const t = S.track(), cells = S.snap.tracks[st.cur.track].bars, at = new Map(rowList.map((m, i) => [m, HEAD + i * rowH])), grid = document.getElementById("rollgrid")!, groups = grid.querySelectorAll("g");
+  cells.forEach((cell, m) => {
+    const x0 = starts[m], here = m === st.cur.bar, key = `${t.color}|${st.cur.voice}|${here ? `${st.cur.beat},${st.cur.s}` : ""}`;
+    if (drawnCells[m] !== cell || drawnBars[m] !== key) {
+      drawnCells[m] = cell; drawnBars[m] = key;
+      let ev = "";
+      cell.forEach((v, vi) => {
+        let k = 0;
+        v.forEach((bt, bi) => {
+          const x = x0 + (k / Q) * PXQ, w = (beatTicks(bt) / Q) * PXQ, cur = here && vi === st.cur.voice && bi === st.cur.beat;
+          for (const n of bt.notes) {
+            const y = at.get(midiOf(t, n));
+            if (y === undefined) continue;
+            ev += `<rect class="ev${vi !== st.cur.voice ? " dim" : ""}${n.tie ? " tied" : ""}${cur && n.s === st.cur.s ? " cur" : ""}" data-n="${m},${vi},${bi},${n.s}" x="${x + 0.5}" y="${y + 1}" width="${Math.max(3, w - 1.5)}" height="${rowH - 2}" rx="2.5" fill="${t.color}"><title>${S.noteName(t, midiOf(t, n))}</title></rect>`;
+          }
+          k += beatTicks(bt);
+        });
+      });
+      groups[m].innerHTML = ev;
+    }
+    if (here) {
+      const v = cell[st.cur.voice] ?? [], b = v[st.cur.beat], k = v.slice(0, st.cur.beat).reduce((a, q) => a + beatTicks(q), 0), el = document.getElementById("rollbeat")!;
+      el.setAttribute("x", String(x0 + (k / Q) * PXQ));
+      el.setAttribute("width", String(b ? (beatTicks(b) / Q) * PXQ : 0));
+    }
+  });
+}
 
 function roll() {
   const t = S.track(), drums = t.kind === "drums";
   rowList = rows(); rowH = drums ? 15 : 13;
-  const at = new Map(rowList.map((m, i) => [m, HEAD + i * rowH])), W = barX(st.song.bars.length), H = HEAD + rowList.length * rowH, KW = drums ? 104 : 52;
+  starts = [0];
+  for (const b of st.song.bars) starts.push(starts[starts.length - 1] + (barTicks(b) / Q) * PXQ);
+  const W = barX(st.song.bars.length), H = HEAD + rowList.length * rowH, KW = drums ? 104 : 52;
   const keys = rowList.map((m, i) => drums
     ? `<text class="dl" x="6" y="${HEAD + i * rowH + 12}">${S.noteName(t, m)}</text>`
     : `<rect class="${isBlack(m) ? "bk" : "wk"}" data-key="${m}" x="0" y="${HEAD + i * rowH}" width="${isBlack(m) ? 32 : KW}" height="${rowH}"/>${m % 12 === 0 ? `<text class="kl" x="${KW - 4}" y="${HEAD + i * rowH + 10}" text-anchor="end" pointer-events="none">Do${m / 12 - 1}</text>` : ""}`).join("");
   let g = rowList.map((m, i) => (drums ? i % 2 : isBlack(m)) ? `<rect class="rb" x="0" y="${HEAD + i * rowH}" width="${W}" height="${rowH}"/>` : "").join("");
   if (!drums) g += rowList.map((m, i) => (m % 12 === 0 ? `<path class="go" d="M0 ${HEAD + (i + 1) * rowH}H${W}"/>` : "")).join("");
-  let ev = "";
   st.song.bars.forEach((b, m) => {
     const x0 = barX(m), step = 4 / b.ts[1];
     g += `<path class="gb" d="M${x0} 0V${H}"/><text x="${x0 + 4}" y="11">${m + 1}${b.section ? ` ${b.section.replace(/[<&]/g, "")}` : ""}</text>`;
     for (let i = 1; i < b.ts[0]; i++) g += `<path class="gl" d="M${x0 + i * step * PXQ} ${HEAD}V${H}"/>`;
-    t.bars[m].forEach((v, vi) => {
-      let k = 0;
-      v.forEach((bt, bi) => {
-        const x = x0 + (k / Q) * PXQ, w = (beatTicks(bt) / Q) * PXQ, here = m === st.cur.bar && vi === st.cur.voice && bi === st.cur.beat;
-        if (here) g += `<rect class="curb" x="${x}" y="${HEAD}" width="${w}" height="${H - HEAD}"/>`;
-        for (const n of bt.notes) {
-          const y = at.get(midiOf(t, n));
-          if (y === undefined) continue;
-          ev += `<rect class="ev${vi !== st.cur.voice ? " dim" : ""}${n.tie ? " tied" : ""}${here && n.s === st.cur.s ? " cur" : ""}" data-n="${m},${vi},${bi},${n.s}" x="${x + 0.5}" y="${y + 1}" width="${Math.max(3, w - 1.5)}" height="${rowH - 2}" rx="2.5" fill="${t.color}"><title>${S.noteName(t, midiOf(t, n))}</title></rect>`;
-        }
-        k += beatTicks(bt);
-      });
-    });
   });
-  return `<div class="roll"><svg class="keys" width="${KW}" height="${H}">${keys}</svg><svg id="rollgrid" width="${W}" height="${H}">${g}${ev}<path id="rollhead" d=""/></svg></div>`;
+  return `<div class="roll"><svg class="keys" width="${KW}" height="${H}">${keys}</svg><svg id="rollgrid" width="${W}" height="${H}">${g}<rect id="rollbeat" class="curb" y="${HEAD}" height="${H - HEAD}"/>${st.song.bars.map(() => "<g></g>").join("")}<path id="rollhead"/></svg></div>`;
 }
 
 const HINTS = {
@@ -104,10 +127,16 @@ export function drawPanel() {
   if (root.hidden) { root.innerHTML = ""; rollTrack = ""; return; }
   // il pianoforte non ha un manico, la batteria non ha altezze: si mostra la vista equivalente
   const view = mode === "roll" ? "roll" : t.kind === "keys" ? "keyboard" : t.kind === "drums" ? "pads" : mode === "instrument" ? "frets" : "keyboard";
+  if (view === "roll") {
+    const k = rollKey();
+    if (root.querySelector(".roll") && k === rollFrame) { rollNotes(); return rollFollow(); }
+    rollFrame = k; drawnBars = []; drawnCells = [];
+  }
   const old = root.querySelector<HTMLElement>(".roll"), pos = old ? [old.scrollLeft, old.scrollTop] : null;
   const tab = (id: "roll" | "instrument" | "keyboard", l: string) => `<button type="button" data-panel="${id}" aria-pressed="${mode === id}">${l}</button>`;
   root.innerHTML = `<div class="phead"><div class="seg">${tab("roll", "Piano roll")}${tab("instrument", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span>${HINTS[view === "pads" ? "instrument" : view === "frets" ? "instrument" : view]()}</span><span class="grow"></span><button type="button" class="x" data-panel="none" aria-label="Chiudi il pannello" title="Chiudi">✕</button></div><div class="${view === "roll" ? "" : "pbody"}">${{ roll, frets: fretboard, pads, keyboard }[view]()}</div>`;
   if (view !== "roll") { rollTrack = ""; return; }
+  rollNotes();
   const el = root.querySelector<HTMLElement>(".roll")!, key = `${st.cur.track}:${t.kind}:${rowList.length}`, now = `${st.cur.bar}:${st.cur.beat}`;
   if (pos && rollTrack === key) { el.scrollLeft = pos[0]; el.scrollTop = pos[1]; }
   else {
@@ -115,20 +144,31 @@ export function drawPanel() {
     el.scrollTop = HEAD + mid * rowH - el.clientHeight / 2;
     rollAt = "";
   }
+  rollTrack = key;
+  if (rollAt !== now) rollFollow();
+}
+/** Tiene in vista la battuta attiva. */
+function rollFollow() {
+  if (!st.play) document.getElementById("rollhead")!.removeAttribute("d");
+  const el = root.querySelector<HTMLElement>(".roll")!, now = `${st.cur.bar}:${st.cur.beat}`;
   if (rollAt !== now && !drag && !player.playing) {
     const x = barX(st.cur.bar), w = barX(st.cur.bar + 1) - x, vis = el.clientWidth - 110;
     if (x < el.scrollLeft || x + w > el.scrollLeft + vis) el.scrollLeft = Math.max(0, x - 40);
   }
-  rollTrack = key; rollAt = now;
+  rollAt = now;
 }
 
-/** Durante la riproduzione: cursore del piano roll e tasti accesi. */
-export function followPanel() {
+/** Durante la riproduzione: cursore del piano roll e tasti accesi. Si muove solo a ogni nuovo attacco. */
+let headAt = -1;
+export function followPanel(onset: number) {
   const p = st.play;
   if (root.hidden || !p) return;
   const head = document.getElementById("rollhead");
   if (head) {
-    const x = barX(p.bar) + (p.tick / Q) * PXQ, el = root.querySelector<HTMLElement>(".roll")!;
+    const x = barX(p.bar) + (onset / Q) * PXQ;
+    if (x === headAt && head.hasAttribute("d")) return;
+    headAt = x;
+    const el = root.querySelector<HTMLElement>(".roll")!;
     head.setAttribute("d", `M${x} 0V${HEAD + rowList.length * rowH}`);
     if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 140) el.scrollLeft = x - 40;
     return;
@@ -142,7 +182,7 @@ const rowAt = (e: PointerEvent) => { const r = document.getElementById("rollgrid
 root.addEventListener("pointerdown", e => {
   const t = e.target as Element, grid = t.closest("#rollgrid"), key = t.closest<HTMLElement>("[data-key]");
   if (e.button) return;
-  if (key) { const p = S.place(+key.dataset.key!, S.track(), []); if (p) void player.preview(S.track(), st.cur.track, [p]); return; }
+  if (key) { const p = S.place(+key.dataset.key!, S.track(), []); if (p) player.preview(S.track(), st.cur.track, [p]); return; }
   if (!grid) return;
   e.preventDefault();
   document.getElementById("score-scroll")!.focus({ preventScroll: true });
@@ -151,21 +191,19 @@ root.addEventListener("pointerdown", e => {
     const [bar, voice, beat, s] = ev.dataset.n!.split(",").map(Number);
     Object.assign(st.cur, { bar, voice, beat, s }); st.anchor = null; S.follow();
     drag = { pointer: e.pointerId };
-    S.refresh();
-    const n = S.note(); if (n) hear(midiOf(S.track(), n));
+    S.sounding(hearNote, S.refresh);
     return;
   }
   const r = grid.getBoundingClientRect(), x = e.clientX - r.left, midi = rowAt(e);
   if (e.clientY - r.top < HEAD) return;
   let bar = 0; while (bar < st.song.bars.length - 1 && barX(bar + 1) <= x) bar++;
-  S.insertAt(bar, Math.min(barTicks(st.song.bars[bar]) - 1, ((x - barX(bar)) / PXQ) * Q), midi);
-  hear(midi);
+  S.sounding(() => hear(midi), () => S.insertAt(bar, Math.min(barTicks(st.song.bars[bar]) - 1, ((x - barX(bar)) / PXQ) * Q), midi));
 });
 window.addEventListener("pointermove", e => {
   if (!drag || drag.pointer !== e.pointerId) return;
   const n = S.note(), midi = rowAt(e);
   if (!n || midiOf(S.track(), n) === midi) return;
-  S.repitch(midi); hear(midi);
+  S.sounding(() => hear(midi), () => S.repitch(midi));
 });
 window.addEventListener("pointerup", () => (drag = null));
 root.addEventListener("click", e => {
@@ -174,7 +212,7 @@ root.addEventListener("click", e => {
     const id = p.dataset.panel!;
     if (id === "none") { prefs.panel = "none"; S.savePrefs(); S.refresh(true); } else if (prefs.panel !== id) cmd(`panel-${id}`).run!();
   }
-  if (f) { S.setFret(+f.dataset.f!, +f.dataset.s!); const n = S.note(); if (n) hear(midiOf(S.track(), n)); }
-  if (m) { S.togglePitch(+m.dataset.midi!); hear(+m.dataset.midi!); }
+  if (f) { S.sounding(hearNote, () => S.setFret(+f.dataset.f!, +f.dataset.s!)); }
+  if (m) { S.sounding(() => hear(+m.dataset.midi!), () => S.togglePitch(+m.dataset.midi!)); }
   if (p || f || m) document.getElementById("score-scroll")!.focus({ preventScroll: true });
 });

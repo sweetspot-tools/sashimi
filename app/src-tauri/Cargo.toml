@@ -22,6 +22,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sashimi-audio = { path = "../../crates/audio" }
 sashimi-formats = { path = "../../crates/formats" }
 tauri-plugin-dialog = "2"
 
@@ -33,3 +34,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# The synthesizer is far too slow unoptimized, also while developing.
+[profile.dev.package.sashimi-audio]
+opt-level = 3

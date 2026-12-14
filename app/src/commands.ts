@@ -7,7 +7,7 @@ import { player } from "./player";
 import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
-import { openCustomize } from "./customize";
+import { customizing, toggleCustomize } from "./customize";
 
 export interface Command {
   id: string; label: string; group: string;
@@ -168,7 +168,9 @@ add("Visualizza",
   panel("roll", "Piano roll", "F4", "midi griglia"), panel("instrument", "Manico o batteria", "F6", "strumento cordiera tastiera chitarra pad"), panel("keyboard", "Tastiera di pianoforte", "Shift+F6", "piano tasti"),
   { id: "sidebar", label: "Pannello laterale", key: "F7", run: pref(() => (prefs.sidebarOpen = !prefs.sidebarOpen)), on: () => prefs.sidebarOpen },
   { id: "overview", label: "Pannello tracce", key: "F8", run: pref(() => (prefs.overviewOpen = !prefs.overviewOpen)), on: () => prefs.overviewOpen },
-  { id: "customize", label: "Personalizza strumenti…", run: openCustomize, words: "preferiti nascondi pulsanti barra" },
+  { id: "customize", label: "Modifica strumenti", run: toggleCustomize, on: customizing, words: "personalizza preferiti nascondi sposta pulsanti barra" },
+  { id: "layWide", label: "Vista a tutto spazio", run: pref(() => (prefs.layout = "wide")), on: () => prefs.layout === "wide", words: "larga estesa schermo" },
+  { id: "layPage", label: "Vista pagina", run: pref(() => (prefs.layout = "page")), on: () => prefs.layout === "page", words: "foglio carta stampa" },
   { id: "profSide", label: "Profilo laterale", run: pref(() => { prefs.profile = "sidebar"; prefs.sidebarOpen = true; }), on: () => prefs.profile === "sidebar" },
   { id: "profTop", label: "Profilo orizzontale", run: pref(() => { prefs.profile = "horizontal"; prefs.sidebarOpen = false; }), on: () => prefs.profile === "horizontal" },
   { id: "themeAuto", label: "Tema del sistema", run: pref(() => (prefs.theme = "auto")), on: () => prefs.theme === "auto" },

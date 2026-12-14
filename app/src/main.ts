@@ -2,14 +2,15 @@ import "@vexflow-fonts/bravura/index.css";
 import "./style.css";
 import * as S from "./state";
 import { st, prefs } from "./state";
-import { BarBox, Layout, layoutScore } from "./render";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { Command, byGroup, cmd, commands, enabled, keyLabel, tip } from "./commands";
 import { h } from "./dialogs";
 import { player } from "./player";
-import { instrumentOf, trackDialog } from "./track";
+import { trackDialog } from "./track";
+import { Box, ScoreView } from "./view";
+import { CELL, drawOverview, markOverview, playOverview } from "./overview";
 import { initOpen, load } from "./open";
-import { fold, paletteHtml as customPalette, setIcons, toolMenu } from "./customize";
+import { customizing, fold, initCustomize, paletteHtml as customPalette, resetTools, setIcons, toggleCustomize, toolMenu } from "./customize";
 import { drawPanel, followPanel } from "./panel";
 import { performance_ } from "./audio";
 
@@ -31,6 +32,7 @@ function glyphIcon(ch: string) {
   return s;
 }
 const SHAPES: Record<string, string> = {
+  customize: "M4 16l1-4 8.5-8.5 3 3L8 15zM12 5l3 3",
   undo: "M5 8h7a4 4 0 0 1 0 8H8M8 4 4 8l4 4", redo: "M15 8H8a4 4 0 0 0 0 8h4M12 4l4 4-4 4",
   cut: "M6 4l8 9M14 4l-8 9M5 13a2 2 0 1 0 .1 0M15 13a2 2 0 1 0 .1 0", copy: "M7 7h9v9H7zM4 13V4h9", paste: "M6 5H4v12h12V5h-2M7 3h6v4H7z",
   toStart: "M5 4v12M15 4l-7 6 7 6z", toEnd: "M15 4v12M5 4l7 6-7 6z", prevBar: "M13 4l-7 6 7 6z", nextBar: "M7 4l7 6-7 6z",
@@ -58,7 +60,7 @@ const MENUS: [string, string[]][] = [
   ["Nota", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
   ["Tecniche", byGroup("Tecniche").map(c => c.id)],
   ["Suono", ["play", "playStart", "-", "toStart", "prevBar", "nextBar", "toEnd", "-", "loop", "metro", "countIn"]],
-  ["Visualizza", ["viewTrack", "viewScore", "-", "showBoth", "showStaff", "showTab", "-", "panel-roll", "panel-instrument", "panel-keyboard", "-", "sidebar", "overview", "-", "customize", "profSide", "profTop", "-", "themeAuto", "themeLight", "themeDark", "-", "zoomIn", "zoomOut", "zoomReset"]],
+  ["Visualizza", ["viewTrack", "viewScore", "-", "showBoth", "showStaff", "showTab", "-", "panel-roll", "panel-instrument", "panel-keyboard", "-", "layWide", "layPage", "-", "sidebar", "overview", "-", "customize", "profSide", "profTop", "-", "themeAuto", "themeLight", "themeDark", "-", "zoomIn", "zoomOut", "zoomReset"]],
   ["Aiuto", ["search", "shortcuts"]],
 ];
 $("menubar").innerHTML = `<div class="brand"><span class="brand-mark" aria-hidden="true"></span>Sashimi</div><nav role="menubar">${MENUS.map(([n], i) => `<button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="${i}">${n}</button>`).join("")}</nav><div class="doc" id="doc"></div><button type="button" class="searchbtn" data-cmd="search" title="${h(tip(cmd("search")))}">Cerca un comando <kbd>${keyLabel("Ctrl+k")}</kbd></button>`;
@@ -109,6 +111,8 @@ document.addEventListener("contextmenu", e => {
 /* ---------- barre ---------- */
 const paletteHtml = () => customPalette(btns);
 setIcons(id => icon(cmd(id)));
+initCustomize([$("palette-top"), $("sidebar")]);
+document.addEventListener("click", e => { if ((e.target as Element).closest("[data-resettools]")) resetTools(); });
 let topKey = "";
 function drawTopPalette() {
   const html = prefs.profile === "horizontal" ? paletteHtml() : "";
@@ -166,7 +170,7 @@ $("sidebar").addEventListener("click", e => {
 });
 const tempoAt = (bar: number) => { for (let i = Math.min(bar, st.song.bars.length - 1); i >= 0; i--) if (st.song.bars[i].tempo) return st.song.bars[i].tempo!; return 120; };
 
-$("toolbar").innerHTML = `${btns("sidebar")}<i class="sep"></i>${btns("undo", "redo")}<i class="sep"></i>${btns("cut", "copy", "paste")}<i class="sep"></i>${seg([["viewTrack", "Traccia"], ["viewScore", "Partitura"]])}${seg([["showStaff", "Note"], ["showBoth", "Note + Tab"], ["showTab", "Tab"]])}<i class="sep"></i>${btns("panel-roll", "panel-instrument", "panel-keyboard")}<span class="grow"></span>${seg([["profSide", "Laterale"], ["profTop", "Orizzontale"]])}`;
+$("toolbar").innerHTML = `${btns("sidebar")}<i class="sep"></i>${btns("undo", "redo")}<i class="sep"></i>${btns("cut", "copy", "paste")}<i class="sep"></i>${seg([["viewTrack", "Traccia"], ["viewScore", "Partitura"]])}${seg([["showStaff", "Note"], ["showBoth", "Note + Tab"], ["showTab", "Tab"]])}<i class="sep"></i>${btns("panel-roll", "panel-instrument", "panel-keyboard")}<span class="grow"></span><button type="button" data-resettools id="resettools" class="txt" hidden>Ripristina</button>${btns("customize")}<i class="sep"></i>${seg([["layWide", "Estesa"], ["layPage", "Pagina"]])}${seg([["profSide", "Laterale"], ["profTop", "Orizzontale"]])}`;
 $("transport").innerHTML = `<div class="tgroup">${btns("toStart", "prevBar")}<button type="button" data-cmd="play" class="playbtn" id="playbtn"></button>${btns("nextBar", "toEnd")}</div>
   <div class="lcd"><b id="pos"></b><span id="clock"></span><button type="button" data-cmd="ts" id="lts"></button><button type="button" data-cmd="tempo" id="ltempo"></button></div>
   <div class="tgroup">${btns("loop", "metro", "countIn")}</div>
@@ -175,64 +179,79 @@ $("transport").innerHTML = `<div class="tgroup">${btns("toStart", "prevBar")}<bu
 $("speed").addEventListener("input", e => { player.speed = +(e.target as HTMLInputElement).value / 100; $("speedv").textContent = `${(e.target as HTMLInputElement).value}%`; });
 
 /* ---------- partitura ---------- */
-let lay: Layout;
 const ids = () => (prefs.view === "score" ? st.song.tracks.map((_, i) => i).filter(i => st.song.tracks[i].visible) : [st.cur.track]);
+const view = new ScoreView(scoreEl, scroller, $("page") as HTMLCanvasElement);
 function drawScore() {
-  const z = prefs.zoom / 100, list = ids(), w = Math.max(420, Math.min(prefs.view === "score" ? 1500 : 1180, (scroller.clientWidth - 48) / z));
-  lay = layoutScore(st.song, list.length ? list : [st.cur.track], Math.floor(w), st.cur.voice);
-  scoreEl.innerHTML = `<svg width="${lay.width * z}" height="${lay.height * z}" viewBox="0 0 ${lay.width} ${lay.height}"><g id="under"></g>${lay.svg}<g id="over"></g></svg>`;
+  const z = prefs.zoom / 100, list = ids(), wide = prefs.layout === "wide";
+  app.dataset.layout = prefs.layout;
+  const w = Math.max(420, wide ? scroller.clientWidth / z : Math.min(prefs.view === "score" ? 1500 : 1180, (scroller.clientWidth - 48) / z));
+  view.update(S.snap, list.length ? list : [st.cur.track], Math.floor(w / 8) * 8, z, wide); // a passi: trascinando la barra non si reimpagina a ogni pixel
 }
-const boxOf = (tr: number, bar: number) => lay.boxes.find(b => b.track === tr && b.bar === bar);
 const TAB = 11;
-const strTop = (b: BarBox) => b.tabTop ?? b.staffTop!;
-const boxBottom = (b: BarBox) => (b.tabTop !== null ? b.tabTop + (st.song.tracks[b.track].strings.length - 1) * TAB : b.staffTop! + 32);
+const boxBottom = (b: Box) => (b.tabTop !== null ? b.tabTop + (st.song.tracks[b.track].strings.length - 1) * TAB : b.staffTop! + 32);
 let lastScroll = "";
-function drawCursor() {
-  const b = boxOf(st.cur.track, st.cur.bar), over = $("over"), under = $("under");
-  if (!b) { over.innerHTML = ""; return; }
+const here = (c: { track: number; bar: number } = st.cur) => `${c.track}:${c.bar}:${prefs.view}:${prefs.zoom}`;
+function drawCursor(follow = true) {
+  if (follow && here() !== lastScroll && !player.playing) { lastScroll = here(); view.reveal(st.cur.track, st.cur.bar); }
+  view.draw();
+}
+/** Movimento sotto il cursore, in coordinate della pagina. */
+function cursorAt(b: Box) {
   const at = b.beats.find(x => x.voice === st.cur.voice && x.index === st.cur.beat) ?? b.beats.find(x => x.index === 0);
-  const x = at?.x ?? b.x0 + 20, t = S.track(), top = (b.staffTop ?? b.tabTop!) - 8, bot = boxBottom(b) + 8;
-  let u = `<rect class="curbar" x="${b.x0}" y="${top}" width="${b.x1 - b.x0}" height="${bot - top}"/>`;
-  if (st.anchor) for (const s of S.selection()) {
-    const bb = boxOf(st.cur.track, s.bar), q = bb?.beats.find(k => k.voice === st.cur.voice && k.index === s.beat);
-    if (bb && q) { const nx = bb.beats.find(k => k.voice === st.cur.voice && k.index === s.beat + 1)?.x ?? bb.x1 + 6; u += `<rect class="sel" x="${q.x - 10}" y="${(bb.staffTop ?? bb.tabTop!) - 8}" width="${nx - q.x}" height="${boxBottom(bb) - (bb.staffTop ?? bb.tabTop!) + 16}"/>`; }
+  return { x: at?.x ?? b.x0 + 20, top: (b.staffTop ?? b.tabTop!) - 8, bottom: boxBottom(b) + 8 };
+}
+view.under = c => {
+  const b = view.box(st.cur.track, st.cur.bar);
+  if (!b) return;
+  const { top, bottom } = cursorAt(b);
+  c.fillStyle = "#6140b00d";
+  c.fillRect(b.x0, top, b.x1 - b.x0, bottom - top);
+  if (!st.anchor) return;
+  // della selezione si disegna solo ciò che è a schermo
+  const [from, to] = view.visibleBars(), v = st.cur.voice, [p, q] = [st.anchor, st.cur].sort((x, y) => x.bar - y.bar || x.beat - y.beat);
+  c.fillStyle = "#8e6be038";
+  for (let m = Math.max(from, p.bar); m <= Math.min(to, q.bar); m++) {
+    const bb = view.box(st.cur.track, m);
+    if (!bb) continue;
+    const y = (bb.staffTop ?? bb.tabTop!) - 8, beats = bb.beats.filter(k => k.voice === v), n = S.voice(m).length;
+    for (const k of beats) if (k.index < n && (m > p.bar || k.index >= p.beat) && (m < q.bar || k.index <= q.beat)) {
+      const nx = beats.find(o => o.index === k.index + 1)?.x ?? bb.x1 + 6;
+      c.fillRect(k.x - 10, y, nx - k.x, boxBottom(bb) - y + 8);
+    }
   }
-  under.innerHTML = u;
-  let o = `<rect class="curcol" x="${x - 9.5}" y="${top}" width="19" height="${bot - top}" rx="3"/>`;
-  if (b.tabTop !== null) o += `<rect class="cur" x="${x - 9.5}" y="${b.tabTop + st.cur.s * TAB - 7}" width="19" height="14" rx="2.5"/>`;
-  over.innerHTML = o + `<path id="playhead" d=""/>`;
-  void t; void strTop;
-  const key = `${st.cur.track}:${st.cur.bar}:${prefs.view}:${prefs.zoom}`;
-  if (key !== lastScroll && !player.playing) { lastScroll = key; reveal(b); }
-}
-function reveal(b: BarBox) {
-  const z = prefs.zoom / 100, off = scoreEl.offsetTop, y0 = b.top * z + off - 12, y1 = b.bottom * z + off + 12;
-  if (y0 < scroller.scrollTop || b.system === 0) scroller.scrollTop = b.system === 0 && y1 < scroller.clientHeight ? 0 : y0;
-  else if (y1 > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = Math.min(y0, y1 - scroller.clientHeight + 40);
-}
-let playBar = -1, playSecs = 0;
+};
+view.over = c => {
+  const b = view.box(st.cur.track, st.cur.bar);
+  if (b) {
+    const { x, top, bottom } = cursorAt(b);
+    c.fillStyle = "#6140b014"; c.beginPath(); c.roundRect(x - 9.5, top, 19, bottom - top, 3); c.fill();
+    if (b.tabTop !== null) { c.strokeStyle = "#6140b0"; c.lineWidth = 1.8; c.beginPath(); c.roundRect(x - 9.5, b.tabTop + st.cur.s * TAB - 7, 19, 14, 2.5); c.stroke(); }
+  }
+  if (!st.play || playX === null) return;
+  const at = view.span(st.play.bar);
+  if (!at) return;
+  const y = (at[0].staffTop ?? at[0].tabTop!) - 10;
+  c.fillStyle = "#d9502f"; c.fillRect(playX - 1, y, 2, boxBottom(at[1]) + 10 - y);
+};
+let playBar = -1, playSecs = 0, playX: number | null = null;
+/** La riproduzione avanza di attacco in attacco: tra uno e l'altro non si ridisegna nulla. */
 function drawPlayhead() {
-  const ph = document.getElementById("playhead"), p = st.play;
-  document.querySelector(".ovh")?.remove();
-  if (!ph || !p) return ph?.setAttribute("d", "");
-  const bs = lay.boxes.filter(b => b.bar === p.bar);
-  if (!bs.length) return;
-  const b = bs[0], pts = [...b.beats].sort((a, c) => a.tick - c.tick), cap = barTicks(st.song.bars[p.bar]);
-  let a = { tick: 0, x: pts[0]?.x ?? b.x0 + 17 }, z = { tick: cap, x: b.x1 };
-  for (const q of pts) { if (q.tick <= p.tick) a = q; else { z = q; break; } }
-  const x = a.x + ((p.tick - a.tick) / Math.max(1, z.tick - a.tick)) * (z.x - a.x);
-  ph.setAttribute("d", `M${x} ${(b.staffTop ?? b.tabTop!) - 10}V${boxBottom(bs[bs.length - 1]) + 10}`);
-  const cell = document.querySelector<HTMLElement>(`#ovgrid [data-h="${p.bar}"]`);
-  if (cell) { const i = document.createElement("i"); i.className = "ovh"; i.style.left = `${(p.tick / cap) * 100}%`; cell.append(i); }
-  if (p.bar !== playBar) { playBar = p.bar; reveal(b); }
+  const p = st.play, on = p && view.onset(p.bar, p.tick), x = on ? on.x : null;
+  if (on) followPanel(on.tick);
+  if (x === playX && (!p || p.bar === playBar)) return;
+  playX = x;
+  playOverview($("overview"), p ? p.bar : null);
+  if (p && p.bar !== playBar) { playBar = p.bar; view.reveal(view.span(p.bar) ? view.span(p.bar)![0].track : st.cur.track, p.bar); }
+  view.draw();
 }
-player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs = seconds; drawPlayhead(); followPanel(); drawClock(); };
+player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs = seconds; drawPlayhead(); drawClock(); };
+player.onError = message => { st.hint = message; S.refresh(); };
 player.onStop = () => { st.play = null; playBar = -1; S.refresh(); };
 
 function pick(e: PointerEvent) {
-  const svg = scoreEl.querySelector("svg")!, r = svg.getBoundingClientRect(), z = prefs.zoom / 100, x = (e.clientX - r.left) / z, y = (e.clientY - r.top) / z;
-  const b = lay.boxes.find(q => x >= q.x0 && x < q.x1 && y >= q.top && y < q.bottom);
-  if (!b) return null;
+  const at = view.hit(e.clientX, e.clientY);
+  if (!at) return null;
+  const { x, y, box: b } = at;
   const t = st.song.tracks[b.track];
   const v = b.beats.some(q => q.voice === st.cur.voice) ? st.cur.voice : 0;
   const near = b.beats.filter(q => q.voice === v).sort((a, c) => Math.abs(a.x - x) - Math.abs(c.x - x))[0];
@@ -242,23 +261,25 @@ function pick(e: PointerEvent) {
   return { track: b.track, bar: b.bar, voice: v, beat: near?.index ?? 0, s: Math.max(0, Math.min(t.strings.length - 1, s)) };
 }
 let drag: { bar: number; beat: number; track: number } | null = null;
-scoreEl.addEventListener("pointerdown", e => {
-  const ed = (e.target as Element).closest<SVGElement>("[data-ed]");
-  if (ed && !e.button) {
+scroller.addEventListener("pointerdown", e => {
+  if (e.target !== scroller && e.target !== scoreEl) return;
+  if (e.target === scroller && e.offsetX > scroller.clientWidth) return; // barra di scorrimento
+  const q = e.button ? null : view.zone(e.clientX, e.clientY);
+  if (q) {
     // clic su un'indicazione: si modifica quella, dalla battuta in cui è scritta
     e.preventDefault();
-    const at = ed.dataset.at?.split(",").map(Number), tr = !!at && at[0] !== st.cur.track;
-    Object.assign(st.cur, at ? { track: at[0], voice: at[1], beat: at[2] } : { beat: 0 }, { bar: +ed.dataset.bar! });
+    const tr = !!q.at && q.track !== null && q.track !== st.cur.track;
+    Object.assign(st.cur, q.at ? { track: q.track ?? st.cur.track, voice: q.at[0], beat: q.at[1] } : { beat: 0 }, { bar: q.bar });
     st.anchor = null; S.clamp(); S.follow();
-    lastScroll = `${st.cur.track}:${st.cur.bar}:${prefs.view}:${prefs.zoom}`;
+    lastScroll = here();
     S.refresh(tr);
-    return cmd(ed.dataset.ed!).run!();
+    return cmd(q.cmd).run!();
   }
   const p = pick(e);
   if (!p || e.button) return;
   const tr = p.track !== st.cur.track;
   if (e.shiftKey && !tr) st.anchor ??= { bar: st.cur.bar, beat: st.cur.beat }; else st.anchor = null;
-  lastScroll = `${p.track}:${p.bar}:${prefs.view}:${prefs.zoom}`;
+  lastScroll = here(p);
   st.cur = p; S.follow(); drag = p;
   if (player.playing) void player.play(p.bar, S.voice().slice(0, p.beat).reduce((a, q) => a + beatTicks(q), 0));
   S.refresh(tr);
@@ -269,7 +290,7 @@ window.addEventListener("pointermove", e => {
   if (!p || p.track !== drag.track || (p.bar === st.cur.bar && p.beat === st.cur.beat)) return;
   st.anchor ??= { bar: drag.bar, beat: drag.beat };
   Object.assign(st.cur, { bar: p.bar, beat: Math.min(p.beat, Math.max(0, S.voice(p.bar).length - 1)) });
-  lastScroll = `${p.track}:${p.bar}:${prefs.view}:${prefs.zoom}`;
+  lastScroll = here(p);
   S.refresh();
 });
 window.addEventListener("pointerup", () => (drag = null));
@@ -320,17 +341,16 @@ document.addEventListener("wheel", e => {
 }, { passive: false });
 
 let shownTrack = -1;
-function drawOverview() {
-  const n = st.song.bars.length, secs = st.song.bars.flatMap((b, i) => (b.section ? [{ name: b.section, i }] : []));
-  $("overview").innerHTML = `<div id="ovgrid" style="--n:${n};--sec:${secs.length ? 18 : 4}px"><div class="ovhead ovcorner">Tracce<button type="button" data-cmd="newTrack">+ Aggiungi traccia</button></div><span class="ovbg" style="grid-row:1"></span><span class="ovbg" style="grid-row:2"></span>${secs.map((x, k) => `<button type="button" class="ovsec" data-bar="${x.i}" style="grid-column:${x.i + 2}/${secs[k + 1] ? secs[k + 1].i + 2 : -1}" title="${h(x.name)}, da battuta ${x.i + 1}${startOf(x.i) && `, a ${startOf(x.i)}`}"><span><b>${h(x.name)}</b><small>${startOf(x.i)}</small></span></button>`).join("")}${st.song.bars.map((_, i) => `<button type="button" class="ovh0" data-h="${i}" data-bar="${i}" style="grid-column:${i + 2}" title="Battuta ${i + 1}"><span>${i % 4 === 0 || n < 33 ? i + 1 : ""}</span></button>`).join("")}
-  ${st.song.tracks.map((t, ti) => `<div class="ovhead" data-track="${ti}" style="--c:${t.color}"><button type="button" class="tn" data-tr="${ti}" title="${h(t.name)} — ${h(instrumentOf(t).label)}${fretted(t) ? `, ${t.strings.length} corde` : ""}. Clic sulla traccia attiva per modificarla"><i></i>${h(t.name)}</button><button type="button" class="ms gear" data-set="${ti}" title="Strumento e corde" aria-label="Strumento e corde di ${h(t.name)}"><svg viewBox="0 0 20 20" class="shape"><path d="M3 6h6M13 6h4M3 14h3M10 14h7M11 4v4M8 12v4"/></svg></button><button type="button" class="ms" data-k="visible" data-t="${ti}" aria-pressed="${t.visible}" title="Mostra nella partitura completa" aria-label="Mostra ${h(t.name)}"><svg viewBox="0 0 20 20" class="shape"><path d="M2 10q8-10 16 0q-8 10-16 0M10 7.5a2.5 2.5 0 1 0 .1 0"/></svg></button><button type="button" class="ms" data-k="mute" data-t="${ti}" aria-pressed="${t.mute}" title="Muto">M</button><button type="button" class="ms" data-k="solo" data-t="${ti}" aria-pressed="${t.solo}" title="Solo">S</button><input type="range" data-live="volume" data-t="${ti}" min="0" max="100" value="${t.volume}" aria-label="Volume ${h(t.name)}"><input type="range" class="pan" data-live="pan" data-t="${ti}" min="-100" max="100" value="${t.pan}" aria-label="Panorama ${h(t.name)}"></div>${t.bars.map((m, i) => `<button type="button" class="cell" data-t="${ti}" data-bar="${i}" tabindex="-1" aria-label="${h(t.name)}, battuta ${i + 1}" style="--c:${t.color}"${m.some(v => v.some(b => b.notes.length)) ? " data-full" : ""}></button>`).join("")}<span class="fill"></span>`).join("")}</div>`;
-  $("overview").querySelectorAll<HTMLInputElement>("input[type=range]").forEach(paint);
-  if (bubbleOn && !bubbleOn.isConnected) hideBubble();
-  if (shownTrack !== st.cur.track) { shownTrack = st.cur.track; $("overview").querySelector(`[data-track="${shownTrack}"]`)?.scrollIntoView({ block: "nearest" }); }
+function drawTracks() {
+  const root = $("overview");
+  drawOverview(root, S.snap, startOf, () => {
+    root.querySelectorAll<HTMLInputElement>("input[type=range]").forEach(paint);
+    if (bubbleOn && !bubbleOn.isConnected) hideBubble();
+  });
 }
 $("overview").addEventListener("input", live);
 $("overview").addEventListener("click", e => {
-  const t = e.target as Element, ms = t.closest<HTMLElement>("[data-k]"), tn = t.closest<HTMLElement>("[data-tr]"), cell = t.closest<HTMLElement>("[data-bar]");
+  const t = e.target as Element, ms = t.closest<HTMLElement>("[data-k]"), tn = t.closest<HTMLElement>("[data-tr]"), cell = t.closest<HTMLElement>("[data-bar],.cells");
   const set = t.closest<HTMLElement>("[data-set]");
   if (set || (tn && +tn.dataset.tr! === st.cur.track)) {
     const i = +(set?.dataset.set ?? tn!.dataset.tr!);
@@ -341,7 +361,7 @@ $("overview").addEventListener("click", e => {
   else if (cell) {
     const tr = cell.dataset.t !== undefined && +cell.dataset.t !== st.cur.track;
     if (tr) st.cur.track = +cell.dataset.t!;
-    st.anchor = null; Object.assign(st.cur, { bar: +cell.dataset.bar!, beat: 0 }); S.clamp(); S.follow();
+    st.anchor = null; Object.assign(st.cur, { bar: cell.dataset.bar ? +cell.dataset.bar : Math.floor((e.clientX - cell.getBoundingClientRect().left) / CELL), beat: 0 }); S.clamp(); S.follow();
     if (player.playing) void player.play(st.cur.bar, 0);
     S.refresh(tr);
   } else return;
@@ -370,7 +390,7 @@ $("sidebar-grip").addEventListener("keydown", e => {
   prefs.sidebar = sideWidth(prefs.sidebar + (e.key === "ArrowRight" ? 16 : -16)); prefs.sidebarOpen = true; S.savePrefs(); S.refresh();
 });
 
-const hear = () => { const n = S.note(); if (n && !n.tie) void player.preview(S.track(), st.cur.track, [n]); };
+const hear = () => { const n = S.note(); if (n && !n.tie) player.preview(S.track(), st.cur.track, [n]); };
 
 /* ---------- stato ---------- */
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -380,10 +400,10 @@ const startOf = (bar: number) => { const o = seq.find(q => q.bar === bar); retur
 function drawClock() {
   const c = st.cur, bar = st.play?.bar ?? c.bar, tick = st.play?.tick ?? S.voice().slice(0, c.beat).reduce((a, b) => a + beatTicks(b), 0), [n, d] = st.song.bars[bar].ts;
   const o = seq.find(q => q.bar === bar), end = seq[seq.length - 1], now = st.play ? playSecs : o ? o.start + (tick / 20160) * o.spq : 0;
-  $("pos").textContent = `${bar + 1}.${Math.min(n, Math.floor(tick / (80640 / d)) + 1)}`;
-  $("clock").textContent = `${mmss(now)} / ${mmss(end ? end.start + end.dur : 0)}`;
-  $("lts").textContent = `${n}/${d}`;
-  $("ltempo").textContent = `♩ = ${+tempoAt(bar).toFixed(2)}`;
+  put("pos", `${bar + 1}.${Math.min(n, Math.floor(tick / (80640 / d)) + 1)}`);
+  put("clock", `${mmss(now)} / ${mmss(end ? end.start + end.dur : 0)}`);
+  put("lts", `${n}/${d}`);
+  put("ltempo", `♩ = ${+tempoAt(bar).toFixed(2)}`);
 }
 function layoutChrome() {
   app.dataset.profile = prefs.profile;
@@ -393,33 +413,52 @@ function layoutChrome() {
   $("overview").style.height = prefs.overviewOpen ? `${prefs.overview}px` : "0";
   $("overview").hidden = !prefs.overviewOpen;
 }
+// ogni scrittura nel documento costa un ridisegno: si scrive solo ciò che cambia
+const shown: Record<string, string> = {};
+const put = (id: string, html: string) => { if (shown[id] !== html) $(id).innerHTML = shown[id] = html; };
+let lastAt = "", resting = 0;
+function drawTools() {
+  drawSidebar();
+  drawTopPalette();
+  document.querySelectorAll<HTMLButtonElement>("#app [data-cmd]").forEach(x => {
+    const c = cmd(x.dataset.cmd!);
+    const off = !enabled(c), on = c.on ? String(c.on()) : null;
+    if (x.disabled !== off) x.disabled = off;
+    if (on !== null && x.getAttribute("aria-pressed") !== on) x.setAttribute("aria-pressed", on);
+  });
+}
 function refreshUi(doc: boolean) {
   if (doc) seq = performance_(st.song); // prima di tutto: i tempi delle sezioni dipendono da qui
   layoutChrome();
-  $("doc").innerHTML = `<b>${h(st.song.title)}</b>${st.dirty ? `<span title="Modifiche non salvate">●</span>` : ""}${st.file?.issues.length ? `<button type="button" data-tab="review" title="Alcuni elementi del file non sono riprodotti fedelmente">${st.file.issues.length} avvisi</button>` : ""}`;
-  drawSidebar();
-  drawTopPalette();
+  put("doc", `<b>${h(st.song.title)}</b>${st.dirty ? `<span title="Modifiche non salvate">●</span>` : ""}${st.file?.issues.length ? `<button type="button" data-tab="review" title="Alcuni elementi del file non sono riprodotti fedelmente">${st.file.issues.length} avvisi</button>` : ""}`);
+  // finché il cursore corre, pulsanti e pannello laterale aspettano: si aggiornano una volta sola, quando si ferma
+  const at = JSON.stringify([st.cur, st.anchor]), moving = !doc && at !== lastAt;
+  lastAt = at;
+  clearTimeout(resting);
+  if (moving) resting = window.setTimeout(drawTools, 120); else drawTools();
   drawPanel();
-  if (doc) { drawOverview(); drawScore(); player.mix(); }
+  if (doc) { drawTracks(); drawScore(); player.mix(); }
   drawCursor(); drawPlayhead(); drawClock();
-  document.querySelectorAll("#ovgrid .now").forEach(x => x.classList.remove("now"));
-  document.querySelectorAll(`#ovgrid [data-h="${st.cur.bar}"], #ovgrid [data-track="${st.cur.track}"], #ovgrid .cell[data-t="${st.cur.track}"][data-bar="${st.cur.bar}"]`).forEach(x => x.classList.add("now"));
-  document.querySelectorAll<HTMLElement>("#ovgrid [data-h]").forEach(x => x.classList.toggle("loop", !!player.loop && +x.dataset.h! >= player.loop[0] && +x.dataset.h! <= player.loop[1]));
-  document.querySelectorAll<HTMLButtonElement>("#app [data-cmd]").forEach(x => {
-    const c = cmd(x.dataset.cmd!);
-    x.disabled = !enabled(c);
-    if (c.on) x.setAttribute("aria-pressed", String(c.on()));
-  });
-  $("playbtn").innerHTML = `<svg viewBox="0 0 20 20" class="shape solid"><path d="${player.playing ? SHAPES.stop : SHAPES.play}"/></svg>`;
+  if (awake) player.wake(S.track());
+  markOverview($("overview"), st.cur.track, st.cur.bar, player.loop);
+  if (shownTrack !== st.cur.track) { shownTrack = st.cur.track; $("overview").querySelector(`[data-track="${shownTrack}"]`)?.scrollIntoView({ block: "nearest" }); }
+  put("playbtn", `<svg viewBox="0 0 20 20" class="shape solid"><path d="${player.playing ? SHAPES.stop : SHAPES.play}"/></svg>`);
   $("playbtn").title = tip(cmd("play")); $("playbtn").setAttribute("aria-label", player.playing ? "Ferma" : "Riproduci");
-  $("zoomv").textContent = `${prefs.zoom}%`;
+  $("resettools").hidden = !customizing();
+  app.classList.toggle("editing", customizing());
+  put("zoomv", `${prefs.zoom}%`);
   const t = S.track(), n = S.note(), sel = st.anchor ? S.selection().length : 0, used = voiceTicks(S.voice()), cap = barTicks(st.song.bars[st.cur.bar]);
   let sec = ""; for (let i = st.cur.bar; i >= 0 && !sec; i--) sec = st.song.bars[i].section ?? "";
-  $("statusline").innerHTML = [t.name, sec, `Battuta ${st.cur.bar + 1} di ${st.song.bars.length}`, `Voce ${st.cur.voice + 1}`, !fretted(t) ? "" : `Corda ${st.cur.s + 1} (${pitchName(t.strings[st.cur.s])})`, n ? (fretted(t) ? `Tasto ${n.f}, ` : "") + S.noteName(t, t.strings[n.s] + t.capo + n.f) : "", sel ? `${sel} movimenti selezionati` : ""]
-    .filter(Boolean).map(x => `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : "");
+  put("statusline", [t.name, sec, `Battuta ${st.cur.bar + 1} di ${st.song.bars.length}`, `Voce ${st.cur.voice + 1}`, !fretted(t) ? "" : `Corda ${st.cur.s + 1} (${pitchName(t.strings[st.cur.s])})`, n ? (fretted(t) ? `Tasto ${n.f}, ` : "") + S.noteName(t, t.strings[n.s] + t.capo + n.f) : "", sel ? `${sel} movimenti selezionati` : ""]
+    .filter(Boolean).map(x => `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));
   st.hint = "";
 }
 S.onChange(refreshUi);
+
+// l'uscita audio resta aperta finché si usa l'app, così ogni nota parte subito; altrove si libera
+let awake = true, dozing = 0;
+addEventListener("focus", () => { clearTimeout(dozing); awake = true; player.wake(S.track()); });
+addEventListener("blur", () => { dozing = window.setTimeout(() => { awake = false; player.sleep(); }, 10000); });
 
 /* ---------- tastiera ---------- */
 const keymap = new Map(commands.filter(c => c.key).map(c => [c.key!, c]));
@@ -435,34 +474,38 @@ document.addEventListener("keydown", e => {
   }
   const el = e.target as HTMLElement, typing = el.matches("input:not([type=range]),select,textarea");
   if (typing) { if (e.key === "Enter" || e.key === "Escape") { el.blur(); scroller.focus({ preventScroll: true }); } return; }
-  const onButton = el.matches("button") && !el.matches(".cell");
+  const onButton = el.matches("button");
   if (onButton && (e.key === "Enter" || e.key === " " || e.key === "Tab")) return;
   if (el.matches("input[type=range]") && e.key.startsWith("Arrow")) return;
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, letter = /^[a-z]$/.test(k);
   const name = (ctrl ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (letter || e.key.length > 1) ? "Shift+" : "") + k;
   const go = (fn: () => void) => { e.preventDefault(); fn(); };
   if (!ctrl && !e.altKey) {
-    if (/^[0-9]$/.test(k)) return go(() => { S.typeFret(+k); hear(); });
+    if (/^[0-9]$/.test(k)) return go(() => { S.sounding(hear, () => S.typeFret(+k)); });
     if (k === "+" || k === "-") return go(() => { const i = DURS.indexOf(S.beat()?.d ?? st.dur) + (k === "+" ? 1 : -1); if (DURS[i]) S.setDuration(DURS[i]); });
     if (k === "ArrowLeft" || k === "ArrowRight") return go(() => S.moveBeat(k === "ArrowRight" ? 1 : -1, e.shiftKey));
     if (!e.shiftKey && (k === "ArrowUp" || k === "ArrowDown")) return go(() => S.moveString(k === "ArrowUp" ? -1 : 1));
     if (k === "Home" || k === "End") return go(() => { st.anchor = null; st.cur.beat = k === "Home" ? 0 : S.voice().length; S.clamp(); S.refresh(); });
     if (k === "Tab" && document.activeElement === scroller) return go(() => S.moveBar(e.shiftKey ? -1 : 1));
     if (k === "Delete" || k === "Backspace") return go(S.removeNote);
-    if (k === "Escape") return go(() => { if (player.playing) player.stop(); st.anchor = null; S.refresh(); });
+    if (k === "Escape") return go(() => { if (customizing()) return toggleCustomize(); if (player.playing) player.stop(); st.anchor = null; S.refresh(); });
   }
   const c = keymap.get(name);
   if (c) go(() => { if (enabled(c)) c.run!(); });
 });
 
-let rw = 0, ready = false;
-new ResizeObserver(() => { if (ready && scroller.clientWidth !== rw) { rw = scroller.clientWidth; requestAnimationFrame(() => S.refresh(true)); } }).observe(scroller);
+let ready = false;
+new ResizeObserver(() => {
+  if (!ready) return;
+  // si ridisegna subito, nello stesso fotogramma: il resto dell'interfaccia non dipende dalla larghezza
+  drawScore();
+  view.drawNow();
+}).observe(scroller);
 document.fonts.load("32px Bravura").then(() => {
   ready = true;
   layoutChrome();
-  rw = scroller.clientWidth;
   S.refresh(true);
   scroller.focus({ preventScroll: true });
   initOpen();
 });
-if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, player, load } });
+if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, player, load, view } });
