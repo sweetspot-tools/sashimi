@@ -1,9 +1,11 @@
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, voiceTicks } from "./model";
 
+/** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
+export interface Issue { level: "approx" | "missing"; what: string; count: number; at: [number, number][] }
 export interface Cursor { track: number; bar: number; voice: number; beat: number; s: number }
 export const prefs = {
   profile: "sidebar" as "sidebar" | "horizontal",
-  tab: "notation", sidebarOpen: true, zoom: 100, view: "track" as "track" | "score",
+  tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track" as "track" | "score",
   theme: "auto" as "auto" | "light" | "dark", panel: "none" as "none" | "instrument" | "keyboard" | "roll", overview: 172, overviewOpen: true,
   pinned: [] as string[], hidden: [] as string[], closed: [] as string[], groupOrder: [] as string[],
 };
@@ -16,6 +18,7 @@ export const st = {
   anchor: null as { bar: number; beat: number } | null,
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
   dirty: false,
+  file: null as { name: string; format: string; issues: Issue[] } | null,
   undo: [] as { song: string; cur: Cursor; label: string }[],
   redo: [] as { song: string; cur: Cursor; label: string }[],
   clip: [] as Beat[],
@@ -39,7 +42,8 @@ export function edit(label: string, fn: () => void) {
   fn();
   if (JSON.stringify(st.song) === before) return refresh();
   st.undo.push({ song: before, cur, label });
-  if (st.undo.length > 200) st.undo.shift();
+  // limite anche in memoria: un brano lungo pesa centinaia di KB a passo
+  for (let size = st.undo.reduce((a, u) => a + u.song.length, 0); st.undo.length > 200 || (size > 3e7 && st.undo.length > 5); ) size -= st.undo.shift()!.song.length;
   st.redo = [];
   st.dirty = true;
   clamp();

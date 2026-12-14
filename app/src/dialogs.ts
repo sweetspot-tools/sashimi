@@ -1,8 +1,4 @@
-import * as S from "./state";
-import { st } from "./state";
-import { TRACK_COLORS, Track, TUNINGS, emptySong, newTrack } from "./model";
 import { commands, enabled, keyLabel, tip } from "./commands";
-import { player } from "./player";
 
 export interface Field { id: string; label: string; value: string; type?: "text" | "number"; min?: number; max?: number; options?: [string, string][] }
 const dlg = () => document.getElementById("dialog") as HTMLDialogElement;
@@ -29,6 +25,20 @@ export function form(title: string, fields: Field[], done: (v: Record<string, st
   const first = fm.querySelector<HTMLInputElement>("input,select")!;
   first.focus();
   if (first instanceof HTMLInputElement) first.select();
+}
+
+function box(title: string, text: string, actions: string) {
+  const d = dlg();
+  d.className = "";
+  d.innerHTML = `<h2>${h(title)}</h2><p>${h(text)}</p><div class="actions">${actions}</div>`;
+  d.onclose = back;
+  d.querySelectorAll("button").forEach(b => b.addEventListener("click", () => d.close()));
+  if (!d.open) d.showModal();
+  return d;
+}
+export const message = (title: string, text: string) => void box(title, text, `<button type="button" class="primary">Chiudi</button>`);
+export function confirmDialog(title: string, text: string, ok: string, yes: () => void) {
+  box(title, text, `<button type="button">Annulla</button><button type="button" class="primary" data-yes>${h(ok)}</button>`).querySelector("[data-yes]")!.addEventListener("click", yes);
 }
 
 export function openSearch() {
@@ -65,36 +75,4 @@ export function showShortcuts() {
   d.querySelector("button")!.onclick = () => d.close();
   d.onclose = back;
   d.showModal();
-}
-
-export function newTrackDialog() {
-  form("Aggiungi traccia", [
-    { id: "kind", label: "Strumento", value: "electric", options: [["electric", "Chitarra elettrica"], ["acoustic", "Chitarra acustica"], ["bass", "Basso"], ["keys", "Pianoforte"], ["drums", "Batteria"]] },
-    { id: "name", label: "Nome (vuoto = nome dello strumento)", value: "" },
-  ], v => S.edit("Aggiungi traccia", () => {
-    const names: Record<string, string> = { electric: "Chitarra elettrica", acoustic: "Chitarra acustica", bass: "Basso", keys: "Pianoforte", drums: "Batteria" };
-    st.song.tracks.push(newTrack(v.kind as Track["kind"], v.name.trim() || names[v.kind], st.song.bars.length, TRACK_COLORS[st.song.tracks.length % TRACK_COLORS.length]));
-    Object.assign(st.cur, { track: st.song.tracks.length - 1, beat: 0, voice: 0 });
-    st.anchor = null;
-  }), "Aggiungi");
-}
-
-export function newScoreDialog() {
-  form(st.dirty ? "Nuovo brano: le modifiche attuali andranno perse" : "Nuovo brano", [
-    { id: "title", label: "Titolo", value: "Senza titolo" },
-    { id: "kind", label: "Prima traccia", value: "electric", options: [["electric", "Chitarra elettrica"], ["acoustic", "Chitarra acustica"], ["bass", "Basso"], ["keys", "Pianoforte"]] },
-    { id: "tuning", label: "Accordatura (chitarra)", value: "0", options: TUNINGS.guitar.map((t, i) => [String(i), t.label]) },
-    { id: "tempo", label: "Velocità (BPM)", type: "number", min: 20, max: 400, value: "120" },
-  ], v => {
-    if (player.playing) player.stop();
-    const s = emptySong();
-    s.title = v.title.trim() || "Senza titolo";
-    s.bars[0].tempo = +v.tempo;
-    const t = newTrack(v.kind as Track["kind"], v.kind === "bass" ? "Basso" : v.kind === "keys" ? "Pianoforte" : "Chitarra", s.bars.length, TRACK_COLORS[0]);
-    if (v.kind === "electric" || v.kind === "acoustic") t.strings = [...TUNINGS.guitar[+v.tuning].strings];
-    s.tracks = [t];
-    player.loop = null;
-    Object.assign(st, { song: s, undo: [], redo: [], anchor: null, dirty: false, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: t.strings.length - 1 } });
-    S.refresh(true);
-  }, "Crea");
 }

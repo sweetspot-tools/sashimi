@@ -3,10 +3,12 @@ import "./style.css";
 import * as S from "./state";
 import { st, prefs } from "./state";
 import { BarBox, Layout, layoutScore } from "./render";
-import { Duration, KEY_NAMES, TRACK_COLORS, barTicks, beatTicks, fretted, pitchName, tuningsFor, voiceTicks } from "./model";
+import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { Command, byGroup, cmd, commands, enabled, keyLabel, tip } from "./commands";
 import { h } from "./dialogs";
 import { player } from "./player";
+import { instrumentOf, trackDialog } from "./track";
+import { initOpen, load } from "./open";
 import { fold, paletteHtml as customPalette, setIcons, toolMenu } from "./customize";
 import { drawPanel, followPanel } from "./panel";
 import { performance_ } from "./audio";
@@ -49,9 +51,9 @@ const btns = (...ids: string[]) => ids.map(btn).join("");
 
 /* ---------- menu ---------- */
 const MENUS: [string, string[]][] = [
-  ["File", ["new", "open", "-", "save", "saveAs", "-", "pdf", "midi"]],
+  ["File", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
   ["Modifica", ["undo", "redo", "-", "cut", "copy", "paste", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
-  ["Traccia", ["newTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
+  ["Traccia", ["trackSettings", "-", "newTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
   ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "-", "insBar", "addBar", "delBar"]],
   ["Nota", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
   ["Tecniche", byGroup("Tecniche").map(c => c.id)],
@@ -114,37 +116,22 @@ function drawTopPalette() {
 }
 const seg = (ids: [string, string][]) => `<div class="seg">${ids.map(([id, l]) => `<button type="button" data-cmd="${id}" title="${h(tip(cmd(id)))}">${l}</button>`).join("")}</div>`;
 
-const TABS = [["notation", "Notazione"], ["track", "Traccia"], ["song", "Brano"], ["review", "Revisione"]];
+const TABS = [["notation", "Notazione"], ["song", "Brano"], ["review", "Revisione"]];
 const field = (label: string, html: string) => `<label class="f"><span>${label}</span>${html}</label>`;
-const select = (id: string, opts: [string, string][], v: string) => `<select data-f="${id}">${opts.map(([a, b]) => `<option value="${h(a)}"${a === v ? " selected" : ""}>${h(b)}</option>`).join("")}</select>`;
 let sideKey = "";
 function drawSidebar() {
-  const tab = prefs.profile === "horizontal" && prefs.tab === "notation" ? "track" : prefs.tab;
-  const tabs = TABS.filter(([id]) => id !== "notation" || prefs.profile === "sidebar");
-  const t = S.track(), b = st.song.bars[st.cur.bar];
+  const tabs = TABS.filter(([id]) => id !== "notation" || prefs.profile === "sidebar"), tab = (tabs.find(([id]) => id === prefs.tab) ?? tabs[0])[0];
+  const b = st.song.bars[st.cur.bar];
   let body = "";
   if (tab === "notation") body = paletteHtml();
-  if (tab === "track") {
-    const tn = tuningsFor(t), ix = tn.findIndex(x => String(x.strings) === String(t.strings));
-    body = `<div class="pane">${field("Nome", `<input data-f="name" value="${h(t.name)}">`)}
-      <div class="f"><span>Colore</span><div class="colors">${TRACK_COLORS.map(c => `<button type="button" data-color="${c}" style="background:${c}" aria-label="Colore ${c}" aria-pressed="${c === t.color}"></button>`).join("")}</div></div>
-      ${t.kind === "keys" ? field("Chiave", select("clef", [["G", "Violino"], ["F", "Basso"]], t.clef)) : ""}
-      ${!fretted(t) ? "" : field("Accordatura", select("tuning", [...(ix < 0 ? [["-1", "Personalizzata"]] as [string, string][] : []), ...tn.map((x, i) => [String(i), x.label] as [string, string])], String(ix)))
-        + `<div class="strings">${t.strings.map((m, i) => `<div><b>${i + 1}</b><button type="button" data-str="${i}" data-d="-1" aria-label="Corda ${i + 1}, abbassa">−</button><span>${pitchName(m)}${Math.floor(m / 12) - 1}</span><button type="button" data-str="${i}" data-d="1" aria-label="Corda ${i + 1}, alza">+</button></div>`).join("")}</div>`
-        + field("Capotasto", `<input data-f="capo" type="number" min="0" max="12" value="${t.capo}">`)
-        + field("Suono", select("kind", [["electric", "Elettrica"], ["acoustic", "Acustica"], ["bass", "Basso"]], t.kind))}
-      ${t.kind === "keys" ? "" : field("Mostra", select("show", [["both", "Notazione e tablatura"], ["staff", "Solo notazione"], ["tab", "Solo tablatura"]], t.show))}
-      ${field("Volume", `<input data-live="volume" type="range" min="0" max="100" value="${t.volume}">`)}
-      ${field("Panorama", `<input data-live="pan" type="range" min="-100" max="100" value="${t.pan}">`)}</div>`;
-  }
   if (tab === "song") {
     const secs = st.song.bars.map((x, i) => ({ x, i })).filter(o => o.x.section);
     body = `<div class="pane">${field("Titolo", `<input data-f="title" value="${h(st.song.title)}">`)}${field("Autore", `<input data-f="artist" value="${h(st.song.artist)}">`)}
       <h3>Battuta ${st.cur.bar + 1}</h3>
-      <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">♩ = ${tempoAt(st.cur.bar)}</button><span>Sezione</span><button type="button" data-cmd="section">${h(b.section ?? "Nessuna")}</button></div>
-      <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map((o, k) => `<li><button type="button" data-goto="${o.i}" class="${st.cur.bar >= o.i && st.cur.bar < (secs[k + 1]?.i ?? 1e9) ? "sel" : ""}"><span>${h(o.x.section!)}</span><small>${o.i + 1}–${secs[k + 1]?.i ?? st.song.bars.length}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}</div>`;
+      <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">♩ = ${+tempoAt(st.cur.bar).toFixed(2)}</button><span>Sezione</span><button type="button" data-cmd="section">${h(b.section ?? "Nessuna")}</button></div>
+      <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map((o, k) => `<li><button type="button" data-goto="${o.i}" class="${st.cur.bar >= o.i && st.cur.bar < (secs[k + 1]?.i ?? 1e9) ? "sel" : ""}"><span>${h(o.x.section!)}</span><small>batt. ${(secs[k + 1]?.i ?? st.song.bars.length) === o.i + 1 ? o.i + 1 : `${o.i + 1}–${secs[k + 1]?.i ?? st.song.bars.length}`}</small><small class="at">${startOf(o.i)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}</div>`;
   }
-  if (tab === "review") body = `<div class="pane"><h3>Cronologia di questa sessione</h3>${st.undo.length ? `<ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol>` : "<p>Nessuna modifica.</p>"}<p class="note">Commenti e proposte ricevute non sono ancora disponibili.</p></div>`;
+  if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}<h3>Cronologia di questa sessione</h3>${st.undo.length ? `<ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol>` : "<p>Nessuna modifica.</p>"}<p class="note">Commenti e proposte ricevute non sono ancora disponibili.</p></div>`;
   const html = `<div class="tabs" role="tablist">${tabs.map(([id, l]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${l}</button>`).join("")}</div><div class="body">${body}</div>`;
   if (html === sideKey) return;
   const sb = $("sidebar"), top = sb.querySelector(".body")?.scrollTop ?? 0, same = sb.dataset.tab === tab;
@@ -154,20 +141,9 @@ function drawSidebar() {
   if (same) sb.querySelector(".body")!.scrollTop = top;
 }
 $("sidebar").addEventListener("change", e => {
-  const el = e.target as HTMLInputElement, f = el.dataset.f, t = S.track(), v = el.value;
+  const el = e.target as HTMLInputElement, f = el.dataset.f, v = el.value;
   if (!f) return;
-  if (f === "tuning") {
-    S.edit("Accordatura", () => {
-      t.strings = [...tuningsFor(t)[+v].strings];
-      // le note su corde rimosse spostano solo la riga, non spariscono
-      t.bars.flat(2).forEach(b => b.notes.forEach(n => (n.s = Math.min(n.s, t.strings.length - 1))));
-    });
-  } else S.edit("Proprietà", () => {
-    if (f === "name") t.name = v.trim() || t.name;
-    if (f === "capo") t.capo = Math.max(0, Math.min(12, +v));
-    if (f === "show") t.show = v as typeof t.show;
-    if (f === "kind") { t.kind = v as typeof t.kind; }
-    if (f === "clef") t.clef = v as typeof t.clef;
+  S.edit("Proprietà", () => {
     if (f === "title") st.song.title = v;
     if (f === "artist") st.song.artist = v;
   });
@@ -178,11 +154,14 @@ const live = (e: Event) => {
   st.song.tracks[+(el.dataset.t ?? st.cur.track)][k] = +el.value;
   player.mix();
 };
-$("sidebar").addEventListener("input", live);
 $("sidebar").addEventListener("click", e => {
-  const t = e.target as Element, c = t.closest<HTMLElement>("[data-color]"), s = t.closest<HTMLElement>("[data-str]"), g = t.closest<HTMLElement>("[data-goto]");
-  if (c) S.edit("Colore traccia", () => (S.track().color = c.dataset.color!));
-  if (s) S.edit("Accordatura", () => (S.track().strings[+s.dataset.str!] += +s.dataset.d!));
+  const t = e.target as Element, g = t.closest<HTMLElement>("[data-goto]");
+  const is = t.closest<HTMLElement>("[data-issue]");
+  if (is) {
+    const at = st.file!.issues[+is.dataset.issue!].at;
+    const nx = at.find(([a, b]) => a > st.cur.track || (a === st.cur.track && b > st.cur.bar)) ?? at[0];
+    if (nx) { Object.assign(st.cur, { track: nx[0], bar: nx[1], beat: 0, voice: 0 }); st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
+  }
   if (g) { st.cur.bar = +g.dataset.goto!; S.moveBar(0); }
 });
 const tempoAt = (bar: number) => { for (let i = Math.min(bar, st.song.bars.length - 1); i >= 0; i--) if (st.song.bars[i].tempo) return st.song.bars[i].tempo!; return 120; };
@@ -264,6 +243,17 @@ function pick(e: PointerEvent) {
 }
 let drag: { bar: number; beat: number; track: number } | null = null;
 scoreEl.addEventListener("pointerdown", e => {
+  const ed = (e.target as Element).closest<SVGElement>("[data-ed]");
+  if (ed && !e.button) {
+    // clic su un'indicazione: si modifica quella, dalla battuta in cui è scritta
+    e.preventDefault();
+    const at = ed.dataset.at?.split(",").map(Number), tr = !!at && at[0] !== st.cur.track;
+    Object.assign(st.cur, at ? { track: at[0], voice: at[1], beat: at[2] } : { beat: 0 }, { bar: +ed.dataset.bar! });
+    st.anchor = null; S.clamp(); S.follow();
+    lastScroll = `${st.cur.track}:${st.cur.bar}:${prefs.view}:${prefs.zoom}`;
+    S.refresh(tr);
+    return cmd(ed.dataset.ed!).run!();
+  }
   const p = pick(e);
   if (!p || e.button) return;
   const tr = p.track !== st.cur.track;
@@ -285,15 +275,68 @@ window.addEventListener("pointermove", e => {
 window.addEventListener("pointerup", () => (drag = null));
 
 /* ---------- tracce ---------- */
+/* cursori: parte colorata e rotellina */
+const paint = (el: HTMLInputElement) => {
+  const p = (+el.value - +el.min) / (+el.max - +el.min), from = el.dataset.live === "pan" ? 0.5 : 0; // il panorama parte dal centro
+  el.style.setProperty("--a", String(Math.min(p, from))); el.style.setProperty("--b", String(Math.max(p, from)));
+};
+// etichetta con il valore, sopra il pallino
+const bubble = document.createElement("div");
+bubble.id = "bubble"; bubble.hidden = true; bubble.setAttribute("aria-hidden", "true");
+document.body.append(bubble);
+let bubbleOn: HTMLInputElement | null = null;
+const hideBubble = () => { bubble.hidden = true; bubbleOn = null; };
+const showBubble = (el: HTMLInputElement) => {
+  const v = +el.value, r = el.getBoundingClientRect(), p = (v - +el.min) / (+el.max - +el.min);
+  bubbleOn = el;
+  bubble.textContent = el.dataset.live === "pan" ? (v ? `${v < 0 ? "Sinistra" : "Destra"} ${Math.abs(v)}` : "Centro") : el.dataset.live === "volume" ? `Volume ${v}` : `${v}%`;
+  bubble.hidden = false;
+  const w = bubble.offsetWidth;
+  bubble.style.left = `${Math.max(4, Math.min(innerWidth - w - 4, r.left + 4 + (r.width - 8) * p - w / 2))}px`;
+  bubble.style.top = `${r.top - bubble.offsetHeight - 2}px`;
+};
+const slider = (e: Event) => (e.target as Element).closest?.<HTMLInputElement>("input[type=range]") ?? null;
+document.addEventListener("pointerover", e => { const el = slider(e); if (el && !e.buttons) showBubble(el); });
+document.addEventListener("pointerout", e => { if (slider(e) === bubbleOn && !e.buttons) hideBubble(); });
+document.addEventListener("pointerup", e => { if (bubbleOn && slider(e) !== bubbleOn) hideBubble(); });
+document.addEventListener("focusout", e => { if (slider(e) === bubbleOn) hideBubble(); });
+document.addEventListener("scroll", hideBubble, true);
+document.addEventListener("input", e => { const el = slider(e); if (el) { paint(el); showBubble(el); } });
+paint($("speed") as HTMLInputElement);
+let wheelAt = 0, wheelOn: Element | null = null, wheelSum = 0;
+document.addEventListener("wheel", e => {
+  const el = (e.target as Element).closest<HTMLInputElement>("input[type=range]");
+  // uno scorrimento iniziato altrove continua: passare sopra un cursore non deve cambiarlo
+  if (e.timeStamp - wheelAt > 250) { wheelOn = el; wheelSum = 0; }
+  wheelAt = e.timeStamp;
+  if (!el || el !== wheelOn || e.ctrlKey) return;
+  e.preventDefault();
+  wheelSum -= e.deltaMode ? e.deltaY * 40 : e.deltaY;
+  const n = Math.trunc(wheelSum / 40);
+  if (!n) return;
+  wheelSum -= n * 40;
+  el.value = String(+el.value + Math.sign(n) * Math.min(3, Math.abs(n)) * (el.dataset.live === "volume" ? 2 : 5));
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}, { passive: false });
+
+let shownTrack = -1;
 function drawOverview() {
-  const n = st.song.bars.length;
-  $("overview").innerHTML = `<div id="ovgrid" style="--n:${n}"><div class="ovhead ovcorner">Tracce<button type="button" data-cmd="newTrack" title="Aggiungi traccia" aria-label="Aggiungi traccia">+</button></div>${st.song.bars.map((b, i) => `<button type="button" class="ovh0" data-h="${i}" data-bar="${i}" title="Battuta ${i + 1}">${b.section ? `<b>${h(b.section)}</b>` : ""}<span>${i % 4 === 0 || n < 33 ? i + 1 : ""}</span></button>`).join("")}<span class="fill"></span>
-  ${st.song.tracks.map((t, ti) => `<div class="ovhead" data-track="${ti}" style="--c:${t.color}"><button type="button" class="tn" data-tr="${ti}" title="${h(t.name)}"><i></i>${h(t.name)}</button><button type="button" class="ms" data-k="visible" data-t="${ti}" aria-pressed="${t.visible}" title="Mostra nella partitura completa" aria-label="Mostra ${h(t.name)}"><svg viewBox="0 0 20 20" class="shape"><path d="M2 10q8-10 16 0q-8 10-16 0M10 7.5a2.5 2.5 0 1 0 .1 0"/></svg></button><button type="button" class="ms" data-k="mute" data-t="${ti}" aria-pressed="${t.mute}" title="Muto">M</button><button type="button" class="ms" data-k="solo" data-t="${ti}" aria-pressed="${t.solo}" title="Solo">S</button><input type="range" data-live="volume" data-t="${ti}" min="0" max="100" value="${t.volume}" title="Volume" aria-label="Volume ${h(t.name)}"><input type="range" class="pan" data-live="pan" data-t="${ti}" min="-100" max="100" value="${t.pan}" title="Panorama" aria-label="Panorama ${h(t.name)}"></div>${t.bars.map((m, i) => `<button type="button" class="cell" data-t="${ti}" data-bar="${i}" tabindex="-1" aria-label="${h(t.name)}, battuta ${i + 1}" style="--c:${t.color}"${m.some(v => v.some(b => b.notes.length)) ? " data-full" : ""}></button>`).join("")}<span class="fill"></span>`).join("")}</div>`;
+  const n = st.song.bars.length, secs = st.song.bars.flatMap((b, i) => (b.section ? [{ name: b.section, i }] : []));
+  $("overview").innerHTML = `<div id="ovgrid" style="--n:${n};--sec:${secs.length ? 18 : 4}px"><div class="ovhead ovcorner">Tracce<button type="button" data-cmd="newTrack">+ Aggiungi traccia</button></div><span class="ovbg" style="grid-row:1"></span><span class="ovbg" style="grid-row:2"></span>${secs.map((x, k) => `<button type="button" class="ovsec" data-bar="${x.i}" style="grid-column:${x.i + 2}/${secs[k + 1] ? secs[k + 1].i + 2 : -1}" title="${h(x.name)}, da battuta ${x.i + 1}${startOf(x.i) && `, a ${startOf(x.i)}`}"><span><b>${h(x.name)}</b><small>${startOf(x.i)}</small></span></button>`).join("")}${st.song.bars.map((_, i) => `<button type="button" class="ovh0" data-h="${i}" data-bar="${i}" style="grid-column:${i + 2}" title="Battuta ${i + 1}"><span>${i % 4 === 0 || n < 33 ? i + 1 : ""}</span></button>`).join("")}
+  ${st.song.tracks.map((t, ti) => `<div class="ovhead" data-track="${ti}" style="--c:${t.color}"><button type="button" class="tn" data-tr="${ti}" title="${h(t.name)} — ${h(instrumentOf(t).label)}${fretted(t) ? `, ${t.strings.length} corde` : ""}. Clic sulla traccia attiva per modificarla"><i></i>${h(t.name)}</button><button type="button" class="ms gear" data-set="${ti}" title="Strumento e corde" aria-label="Strumento e corde di ${h(t.name)}"><svg viewBox="0 0 20 20" class="shape"><path d="M3 6h6M13 6h4M3 14h3M10 14h7M11 4v4M8 12v4"/></svg></button><button type="button" class="ms" data-k="visible" data-t="${ti}" aria-pressed="${t.visible}" title="Mostra nella partitura completa" aria-label="Mostra ${h(t.name)}"><svg viewBox="0 0 20 20" class="shape"><path d="M2 10q8-10 16 0q-8 10-16 0M10 7.5a2.5 2.5 0 1 0 .1 0"/></svg></button><button type="button" class="ms" data-k="mute" data-t="${ti}" aria-pressed="${t.mute}" title="Muto">M</button><button type="button" class="ms" data-k="solo" data-t="${ti}" aria-pressed="${t.solo}" title="Solo">S</button><input type="range" data-live="volume" data-t="${ti}" min="0" max="100" value="${t.volume}" aria-label="Volume ${h(t.name)}"><input type="range" class="pan" data-live="pan" data-t="${ti}" min="-100" max="100" value="${t.pan}" aria-label="Panorama ${h(t.name)}"></div>${t.bars.map((m, i) => `<button type="button" class="cell" data-t="${ti}" data-bar="${i}" tabindex="-1" aria-label="${h(t.name)}, battuta ${i + 1}" style="--c:${t.color}"${m.some(v => v.some(b => b.notes.length)) ? " data-full" : ""}></button>`).join("")}<span class="fill"></span>`).join("")}</div>`;
+  $("overview").querySelectorAll<HTMLInputElement>("input[type=range]").forEach(paint);
+  if (bubbleOn && !bubbleOn.isConnected) hideBubble();
+  if (shownTrack !== st.cur.track) { shownTrack = st.cur.track; $("overview").querySelector(`[data-track="${shownTrack}"]`)?.scrollIntoView({ block: "nearest" }); }
 }
 $("overview").addEventListener("input", live);
 $("overview").addEventListener("click", e => {
   const t = e.target as Element, ms = t.closest<HTMLElement>("[data-k]"), tn = t.closest<HTMLElement>("[data-tr]"), cell = t.closest<HTMLElement>("[data-bar]");
-  if (ms) { const tr = st.song.tracks[+ms.dataset.t!], k = ms.dataset.k as "mute" | "solo" | "visible"; tr[k] = !tr[k]; player.mix(); S.refresh(true); }
+  const set = t.closest<HTMLElement>("[data-set]");
+  if (set || (tn && +tn.dataset.tr! === st.cur.track)) {
+    const i = +(set?.dataset.set ?? tn!.dataset.tr!);
+    if (i !== st.cur.track) { st.cur.track = i; st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
+    trackDialog(i);
+  } else if (ms) { const tr = st.song.tracks[+ms.dataset.t!], k = ms.dataset.k as "mute" | "solo" | "visible"; tr[k] = !tr[k]; player.mix(); S.refresh(true); }
   else if (tn) { st.cur.track = +tn.dataset.tr!; st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
   else if (cell) {
     const tr = cell.dataset.t !== undefined && +cell.dataset.t !== st.cur.track;
@@ -311,33 +354,53 @@ $("overview-grip").addEventListener("pointerdown", e => {
   addEventListener("pointermove", mv); addEventListener("pointerup", up);
 });
 
+const sideWidth = (w: number) => Math.round(Math.max(210, Math.min(innerWidth * 0.5, w)));
+$("sidebar-grip").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  const grip = e.currentTarget as HTMLElement, x = e.clientX, w0 = prefs.sidebarOpen ? $("sidebar").offsetWidth : 0;
+  grip.setPointerCapture(e.pointerId);
+  const mv = (ev: PointerEvent) => { const v = w0 + ev.clientX - x; if (ev.clientX === x) return; prefs.sidebarOpen = v > 120; if (prefs.sidebarOpen) prefs.sidebar = sideWidth(v); layoutChrome(); };
+  const up = () => { for (const k of ["pointerup", "pointercancel"]) grip.removeEventListener(k, up); grip.removeEventListener("pointermove", mv); S.savePrefs(); S.refresh(); };
+  grip.addEventListener("pointermove", mv); for (const k of ["pointerup", "pointercancel"]) grip.addEventListener(k, up);
+});
+$("sidebar-grip").addEventListener("dblclick", () => { prefs.sidebar = 262; prefs.sidebarOpen = true; S.savePrefs(); S.refresh(); });
+$("sidebar-grip").addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault(); e.stopPropagation();
+  prefs.sidebar = sideWidth(prefs.sidebar + (e.key === "ArrowRight" ? 16 : -16)); prefs.sidebarOpen = true; S.savePrefs(); S.refresh();
+});
+
 const hear = () => { const n = S.note(); if (n && !n.tie) void player.preview(S.track(), st.cur.track, [n]); };
 
 /* ---------- stato ---------- */
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 let seq: ReturnType<typeof performance_> = []; // ricalcolata a ogni modifica del brano
+/** Minuto in cui la battuta suona la prima volta, ripetizioni comprese; vuoto se non viene mai suonata. */
+const startOf = (bar: number) => { const o = seq.find(q => q.bar === bar); return o ? mmss(o.start) : ""; };
 function drawClock() {
   const c = st.cur, bar = st.play?.bar ?? c.bar, tick = st.play?.tick ?? S.voice().slice(0, c.beat).reduce((a, b) => a + beatTicks(b), 0), [n, d] = st.song.bars[bar].ts;
   const o = seq.find(q => q.bar === bar), end = seq[seq.length - 1], now = st.play ? playSecs : o ? o.start + (tick / 20160) * o.spq : 0;
   $("pos").textContent = `${bar + 1}.${Math.min(n, Math.floor(tick / (80640 / d)) + 1)}`;
   $("clock").textContent = `${mmss(now)} / ${mmss(end ? end.start + end.dur : 0)}`;
   $("lts").textContent = `${n}/${d}`;
-  $("ltempo").textContent = `♩ = ${tempoAt(bar)}`;
+  $("ltempo").textContent = `♩ = ${+tempoAt(bar).toFixed(2)}`;
 }
 function layoutChrome() {
   app.dataset.profile = prefs.profile;
   document.documentElement.dataset.theme = prefs.theme;
   $("sidebar").hidden = !prefs.sidebarOpen;
+  $("sidebar").style.width = `${sideWidth(prefs.sidebar)}px`;
   $("overview").style.height = prefs.overviewOpen ? `${prefs.overview}px` : "0";
   $("overview").hidden = !prefs.overviewOpen;
 }
 function refreshUi(doc: boolean) {
+  if (doc) seq = performance_(st.song); // prima di tutto: i tempi delle sezioni dipendono da qui
   layoutChrome();
-  $("doc").innerHTML = `<b>${h(st.song.title)}</b>${st.dirty ? `<span title="Modifiche non salvate">●</span>` : ""}`;
+  $("doc").innerHTML = `<b>${h(st.song.title)}</b>${st.dirty ? `<span title="Modifiche non salvate">●</span>` : ""}${st.file?.issues.length ? `<button type="button" data-tab="review" title="Alcuni elementi del file non sono riprodotti fedelmente">${st.file.issues.length} avvisi</button>` : ""}`;
   drawSidebar();
   drawTopPalette();
   drawPanel();
-  if (doc) { seq = performance_(st.song); drawOverview(); drawScore(); player.mix(); }
+  if (doc) { drawOverview(); drawScore(); player.mix(); }
   drawCursor(); drawPlayhead(); drawClock();
   document.querySelectorAll("#ovgrid .now").forEach(x => x.classList.remove("now"));
   document.querySelectorAll(`#ovgrid [data-h="${st.cur.bar}"], #ovgrid [data-track="${st.cur.track}"], #ovgrid .cell[data-t="${st.cur.track}"][data-bar="${st.cur.bar}"]`).forEach(x => x.classList.add("now"));
@@ -353,7 +416,7 @@ function refreshUi(doc: boolean) {
   const t = S.track(), n = S.note(), sel = st.anchor ? S.selection().length : 0, used = voiceTicks(S.voice()), cap = barTicks(st.song.bars[st.cur.bar]);
   let sec = ""; for (let i = st.cur.bar; i >= 0 && !sec; i--) sec = st.song.bars[i].section ?? "";
   $("statusline").innerHTML = [t.name, sec, `Battuta ${st.cur.bar + 1} di ${st.song.bars.length}`, `Voce ${st.cur.voice + 1}`, !fretted(t) ? "" : `Corda ${st.cur.s + 1} (${pitchName(t.strings[st.cur.s])})`, n ? (fretted(t) ? `Tasto ${n.f}, ` : "") + S.noteName(t, t.strings[n.s] + t.capo + n.f) : "", sel ? `${sel} movimenti selezionati` : ""]
-    .filter(Boolean).map(x => `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="warn">${h(st.hint)}</span>` : "");
+    .filter(Boolean).map(x => `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : "");
   st.hint = "";
 }
 S.onChange(refreshUi);
@@ -393,12 +456,13 @@ document.addEventListener("keydown", e => {
 });
 
 let rw = 0, ready = false;
-new ResizeObserver(() => { if (ready && scroller.clientWidth !== rw) { rw = scroller.clientWidth; S.refresh(true); } }).observe(scroller);
+new ResizeObserver(() => { if (ready && scroller.clientWidth !== rw) { rw = scroller.clientWidth; requestAnimationFrame(() => S.refresh(true)); } }).observe(scroller);
 document.fonts.load("32px Bravura").then(() => {
   ready = true;
   layoutChrome();
   rw = scroller.clientWidth;
   S.refresh(true);
   scroller.focus({ preventScroll: true });
+  initOpen();
 });
-if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, player } });
+if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, player, load } });

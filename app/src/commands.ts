@@ -2,8 +2,11 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel } from "./render";
 import { Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
-import { form, openSearch, showShortcuts, newTrackDialog, newScoreDialog } from "./dialogs";
+import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
+import { trackDialog } from "./track";
+import { newScoreDialog, saveTemplateDialog } from "./newscore";
+import { openChooser } from "./open";
 import { openCustomize } from "./customize";
 
 export interface Command {
@@ -72,7 +75,9 @@ add("Tecniche",
   N("palm", "Palm mute", "palmMute", true, { text: "P.M.", key: "p" }),
   N("ring", "Let ring", "letRing", true, { text: "ring", key: "i", words: "lascia suonare" }),
   N("harmN", "Armonico naturale", "harmonic", "natural", { glyph: G.diamond, key: "y" }),
-  N("harmP", "Armonico artificiale", "harmonic", "pinch", { text: "P.H.", words: "pinch harmonic" }),
+  N("harmA", "Armonico artificiale", "harmonic", "artificial", { text: "A.H." }),
+  N("harmT", "Armonico con tapping", "harmonic", "tap", { text: "T.H." }),
+  N("harmP", "Pinch harmonic", "harmonic", "pinch", { text: "P.H.", words: "pinch harmonic" }),
   N("trill", "Trillo", "trill", true, { glyph: G.trill }),
   B("trem8", "Tremolo picking in crome", "tremolo", 1, { glyph: G.trem1 }),
   B("trem16", "Tremolo picking in semicrome", "tremolo", 2, { glyph: G.trem2 }),
@@ -105,8 +110,8 @@ add("Battuta",
   { id: "repStart", label: "Inizio ritornello", text: "𝄆", on: () => !!bar().repeatStart, run: toggleBar("Inizio ritornello", () => { if (bar().repeatStart) delete bar().repeatStart; else bar().repeatStart = true; }) },
   { id: "repEnd", label: "Fine ritornello…", text: "𝄇", on: () => !!bar().repeatEnd, run: () => form("Fine ritornello", [{ id: "n", label: "Esecuzioni totali (0 = nessun ritornello)", type: "number", min: 0, max: 99, value: String(bar().repeatEnd ?? 2) }],
     v => S.edit("Fine ritornello", () => { if (+v.n > 1) bar().repeatEnd = +v.n; else delete bar().repeatEnd; })) },
-  { id: "ending", label: "Finale alternativo…", text: "1.", words: "prima seconda volta", on: () => !!bar().ending, run: () => form("Finale alternativo", [{ id: "n", label: "Suona alla volta (0 = sempre)", type: "number", min: 0, max: 9, value: String(bar().ending ?? 1) }],
-    v => S.edit("Finale alternativo", () => { if (+v.n) bar().ending = +v.n; else delete bar().ending; })) },
+  { id: "ending", label: "Finale alternativo…", text: "1.", words: "prima seconda volta", on: () => !!bar().ending, run: () => form("Finale alternativo", [{ id: "n", label: "Suona alle volte (es. 1 oppure 1, 2; vuoto = sempre)", value: (bar().ending ?? [1]).join(", ") }],
+    v => S.edit("Finale alternativo", () => { const n = [...new Set((v.n.match(/\d+/g) ?? []).map(Number).filter(x => x > 0 && x < 100))]; if (n.length) bar().ending = n; else delete bar().ending; })) },
   { id: "double", label: "Doppia stanghetta", text: "‖", on: () => !!bar().double, run: toggleBar("Doppia stanghetta", () => { if (bar().double) delete bar().double; else bar().double = true; }) },
   { id: "segno", label: "Segno", glyph: G.segno, on: () => bar().sign === "segno", run: toggleBar("Segno", () => { if (bar().sign === "segno") delete bar().sign; else bar().sign = "segno"; }) },
   { id: "coda", label: "Coda", glyph: G.coda, on: () => bar().sign === "coda", run: toggleBar("Coda", () => { if (bar().sign === "coda") delete bar().sign; else bar().sign = "coda"; }) },
@@ -133,17 +138,19 @@ add("Modifica",
   { id: "insBeat", label: "Inserisci movimento", key: "Insert", run: S.insertBeat },
   { id: "delBeat", label: "Elimina movimento", key: "Ctrl+Delete", run: S.deleteBeats, off: () => !S.beat() },
 );
-const IMPORT = "Arriva con la lettura dei file, nel core Rust";
+const IMPORT = "Non ancora disponibile: il formato .score è il prossimo passo";
 add("File",
-  { id: "new", label: "Nuovo…", key: "Ctrl+n", run: newScoreDialog },
-  { id: "open", label: "Apri…", key: "Ctrl+o", soon: IMPORT, words: "guitar pro gp gp5" },
+  { id: "new", label: "Nuovo…", key: "Ctrl+n", run: () => void newScoreDialog(), words: "preset modello" },
+  { id: "saveTemplate", label: "Salva come preset…", run: () => void saveTemplateDialog(), words: "modello template partitura vuota" },
+  { id: "open", label: "Apri…", key: "Ctrl+o", run: () => void openChooser(), words: "guitar pro gp gpx gp5" },
   { id: "save", label: "Salva", key: "Ctrl+s", soon: IMPORT },
   { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", soon: IMPORT },
   { id: "pdf", label: "Esporta PDF…", soon: "Non ancora disponibile" },
   { id: "midi", label: "Esporta MIDI…", soon: "Non ancora disponibile" },
 );
 add("Traccia",
-  { id: "newTrack", label: "Aggiungi traccia…", run: newTrackDialog },
+  { id: "newTrack", label: "Aggiungi traccia…", run: () => trackDialog(null) },
+  { id: "trackSettings", label: "Strumento e corde…", key: "Ctrl+Shift+t", run: () => trackDialog(st.cur.track), words: "impostazioni traccia accordatura numero corde strumento" },
   { id: "delTrack", label: "Elimina traccia", off: () => st.song.tracks.length < 2, run: () => S.edit("Elimina traccia", () => { st.song.tracks.splice(st.cur.track, 1); st.cur.beat = 0; st.anchor = null; }) },
   { id: "trackUp", label: "Sposta traccia su", off: () => !st.cur.track, run: () => moveTrackTo(-1) },
   { id: "trackDown", label: "Sposta traccia giù", off: () => st.cur.track >= st.song.tracks.length - 1, run: () => moveTrackTo(1) },

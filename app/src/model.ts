@@ -20,7 +20,7 @@ export interface Note {
   slide?: Slide;
   bend?: number; // quarti di tono
   vibrato?: "slight" | "wide";
-  harmonic?: "natural" | "pinch";
+  harmonic?: "natural" | "artificial" | "pinch" | "tap" | "semi";
   trill?: boolean;
   flip?: boolean; // grafia enarmonica alternativa
 }
@@ -48,7 +48,7 @@ export interface Bar {
   tempo?: number;
   repeatStart?: boolean;
   repeatEnd?: number;
-  ending?: number;
+  ending?: number[]; // volte in cui si suona
   double?: boolean;
   sign?: "segno" | "coda";
 }
@@ -59,6 +59,7 @@ export type Show = "both" | "staff" | "tab";
 export interface Track {
   name: string;
   kind: "electric" | "acoustic" | "bass" | "keys" | "drums";
+  instrument?: string; // voce del catalogo strumenti, se scelta
   strings: number[]; // MIDI, dalla più acuta
   capo: number;
   clef: Clef;
@@ -85,7 +86,8 @@ export const beatTicks = (b: Beat) => {
   if (b.dots === 2) t = (t * 7) / 4;
   return b.tup ? (t * b.tup[1]) / b.tup[0] : t;
 };
-export const voiceTicks = (v?: Beat[]) => (v ?? []).reduce((a, b) => a + beatTicks(b), 0);
+// arrotondato: undicine e tredicine non cadono su unità intere
+export const voiceTicks = (v?: Beat[]) => Math.round((v ?? []).reduce((a, b) => a + beatTicks(b), 0));
 export const barTicks = (b: Bar) => (Q * 4 * b.ts[0]) / b.ts[1];
 
 const NOTE_NAMES = ["Do", "Do♯", "Re", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "La♭", "La", "Si♭", "Si"];
@@ -99,36 +101,12 @@ export const KEY_NAMES: [number, string][] = [
   [-7, "Do♭ maggiore / La♭ minore"],
 ];
 
-export const TUNINGS: Record<string, { label: string; strings: number[] }[]> = {
-  guitar: [
-    { label: "Standard (Mi)", strings: [64, 59, 55, 50, 45, 40] },
-    { label: "Drop Re", strings: [64, 59, 55, 50, 45, 38] },
-    { label: "Mezzo tono sotto", strings: [63, 58, 54, 49, 44, 39] },
-    { label: "Un tono sotto", strings: [62, 57, 53, 48, 43, 38] },
-    { label: "Drop Do", strings: [62, 57, 53, 48, 43, 36] },
-    { label: "DADGAD", strings: [62, 57, 55, 50, 45, 38] },
-    { label: "Sol aperto", strings: [62, 59, 55, 50, 43, 38] },
-    { label: "7 corde (Si)", strings: [64, 59, 55, 50, 45, 40, 35] },
-  ],
-  bass: [
-    { label: "Standard (Mi)", strings: [43, 38, 33, 28] },
-    { label: "Drop Re", strings: [43, 38, 33, 26] },
-    { label: "Mezzo tono sotto", strings: [42, 37, 32, 27] },
-    { label: "5 corde (Si)", strings: [43, 38, 33, 28, 23] },
-  ],
-  // tastiere: nessuna corda, il "tasto" è direttamente la nota MIDI
-  keys: [{ label: "Pianoforte", strings: Array(10).fill(0) }],
-  drums: [{ label: "Batteria", strings: [0, 0, 0, 0, 0, 0] }],
-};
-export const tuningsFor = (t: Track) =>
-  TUNINGS[family(t.kind)];
-export const family = (k: Track["kind"]) => (k === "electric" || k === "acoustic" ? "guitar" : k);
 export const fretted = (t: Track) => t.kind !== "drums" && t.kind !== "keys";
 export const midiOf = (t: Track, n: Note) => t.strings[n.s] + t.capo + n.f;
 /** Batteria: nota MIDI e nome, dall'alto in basso nel piano roll. */
 export const DRUM_KIT: [number, string][] = [
-  [49, "Crash"], [57, "Crash 2"], [51, "Ride"], [53, "Campana ride"], [46, "Hi-hat aperto"], [42, "Hi-hat chiuso"], [44, "Hi-hat pedale"],
-  [50, "Tom alto"], [47, "Tom medio"], [45, "Tom basso"], [41, "Timpano"], [37, "Rimshot"], [38, "Rullante"], [36, "Cassa"],
+  [49, "Crash"], [57, "Crash 2"], [55, "Splash"], [52, "China"], [51, "Ride"], [53, "Campana ride"], [46, "Hi-hat aperto"], [42, "Hi-hat chiuso"], [44, "Hi-hat pedale"],
+  [50, "Tom alto"], [47, "Tom medio"], [45, "Tom basso"], [43, "Tom grave"], [41, "Timpano"], [56, "Campanaccio"], [37, "Rimshot"], [38, "Rullante"], [36, "Cassa"],
 ];
 export const drumName = (m: number) => DRUM_KIT.find(d => d[0] === m)?.[1] ?? `Percussione ${m}`;
 
@@ -138,7 +116,8 @@ export function newTrack(kind: Track["kind"], name: string, bars: number, color:
   return {
     name, kind, color, capo: 0, show: kind === "keys" ? "staff" : "both", volume: 80, pan: 0,
     mute: false, solo: false, visible: true,
-    strings: [...TUNINGS[family(kind)][0].strings],
+    // tastiere e batteria non hanno corde: il "tasto" è direttamente la nota MIDI
+    strings: kind === "keys" ? Array(10).fill(0) : kind === "drums" ? Array(6).fill(0) : kind === "bass" ? [43, 38, 33, 28] : [64, 59, 55, 50, 45, 40],
     clef: kind === "bass" ? "F8" : kind === "drums" ? "P" : kind === "keys" ? "G" : "G8",
     bars: Array.from({ length: bars }, () => [[]]),
   };

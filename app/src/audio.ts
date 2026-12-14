@@ -1,4 +1,4 @@
-import { Q, Song, Track, barTicks, beatTicks } from "./model";
+import { Note, Q, Song, Track, barTicks, beatTicks } from "./model";
 
 export interface Occurrence { bar: number; start: number; dur: number; spq: number }
 
@@ -9,7 +9,7 @@ export function performance_(song: Song): Occurrence[] {
   for (let i = 0; i < song.bars.length && order.length < 5000; ) {
     const b = song.bars[i];
     if (b.repeatStart && i !== start) { start = i; pass = 1; }
-    if (b.ending && b.ending !== pass) { i++; continue; }
+    if (b.ending && !b.ending.includes(pass)) { i++; continue; }
     order.push(i);
     if (b.repeatEnd && pass < b.repeatEnd) { pass++; i = start; continue; }
     if (b.repeatEnd && !song.bars[i + 1]?.ending) { start = i + 1; pass = 1; }
@@ -24,6 +24,9 @@ export function performance_(song: Song): Occurrence[] {
     return o;
   });
 }
+
+/** Semitoni sopra la nota tastata: i naturali seguono i nodi della corda, gli altri l'ottava. */
+const harmonicShift = (n: Note) => (!n.harmonic ? 0 : n.harmonic !== "natural" ? 12 : (({ 3: 31, 4: 28, 5: 24, 7: 19, 9: 28, 12: 12, 16: 28, 19: 19, 24: 24 } as Record<number, number>)[n.f] ?? n.f + 12) - n.f);
 
 const DYN: Record<string, number> = { ppp: 0.25, pp: 0.35, p: 0.5, mp: 0.65, mf: 0.8, f: 1, ff: 1.2, fff: 1.35 };
 
@@ -188,7 +191,7 @@ export class Player {
               }
               if (n.letRing) ring = Math.max(ring, Math.min(cap - t, Q * 2));
               if (n.staccato) ring /= 2;
-              const midi = tr.strings[n.s] + tr.capo + n.f + (n.harmonic ? 12 : 0), end = on + ring * spt;
+              const midi = tr.strings[n.s] + tr.capo + n.f + harmonicShift(n), end = on + ring * spt;
               const strum = b.notes.length > 1 ? (b.stroke === "up" ? k : b.notes.length - 1 - k) * 0.006 : 0;
               const muted = !!n.palmMute || !!n.dead;
               this.fire(this.pluck(midi, tr.kind, muted), on + strum, n.dead ? g * 0.6 : g, dest, n.dead ? on + 0.06 : end, s => {

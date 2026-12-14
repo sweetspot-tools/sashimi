@@ -50,7 +50,7 @@ const ACC: Record<string, string> = { "-2": G.dflat, "-1": G.flat, "0": G.natura
 // Batteria: nota MIDI → [posizione dal rigo inferiore, testa a croce]
 const DRUM: Record<number, [number, boolean]> = {
   35: [1, false], 36: [1, false], 37: [5, true], 38: [5, false], 40: [5, false], 41: [2, false], 43: [2, false], 45: [4, false],
-  47: [6, false], 48: [6, false], 50: [7, false], 42: [9, true], 44: [-1, true], 46: [9, true], 49: [10, true], 51: [8, true], 53: [8, true], 57: [11, true],
+  47: [6, false], 48: [6, false], 50: [7, false], 42: [9, true], 44: [-1, true], 46: [9, true], 49: [10, true], 51: [8, true], 53: [8, true], 57: [11, true], 52: [11, true], 55: [12, true], 56: [7, true], 39: [5, true],
 };
 const BOTTOM: Record<string, number> = { G: 30, G8: 30, F: 18, F8: 18, P: 0 };
 
@@ -72,11 +72,12 @@ function metrics(song: Song, ids: number[], m: number, first: boolean): Metrics 
   for (const t of ids) for (const v of song.tracks[t].bars[m]) {
     let k = 0;
     for (const bt of v) {
-      set.add(k);
+      set.add(Math.round(k));
       const tr = song.tracks[t];
-      if (bt.grace !== undefined || (tr.clef !== "P" && bt.notes.some(n => { const q = spell(tr.strings[n.s] + tr.capo + n.f, song.bars[m].key, n.flip); return q.alt !== ka[((q.diat % 7) + 7) % 7]; }))) wide.add(k);
+      if (bt.grace !== undefined || (tr.clef !== "P" && bt.notes.some(n => { const q = spell(tr.strings[n.s] + tr.capo + n.f, song.bars[m].key, n.flip); return q.alt !== ka[((q.diat % 7) + 7) % 7]; }))) wide.add(Math.round(k));
       k += beatTicks(bt);
     }
+    k = Math.round(k);
     if (v.length && k < cap) set.add(k);
     end = Math.max(end, k);
   }
@@ -85,7 +86,8 @@ function metrics(song: Song, ids: number[], m: number, first: boolean): Metrics 
   const bar = song.bars[m], prev = song.bars[m - 1];
   let lead = 17;
   if (!first && prev && prev.key !== bar.key) lead += Math.max(Math.abs(bar.key), Math.abs(prev.key)) * 8 + 6;
-  if (prev && String(prev.ts) !== String(bar.ts)) lead += 22;
+  if (prev && String(prev.ts) !== String(bar.ts)) lead += 24;
+  if (wide.has(0)) lead += 13;
   if (bar.repeatStart) lead += 8;
   return { onsets, gaps, lead, natural: lead + gaps.reduce((a, c) => a + c, 0) + 4 };
 }
@@ -304,6 +306,9 @@ const SPANS: Span[] = [
   { label: "S", has: b => b.hand === "slap" },
   { label: "P", has: b => b.hand === "pop" },
   { label: "Harm.", has: b => b.notes.some(n => n.harmonic === "natural") },
+  { label: "A.H.", has: b => b.notes.some(n => n.harmonic === "artificial") },
+  { label: "T.H.", has: b => b.notes.some(n => n.harmonic === "tap") },
+  { label: "S.H.", has: b => b.notes.some(n => n.harmonic === "semi") },
   { label: "P.H.", has: b => b.notes.some(n => n.harmonic === "pinch") },
 ];
 export const bendLabel = (q: number) => ({ 1: "¼", 2: "½", 3: "¾", 4: "full", 5: "1¼", 6: "1½", 8: "2" } as Record<number, string>)[q] ?? String(q / 4);
@@ -381,7 +386,12 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
   return pen;
 }
 
+/** Zona cliccabile che apre la modifica di un'indicazione. */
+const hot = (cmd: string, bar: number, x: number, y: number, w: number, h: number, tip: string, beat = "") =>
+  `<rect class="hot" data-ed="${cmd}" data-bar="${bar}"${beat} x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" rx="3"><title>${tip}</title></rect>`;
+
 export function layoutScore(song: Song, ids: number[], width: number, activeVoice: number): Layout {
+  const hots: string[] = [];
   const out: string[] = [], boxes: BarBox[] = [], systems: { top: number; bottom: number }[] = [];
   const multi = ids.length > 1, L = multi ? 26 : 14, R = 14;
   let Y = 96, m = 0;
@@ -430,12 +440,13 @@ export function layoutScore(song: Song, ids: number[], width: number, activeVoic
         boxBeats.set(c.bar, bb);
         let t = 0;
         arr.forEach((beat, i) => {
-          const bx = c.xs.get(t)!;
-          placed.push({ bar: c.bar, voice: v, i, beat, tick: t, x: bx });
-          bb.push({ voice: v, index: i, tick: t, x: bx });
+          const q = Math.round(t), bx = c.xs.get(q)!;
+          placed.push({ bar: c.bar, voice: v, i, beat, tick: q, x: bx });
+          bb.push({ voice: v, index: i, tick: q, x: bx });
           t += beatTicks(beat);
         });
         if (v === 0 && !tr.bars[c.bar].some(q => q.length)) centers.set(c.bar, [c.x0 + c.lead - 10, c.x1]);
+        t = Math.round(t);
         if (t < barTicks(song.bars[c.bar])) bb.push({ voice: v, index: arr.length, tick: t, x: c.xs.get(t) ?? c.x0 + c.lead });
       }
       const showStaff = tr.show !== "tab", showTab = tr.show !== "staff";
@@ -469,12 +480,13 @@ export function layoutScore(song: Song, ids: number[], width: number, activeVoic
           for (const [n, ty] of [[ts[0], 8], [ts[1], 24]])
             out.push(`<text class="m" x="${r1(tx)}" y="${staffTop! + ty}" font-size="32" text-anchor="middle">${digits(n)}</text>`);
         };
-        if (m === 0) time(song.bars[0].ts, L + head - 8);
+        if (m === 0) { time(song.bars[0].ts, L + head - 8); hots.push(hot("ts", 0, L + head - 18, staffTop! - 2, 20, STAFF + 4, "Modifica il tempo della battuta")); }
+        if (key && cl !== "P") hots.push(hot("key", m, L + 32, staffTop! - 4, Math.abs(key) * 8 + 2, STAFF + 8, "Modifica la tonalità"));
         cols.forEach((c, i) => {
           const bar = song.bars[c.bar], prev = song.bars[c.bar - 1];
           let sx = c.x0 + 8;
-          if (i && prev && prev.key !== bar.key) { const kk = bar.key || prev.key; sig(kk, sx, !bar.key); sx += Math.abs(kk) * 8 + 6; }
-          if (prev && String(prev.ts) !== String(bar.ts)) time(bar.ts, sx + 8);
+          if (i && prev && prev.key !== bar.key) { const kk = bar.key || prev.key; hots.push(hot("key", c.bar, sx - 2, staffTop! - 4, Math.abs(kk) * 8 + 4, STAFF + 8, "Modifica la tonalità")); sig(kk, sx, !bar.key); sx += Math.abs(kk) * 8 + 6; }
+          if (prev && String(prev.ts) !== String(bar.ts)) { time(bar.ts, sx + 8); hots.push(hot("ts", c.bar, sx - 2, staffTop! - 2, 20, STAFF + 4, "Modifica il tempo della battuta")); }
         });
         out.push(`<g transform="translate(0 ${r1(staffTop!)})">${staff.out.join("")}</g>`);
       }
@@ -483,9 +495,10 @@ export function layoutScore(song: Song, ids: number[], width: number, activeVoic
         "TAB".split("").forEach((c, i) => out.push(`<text class="tabclef" x="${L + 14}" y="${r1(tabTop! + tabH / 2 - 7 + i * 11.5)}" text-anchor="middle">${c}</text>`));
         out.push(`<g transform="translate(0 ${r1(tabTop!)})">${tab.out.join("")}</g>`);
       }
+      const at = (p: Placed) => ` data-at="${id},${p.voice},${p.i}"`;
       for (const p of placed) {
-        if (p.beat.chord) out.push(`<text class="chord" x="${r1(p.x - 5)}" y="${r1(upY)}">${esc(p.beat.chord)}</text>`);
-        if (p.beat.text) out.push(`<text class="txt" x="${r1(p.x - 5)}" y="${r1(upY - (p.beat.chord ? 13 : 0))}">${esc(p.beat.text)}</text>`);
+        if (p.beat.chord) out.push(`<text class="chord" x="${r1(p.x - 5)}" y="${r1(upY)}">${esc(p.beat.chord)}</text>`), hots.push(hot("chord", p.bar, p.x - 7, upY - 12, p.beat.chord.length * 8 + 6, 16, "Modifica la sigla", at(p)));
+        if (p.beat.text) out.push(`<text class="txt" ${p.x + p.beat.text.length * 6.2 > width - R ? `text-anchor="end" x="${width - R}"` : `x="${r1(p.x - 5)}"`} y="${r1(upY - (p.beat.chord ? 13 : 0))}">${esc(p.beat.text)}</text>`), hots.push(hot("text", p.bar, Math.max(L, Math.min(p.x - 7, width - R - p.beat.text.length * 6.5)), upY - (p.beat.chord ? 25 : 12), p.beat.text.length * 6.5 + 6, 16, "Modifica il testo", at(p)));
         if (p.beat.dyn) out.push(`<text class="m" x="${r1(p.x - 6)}" y="${r1(dynY)}" font-size="28">${G.dyn[p.beat.dyn]}</text>`);
       }
       for (let i = 0; i < placed.length; i++) {
@@ -530,15 +543,17 @@ export function layoutScore(song: Song, ids: number[], width: number, activeVoic
     }
     for (const c of cols) {
       const bar = song.bars[c.bar];
-      let mx = c.x0 + 2;
+      // le indicazioni vicine al margine destro rientrano nella pagina
+      let mx = Math.min(c.x0 + 2, width - R - (bar.section ? bar.section.length * 7.4 + 24 : 0) - (bar.tempo ? 54 : 0));
       if (bar.section) {
         const w = bar.section.length * 7.4 + 14;
         out.push(`<rect class="secbox" x="${r1(mx)}" y="${r1(markY - 13)}" width="${r1(w)}" height="17" rx="3"/><text class="sec" x="${r1(mx + w / 2)}" y="${r1(markY)}" text-anchor="middle">${esc(bar.section)}</text>`);
+        hots.push(hot("section", c.bar, mx, markY - 13, w, 17, "Modifica la sezione"));
         mx += w + 10;
       }
-      if (bar.tempo) { out.push(`<text class="m" x="${r1(mx)}" y="${r1(markY)}" font-size="19">${G.met[4]}</text><text class="tempo" x="${r1(mx + 11)}" y="${r1(markY)}">= ${bar.tempo}</text>`); mx += 56; }
+      if (bar.tempo) { out.push(`<text class="m" x="${r1(mx)}" y="${r1(markY)}" font-size="19">${G.met[4]}</text><text class="tempo" x="${r1(mx + 11)}" y="${r1(markY)}">= ${+bar.tempo.toFixed(2)}</text>`); hots.push(hot("tempo", c.bar, mx - 3, markY - 16, 54, 21, "Modifica la velocità")); mx += 60; }
       if (bar.sign) out.push(`<text class="m" x="${r1(mx)}" y="${r1(markY)}" font-size="22">${G[bar.sign]}</text>`);
-      if (bar.ending) out.push(`<path class="ln" d="M${r1(c.x0 + 2)} ${r1(endY + 13)}V${r1(endY)}H${r1(c.x1 - 3)}"/><text class="fx" x="${r1(c.x0 + 7)}" y="${r1(endY + 11)}">${bar.ending}.</text>`);
+      if (bar.ending) out.push(`<path class="ln" d="M${r1(c.x0 + 2)} ${r1(endY + 13)}V${r1(endY)}H${r1(c.x1 - 3)}"/><text class="fx" x="${r1(c.x0 + 7)}" y="${r1(endY + 11)}">${String(bar.ending) === String(song.bars[c.bar - 1]?.ending) && c.bar !== cols[0].bar ? "" : bar.ending.join(", ") + "."}</text>`), hots.push(hot("ending", c.bar, c.x0 + 2, endY, 34, 13, "Modifica il finale alternativo"));
       if (bar.repeatEnd && bar.repeatEnd > 2) out.push(`<text class="fx" x="${r1(c.x1 - 4)}" y="${r1(sysTop! - 5)}" text-anchor="end">×${bar.repeatEnd}</text>`);
     }
     if (multi) out.push(`<path class="thick" d="M${L - 4} ${r1(sysTop!)}V${r1(sysBottom)}"/>`);
@@ -547,5 +562,5 @@ export function layoutScore(song: Song, ids: number[], width: number, activeVoic
     m += ms.length;
   }
   void activeVoice;
-  return { svg: out.join(""), width, height: Y + 30, boxes, systems };
+  return { svg: out.join("") + hots.join(""), width, height: Y + 30, boxes, systems };
 }
