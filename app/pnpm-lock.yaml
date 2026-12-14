@@ -14,6 +14,9 @@ importers:
       '@tauri-apps/plugin-opener':
         specifier: ^2
         version: 2.7.3
+      '@vexflow-fonts/bravura':
+        specifier: ^1.0.2
+        version: 1.0.2
     devDependencies:
       '@tauri-apps/cli':
         specifier: ^2
@@ -215,6 +218,9 @@ packages:
 
   '@tauri-apps/plugin-opener@2.7.3':
     resolution: {integrity: sha512-Nm+v7vLBCDzYZxrmCJhpMgtPsPsKt5myMs7SMU/aBjPOmAFI1RrHfhMz7t5KlxjMOzRcelyNq1/j0pmC9SmBVA==}
+
+  '@vexflow-fonts/bravura@1.0.2':
+    resolution: {integrity: sha512-n3KC5hpv1CEoZCbMJ43WeUq71cIIycOUlWe2RU5OOIIKrQ9V8n0KV8v/oX/MDHokTXvUyTo4vJ2dsoMyMBeg4w==}
 
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
@@ -499,6 +505,8 @@ snapshots:
   '@tauri-apps/plugin-opener@2.7.3':
     dependencies:
       '@tauri-apps/api': 2.13.0
+
+  '@vexflow-fonts/bravura@1.0.2': {}
 
   detect-libc@2.1.2: {}
 

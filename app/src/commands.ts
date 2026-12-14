@@ -1,0 +1,198 @@
+import * as S from "./state";
+import { st, prefs } from "./state";
+import { G, bendLabel } from "./render";
+import { Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
+import { form, openSearch, showShortcuts, newTrackDialog, newScoreDialog } from "./dialogs";
+import { player } from "./player";
+import { openCustomize } from "./customize";
+
+export interface Command {
+  id: string; label: string; group: string;
+  glyph?: string; text?: string; key?: string; words?: string;
+  run?: () => void; on?: () => boolean; off?: () => boolean;
+  soon?: string; // motivo per cui non è ancora disponibile
+}
+export const commands: Command[] = [];
+const add = (group: string, ...c: Omit<Command, "group">[]) => c.forEach(x => commands.push({ group, ...x }));
+export const cmd = (id: string) => commands.find(c => c.id === id)!;
+export const byGroup = (g: string) => commands.filter(c => c.group === g);
+export const enabled = (c: Command) => !!c.run && !c.off?.();
+
+const noteOn = (k: keyof Note, v: unknown = true) => () => { const t = S.targetNotes(); return t.length > 0 && t.every(n => n[k] === v); };
+const noNote = () => !S.targetNotes().length;
+const beatOn = (k: keyof Beat, v: unknown = true) => () => S.beat()?.[k] === v;
+const N = (id: string, label: string, k: keyof Note, v: never | unknown, rest: Partial<Command>) =>
+  ({ id, label, run: () => S.toggleNotes(label, k, v as never), on: noteOn(k, v), off: noNote, ...rest });
+const B = (id: string, label: string, k: keyof Beat, v: unknown, rest: Partial<Command>) =>
+  ({ id, label, run: () => S.toggleBeats(label, k, v as never), on: beatOn(k, v), ...rest });
+const bar = () => st.song.bars[st.cur.bar];
+const tempoAt = () => { for (let i = st.cur.bar; i >= 0; i--) if (st.song.bars[i].tempo) return st.song.bars[i].tempo!; return 120; };
+
+const DUR: [Duration, string][] = [[1, "Semibreve"], [2, "Minima"], [4, "Semiminima"], [8, "Croma"], [16, "Semicroma"], [32, "Biscroma"], [64, "Semibiscroma"]];
+add("Durata",
+  ...DUR.map(([d, label]) => ({ id: `dur${d}`, label, glyph: G.met[d], run: () => S.setDuration(d), on: () => (S.beat()?.d ?? st.dur) === d, words: `1/${d}` })),
+  { id: "dot", label: "Punto", text: "•", key: ".", run: () => S.setDots(1), on: () => (S.beat() ? S.beat()!.dots : st.dots) === 1 },
+  { id: "ddot", label: "Doppio punto", text: "••", run: () => S.setDots(2), on: () => (S.beat() ? S.beat()!.dots : st.dots) === 2 },
+  { id: "triplet", label: "Terzina", text: "3", key: "/", run: () => S.setTuplet([3, 2]), on: () => String(S.beat() ? S.beat()!.tup : st.tup) === "3,2" },
+  { id: "tuplet", label: "Altro gruppo irregolare…", text: "n:m", words: "quintina sestina settimina", run: () => form("Gruppo irregolare", [
+      { id: "t", label: "Gruppo", options: [["", "Nessuno"], ["3,2", "Terzina (3:2)"], ["5,4", "Quintina (5:4)"], ["6,4", "Sestina (6:4)"], ["7,4", "Settimina (7:4)"], ["9,8", "Nove (9:8)"]], value: String(S.beat()?.tup ?? "") },
+    ], v => { const t = v.t ? v.t.split(",").map(Number) as [number, number] : undefined; if (String(S.beat()?.tup) !== String(t)) S.setTuplet(t); }),
+    on: () => { const t = S.beat() ? S.beat()!.tup : st.tup; return !!t && t[0] !== 3; } },
+  { id: "rest", label: "Pausa", glyph: G.rest[4], key: "r", run: S.makeRest, on: () => !!S.beat() && !S.beat()!.notes.length },
+  { id: "tie", label: "Legatura di valore", text: "⁀", key: "l", run: S.tie, on: noteOn("tie") },
+);
+add("Voce", ...[0, 1, 2, 3].map(v => ({ id: `voice${v + 1}`, label: `Voce ${v + 1}`, text: String(v + 1), key: `Ctrl+${v + 1}`, run: () => S.setVoice(v), on: () => st.cur.voice === v })));
+add("Nota",
+  { id: "up", label: "Semitono su", glyph: G.sharp, key: "Shift+ArrowUp", run: () => S.shiftPitch(1), off: noNote, words: "diesis alterazione" },
+  { id: "down", label: "Semitono giù", glyph: G.flat, key: "Shift+ArrowDown", run: () => S.shiftPitch(-1), off: noNote, words: "bemolle alterazione" },
+  N("flip", "Grafia enarmonica", "flip", true, { text: "♯♭" }),
+  N("ghost", "Nota fantasma", "ghost", true, { text: "(•)", key: "o", words: "ghost" }),
+  N("dead", "Nota morta", "dead", true, { glyph: G.xHead, key: "x", words: "stoppata muta" }),
+  N("staccato", "Staccato", "staccato", true, { glyph: G.staccato }),
+  N("accent", "Accento", "accent", "accent", { glyph: G.accent }),
+  N("heavy", "Accento forte", "accent", "heavy", { glyph: G.marcato, words: "marcato" }),
+  B("fermata", "Corona", "fermata", true, { glyph: G.fermata, words: "fermata" }),
+  { id: "grace", label: "Acciaccatura…", text: "♪̸", key: "g", words: "abbellimento grace", off: () => !S.beat()?.notes.length || !fretted(S.track()), on: () => S.beat()?.grace !== undefined,
+    run: () => form("Acciaccatura", [{ id: "f", label: "Tasto (vuoto = nessuna)", type: "number", min: 0, max: 29, value: String(S.beat()?.grace ?? "") }],
+      v => S.edit("Acciaccatura", () => { const b = S.beat()!; if (v.f === "") delete b.grace; else b.grace = +v.f; })) },
+  { id: "strUp", label: "Stessa nota, corda più acuta", text: "↑", key: "Alt+ArrowUp", run: () => S.shiftString(-1), off: () => !S.note() || !fretted(S.track()) },
+  { id: "strDown", label: "Stessa nota, corda più grave", text: "↓", key: "Alt+ArrowDown", run: () => S.shiftString(1), off: () => !S.note() || !fretted(S.track()) },
+);
+add("Tecniche",
+  N("hopo", "Hammer-on / pull-off", "hopo", true, { text: "H·P", key: "h", words: "legato" }),
+  { id: "bend", label: "Bend…", text: "⤴", key: "b", off: noNote, on: () => { const t = S.targetNotes(); return t.length > 0 && t.every(n => n.bend); },
+    run: () => form("Bend", [{ id: "q", label: "Ampiezza", options: [["0", "Nessuno"], ...[1, 2, 3, 4, 5, 6, 8].map(q => [String(q), q === 4 ? "Tono intero (full)" : `${bendLabel(q)} di tono`] as [string, string])], value: String(S.targetNotes()[0]?.bend ?? 4) }],
+      v => S.edit("Bend", () => S.targetNotes().forEach(n => { if (+v.q) n.bend = +v.q; else delete n.bend; }))) },
+  N("slideShift", "Slide", "slide", "shift", { text: "╱", key: "s", words: "glissato" }),
+  N("slideLegato", "Slide legato", "slide", "legato", { text: "⌒╱", key: "Alt+s" }),
+  N("slideIn", "Slide in entrata", "slide", "in", { text: "╱•" }),
+  N("slideOut", "Slide in uscita", "slide", "out", { text: "•╲" }),
+  N("vib", "Vibrato", "vibrato", "slight", { text: "∿", key: "v" }),
+  N("vibWide", "Vibrato ampio", "vibrato", "wide", { text: "∿∿", key: "Shift+v" }),
+  N("palm", "Palm mute", "palmMute", true, { text: "P.M.", key: "p" }),
+  N("ring", "Let ring", "letRing", true, { text: "ring", key: "i", words: "lascia suonare" }),
+  N("harmN", "Armonico naturale", "harmonic", "natural", { glyph: G.diamond, key: "y" }),
+  N("harmP", "Armonico artificiale", "harmonic", "pinch", { text: "P.H.", words: "pinch harmonic" }),
+  N("trill", "Trillo", "trill", true, { glyph: G.trill }),
+  B("trem8", "Tremolo picking in crome", "tremolo", 1, { glyph: G.trem1 }),
+  B("trem16", "Tremolo picking in semicrome", "tremolo", 2, { glyph: G.trem2 }),
+  B("trem32", "Tremolo picking in biscrome", "tremolo", 3, { glyph: G.trem3 }),
+  B("tap", "Tapping", "hand", "tap", { text: "T" }),
+  B("slap", "Slap", "hand", "slap", { text: "S" }),
+  B("pop", "Pop", "hand", "pop", { text: "P" }),
+  B("downstroke", "Pennata in giù", "stroke", "down", { glyph: G.downBow }),
+  B("upstroke", "Pennata in su", "stroke", "up", { glyph: G.upBow }),
+);
+add("Dinamica",
+  ...Object.entries(G.dyn).map(([k, glyph]) => B(`dyn-${k}`, `Dinamica ${k}`, "dyn", k, { glyph })),
+  B("cresc", "Crescendo", "hairpin", "cresc", { text: "<" }),
+  B("dim", "Diminuendo", "hairpin", "dim", { text: ">" }),
+);
+const toggleBar = (label: string, fn: () => void) => () => S.edit(label, fn);
+add("Battuta",
+  { id: "ts", label: "Tempo della battuta…", text: "4/4", key: "Ctrl+t", words: "metro indicazione", run: () => form("Tempo della battuta", [
+      { id: "n", label: "Movimenti", type: "number", min: 1, max: 32, value: String(bar().ts[0]) },
+      { id: "d", label: "Unità", options: ["1", "2", "4", "8", "16", "32"].map(x => [x, x]), value: String(bar().ts[1]) },
+      { id: "all", label: "Applica", options: [["next", "Da qui fino al prossimo cambio"], ["one", "Solo a questa battuta"]], value: "next" },
+    ], v => S.edit("Tempo della battuta", () => {
+      const old = String(bar().ts);
+      for (let i = st.cur.bar; i < st.song.bars.length && (i === st.cur.bar || (v.all === "next" && String(st.song.bars[i].ts) === old)); i++) st.song.bars[i].ts = [+v.n, +v.d];
+    })) },
+  { id: "key", label: "Tonalità…", text: "♯♭", run: () => form("Tonalità", [{ id: "k", label: "Da questa battuta", options: KEY_NAMES.map(([k, n]) => [String(k), n]), value: String(bar().key) }],
+    v => S.edit("Tonalità", () => { const old = bar().key; for (let i = st.cur.bar; i < st.song.bars.length && st.song.bars[i].key === old; i++) st.song.bars[i].key = +v.k; })) },
+  { id: "tempo", label: "Velocità (BPM)…", text: "♩=", words: "metronomo bpm", on: () => !!bar().tempo, run: () => form("Velocità", [{ id: "t", label: "Semiminime al minuto da questa battuta", type: "number", min: 20, max: 400, value: String(tempoAt()) }],
+    v => S.edit("Velocità", () => (bar().tempo = +v.t))) },
+  { id: "repStart", label: "Inizio ritornello", text: "𝄆", on: () => !!bar().repeatStart, run: toggleBar("Inizio ritornello", () => { if (bar().repeatStart) delete bar().repeatStart; else bar().repeatStart = true; }) },
+  { id: "repEnd", label: "Fine ritornello…", text: "𝄇", on: () => !!bar().repeatEnd, run: () => form("Fine ritornello", [{ id: "n", label: "Esecuzioni totali (0 = nessun ritornello)", type: "number", min: 0, max: 99, value: String(bar().repeatEnd ?? 2) }],
+    v => S.edit("Fine ritornello", () => { if (+v.n > 1) bar().repeatEnd = +v.n; else delete bar().repeatEnd; })) },
+  { id: "ending", label: "Finale alternativo…", text: "1.", words: "prima seconda volta", on: () => !!bar().ending, run: () => form("Finale alternativo", [{ id: "n", label: "Suona alla volta (0 = sempre)", type: "number", min: 0, max: 9, value: String(bar().ending ?? 1) }],
+    v => S.edit("Finale alternativo", () => { if (+v.n) bar().ending = +v.n; else delete bar().ending; })) },
+  { id: "double", label: "Doppia stanghetta", text: "‖", on: () => !!bar().double, run: toggleBar("Doppia stanghetta", () => { if (bar().double) delete bar().double; else bar().double = true; }) },
+  { id: "segno", label: "Segno", glyph: G.segno, on: () => bar().sign === "segno", run: toggleBar("Segno", () => { if (bar().sign === "segno") delete bar().sign; else bar().sign = "segno"; }) },
+  { id: "coda", label: "Coda", glyph: G.coda, on: () => bar().sign === "coda", run: toggleBar("Coda", () => { if (bar().sign === "coda") delete bar().sign; else bar().sign = "coda"; }) },
+  { id: "insBar", label: "Inserisci battuta", text: "+|", key: "Ctrl+Insert", run: S.insertBar },
+  { id: "delBar", label: "Elimina battuta", text: "−|", key: "Ctrl+Shift+Delete", run: S.deleteBar, off: () => st.song.bars.length < 2 },
+  { id: "addBar", label: "Aggiungi battuta alla fine", text: "|+", run: S.appendBar },
+);
+const beatText = (label: string, k: "chord" | "text", hint: string) => () => form(label, [{ id: "t", label: hint, value: S.beat()?.[k] ?? "" }],
+  v => S.edit(label, () => { const b = S.ensureBeat(); if (v.t.trim()) b[k] = v.t.trim(); else delete b[k]; }));
+add("Testo",
+  { id: "section", label: "Sezione…", text: "A", key: "Shift+Insert", words: "strofa ritornello intro marker", on: () => !!bar().section, run: () => form("Sezione", [{ id: "t", label: "Nome (vuoto = nessuna)", value: bar().section ?? "" }],
+    v => S.edit("Sezione", () => { if (v.t.trim()) bar().section = v.t.trim(); else delete bar().section; })) },
+  { id: "chord", label: "Sigla dell'accordo…", text: "Am", key: "a", on: () => !!S.beat()?.chord, run: beatText("Accordo", "chord", "Sigla (vuoto = nessuna)") },
+  { id: "text", label: "Testo…", text: "T", key: "t", on: () => !!S.beat()?.text, run: beatText("Testo", "text", "Indicazione (vuoto = nessuna)") },
+);
+add("Modifica",
+  { id: "undo", label: "Annulla", text: "↶", key: "Ctrl+z", run: S.undo, off: () => !st.undo.length },
+  { id: "redo", label: "Ripeti", text: "↷", key: "Ctrl+Shift+z", run: S.redo, off: () => !st.redo.length },
+  { id: "cut", label: "Taglia", text: "✂", key: "Ctrl+x", run: S.cut, off: () => !S.beat() },
+  { id: "copy", label: "Copia", text: "⧉", key: "Ctrl+c", run: S.copy, off: () => !S.beat() },
+  { id: "paste", label: "Incolla", text: "📋", key: "Ctrl+v", run: S.paste, off: () => !st.clip.length },
+  { id: "selectBar", label: "Seleziona battuta", key: "Ctrl+b", run: () => { if (!S.voice().length) return; st.anchor = { bar: st.cur.bar, beat: 0 }; st.cur.beat = S.voice().length - 1; S.refresh(); } },
+  { id: "selectAll", label: "Seleziona tutta la traccia", key: "Ctrl+a", run: () => { st.anchor = { bar: 0, beat: 0 }; st.cur.bar = st.song.bars.length - 1; st.cur.beat = Math.max(0, S.voice().length - 1); S.refresh(); } },
+  { id: "insBeat", label: "Inserisci movimento", key: "Insert", run: S.insertBeat },
+  { id: "delBeat", label: "Elimina movimento", key: "Ctrl+Delete", run: S.deleteBeats, off: () => !S.beat() },
+);
+const IMPORT = "Arriva con la lettura dei file, nel core Rust";
+add("File",
+  { id: "new", label: "Nuovo…", key: "Ctrl+n", run: newScoreDialog },
+  { id: "open", label: "Apri…", key: "Ctrl+o", soon: IMPORT, words: "guitar pro gp gp5" },
+  { id: "save", label: "Salva", key: "Ctrl+s", soon: IMPORT },
+  { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", soon: IMPORT },
+  { id: "pdf", label: "Esporta PDF…", soon: "Non ancora disponibile" },
+  { id: "midi", label: "Esporta MIDI…", soon: "Non ancora disponibile" },
+);
+add("Traccia",
+  { id: "newTrack", label: "Aggiungi traccia…", run: newTrackDialog },
+  { id: "delTrack", label: "Elimina traccia", off: () => st.song.tracks.length < 2, run: () => S.edit("Elimina traccia", () => { st.song.tracks.splice(st.cur.track, 1); st.cur.beat = 0; st.anchor = null; }) },
+  { id: "trackUp", label: "Sposta traccia su", off: () => !st.cur.track, run: () => moveTrackTo(-1) },
+  { id: "trackDown", label: "Sposta traccia giù", off: () => st.cur.track >= st.song.tracks.length - 1, run: () => moveTrackTo(1) },
+  { id: "prevTrack", label: "Traccia precedente", key: "Ctrl+ArrowUp", run: () => S.moveTrack(-1) },
+  { id: "nextTrack", label: "Traccia successiva", key: "Ctrl+ArrowDown", run: () => S.moveTrack(1) },
+);
+function moveTrackTo(d: number) { S.edit("Sposta traccia", () => { const [t] = st.song.tracks.splice(st.cur.track, 1); st.cur.track += d; st.song.tracks.splice(st.cur.track, 0, t); }); }
+const pref = (fn: () => void) => () => { fn(); S.savePrefs(); S.refresh(true); };
+const showAs = (id: string, label: string, v: "both" | "staff" | "tab") => ({ id, label, run: pref(() => (S.track().show = v)), on: () => S.track().show === v, off: () => v !== "staff" && S.track().kind === "keys" });
+const panel = (id: "instrument" | "keyboard" | "roll", label: string, key: string, words: string) => ({ id: `panel-${id}`, label, key, words, run: pref(() => (prefs.panel = prefs.panel === id ? "none" : id)), on: () => prefs.panel === id });
+add("Visualizza",
+  { id: "viewTrack", label: "Traccia attiva", run: pref(() => (prefs.view = "track")), on: () => prefs.view === "track" },
+  { id: "viewScore", label: "Partitura completa", key: "F3", run: pref(() => (prefs.view = prefs.view === "score" ? "track" : "score")), on: () => prefs.view === "score" },
+  showAs("showBoth", "Notazione e tablatura", "both"), showAs("showStaff", "Solo notazione", "staff"), showAs("showTab", "Solo tablatura", "tab"),
+  panel("roll", "Piano roll", "F4", "midi griglia"), panel("instrument", "Manico o batteria", "F6", "strumento cordiera tastiera chitarra pad"), panel("keyboard", "Tastiera di pianoforte", "Shift+F6", "piano tasti"),
+  { id: "sidebar", label: "Pannello laterale", key: "F7", run: pref(() => (prefs.sidebarOpen = !prefs.sidebarOpen)), on: () => prefs.sidebarOpen },
+  { id: "overview", label: "Pannello tracce", key: "F8", run: pref(() => (prefs.overviewOpen = !prefs.overviewOpen)), on: () => prefs.overviewOpen },
+  { id: "customize", label: "Personalizza strumenti…", run: openCustomize, words: "preferiti nascondi pulsanti barra" },
+  { id: "profSide", label: "Profilo laterale", run: pref(() => { prefs.profile = "sidebar"; prefs.sidebarOpen = true; }), on: () => prefs.profile === "sidebar" },
+  { id: "profTop", label: "Profilo orizzontale", run: pref(() => { prefs.profile = "horizontal"; prefs.sidebarOpen = false; }), on: () => prefs.profile === "horizontal" },
+  { id: "themeAuto", label: "Tema del sistema", run: pref(() => (prefs.theme = "auto")), on: () => prefs.theme === "auto" },
+  { id: "themeLight", label: "Tema chiaro", run: pref(() => (prefs.theme = "light")), on: () => prefs.theme === "light" },
+  { id: "themeDark", label: "Tema scuro", run: pref(() => (prefs.theme = "dark")), on: () => prefs.theme === "dark" },
+  { id: "zoomIn", label: "Aumenta zoom", key: "Ctrl++", run: pref(() => (prefs.zoom = Math.min(200, prefs.zoom + 10))) },
+  { id: "zoomOut", label: "Riduci zoom", key: "Ctrl+-", run: pref(() => (prefs.zoom = Math.max(50, prefs.zoom - 10))) },
+  { id: "zoomReset", label: "Zoom 100%", key: "Ctrl+0", run: pref(() => (prefs.zoom = 100)) },
+);
+const tickAt = () => S.voice().slice(0, st.cur.beat).reduce((a, b) => a + (80640 / b.d) * (b.dots === 1 ? 1.5 : b.dots === 2 ? 1.75 : 1) * (b.tup ? b.tup[1] / b.tup[0] : 1), 0);
+const flag = (k: "metronome" | "countIn") => () => { player[k] = !player[k]; S.refresh(); };
+add("Suono",
+  { id: "play", label: "Riproduci / Ferma", text: "▶", key: " ", run: () => { if (player.playing) player.stop(); else void player.play(st.cur.bar, tickAt()).then(() => S.refresh()); }, on: () => player.playing },
+  { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => void player.play(0, 0).then(() => S.refresh()) },
+  { id: "toStart", label: "Vai all'inizio", text: "⏮", key: "Ctrl+Home", run: () => S.moveBar(-1e6) },
+  { id: "prevBar", label: "Battuta precedente", text: "◀", key: "Ctrl+ArrowLeft", run: () => S.moveBar(-1) },
+  { id: "nextBar", label: "Battuta successiva", text: "▶", key: "Ctrl+ArrowRight", run: () => S.moveBar(1) },
+  { id: "toEnd", label: "Vai alla fine", text: "⏭", key: "Ctrl+End", run: () => S.moveBar(1e6) },
+  { id: "loop", label: "Ripeti in loop la selezione", text: "⟳", key: "F9", on: () => !!player.loop, run: () => {
+      if (player.loop) player.loop = null;
+      else { const a = st.anchor?.bar ?? 0, z = st.anchor ? st.cur.bar : st.song.bars.length - 1; player.loop = [Math.min(a, z), Math.max(a, z)]; }
+      S.refresh();
+    } },
+  { id: "metro", label: "Metronomo", text: "△", key: "F10", run: flag("metronome"), on: () => player.metronome },
+  { id: "countIn", label: "Conteggio iniziale", text: "1234", run: flag("countIn"), on: () => player.countIn },
+);
+add("Aiuto",
+  { id: "search", label: "Cerca un comando…", key: "Ctrl+k", run: openSearch },
+  { id: "shortcuts", label: "Scorciatoie da tastiera", key: "F1", run: showShortcuts },
+);
+
+export const keyLabel = (k?: string) => k?.replace("ArrowUp", "↑").replace("ArrowDown", "↓").replace("ArrowLeft", "←").replace("ArrowRight", "→")
+  .replace("Shift", "Maiusc").replace("Delete", "Canc").replace("Insert", "Ins").replace(/ $/, "Spazio").replace(/(^|\+)([a-z])$/, (_, a: string, c: string) => a + c.toUpperCase()) ?? "";
+export const tip = (c: Command) => c.label.replace("…", "") + (c.key ? ` (${keyLabel(c.key)})` : "") + (c.soon ? ` — ${c.soon}` : "");

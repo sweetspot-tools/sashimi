@@ -1,0 +1,251 @@
+// Modello in memoria del prototipo di interfaccia. Il modello definitivo
+// (Spec 001) vivrà nel core Rust; qui serve a dare effetto reale ai comandi.
+
+export const Q = 20160; // unità per semiminima: divisibile per 64esimi, terzine, quintine, settimine
+
+export type Duration = 1 | 2 | 4 | 8 | 16 | 32 | 64;
+export type Slide = "shift" | "legato" | "in" | "out";
+
+export interface Note {
+  s: number; // corda, 0 = la più acuta
+  f: number;
+  tie?: boolean;
+  dead?: boolean;
+  ghost?: boolean;
+  accent?: "accent" | "heavy";
+  staccato?: boolean;
+  letRing?: boolean;
+  palmMute?: boolean;
+  hopo?: boolean;
+  slide?: Slide;
+  bend?: number; // quarti di tono
+  vibrato?: "slight" | "wide";
+  harmonic?: "natural" | "pinch";
+  trill?: boolean;
+  flip?: boolean; // grafia enarmonica alternativa
+}
+
+export interface Beat {
+  d: Duration;
+  dots?: number;
+  tup?: [number, number];
+  notes: Note[]; // vuoto = pausa
+  dyn?: string;
+  text?: string;
+  chord?: string;
+  stroke?: "down" | "up";
+  hand?: "tap" | "slap" | "pop";
+  tremolo?: number;
+  grace?: number; // tasto dell'acciaccatura
+  fermata?: boolean;
+  hairpin?: "cresc" | "dim";
+}
+
+export interface Bar {
+  ts: [number, number];
+  key: number; // quinte, -7..7
+  section?: string;
+  tempo?: number;
+  repeatStart?: boolean;
+  repeatEnd?: number;
+  ending?: number;
+  double?: boolean;
+  sign?: "segno" | "coda";
+}
+
+export type Clef = "G" | "F" | "G8" | "F8" | "P";
+export type Show = "both" | "staff" | "tab";
+
+export interface Track {
+  name: string;
+  kind: "electric" | "acoustic" | "bass" | "keys" | "drums";
+  strings: number[]; // MIDI, dalla più acuta
+  capo: number;
+  clef: Clef;
+  color: string;
+  show: Show;
+  volume: number;
+  pan: number;
+  mute: boolean;
+  solo: boolean;
+  visible: boolean;
+  bars: Beat[][][]; // [misura][voce][beat]
+}
+
+export interface Song {
+  title: string;
+  artist: string;
+  bars: Bar[];
+  tracks: Track[];
+}
+
+export const beatTicks = (b: Beat) => {
+  let t = (Q * 4) / b.d;
+  if (b.dots === 1) t = (t * 3) / 2;
+  if (b.dots === 2) t = (t * 7) / 4;
+  return b.tup ? (t * b.tup[1]) / b.tup[0] : t;
+};
+export const voiceTicks = (v?: Beat[]) => (v ?? []).reduce((a, b) => a + beatTicks(b), 0);
+export const barTicks = (b: Bar) => (Q * 4 * b.ts[0]) / b.ts[1];
+
+const NOTE_NAMES = ["Do", "Do♯", "Re", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "La♭", "La", "Si♭", "Si"];
+export const pitchName = (m: number) => NOTE_NAMES[((m % 12) + 12) % 12];
+export const KEY_NAMES: [number, string][] = [
+  [0, "Do maggiore / La minore"], [1, "Sol maggiore / Mi minore"], [2, "Re maggiore / Si minore"],
+  [3, "La maggiore / Fa♯ minore"], [4, "Mi maggiore / Do♯ minore"], [5, "Si maggiore / Sol♯ minore"],
+  [6, "Fa♯ maggiore / Re♯ minore"], [7, "Do♯ maggiore / La♯ minore"],
+  [-1, "Fa maggiore / Re minore"], [-2, "Si♭ maggiore / Sol minore"], [-3, "Mi♭ maggiore / Do minore"],
+  [-4, "La♭ maggiore / Fa minore"], [-5, "Re♭ maggiore / Si♭ minore"], [-6, "Sol♭ maggiore / Mi♭ minore"],
+  [-7, "Do♭ maggiore / La♭ minore"],
+];
+
+export const TUNINGS: Record<string, { label: string; strings: number[] }[]> = {
+  guitar: [
+    { label: "Standard (Mi)", strings: [64, 59, 55, 50, 45, 40] },
+    { label: "Drop Re", strings: [64, 59, 55, 50, 45, 38] },
+    { label: "Mezzo tono sotto", strings: [63, 58, 54, 49, 44, 39] },
+    { label: "Un tono sotto", strings: [62, 57, 53, 48, 43, 38] },
+    { label: "Drop Do", strings: [62, 57, 53, 48, 43, 36] },
+    { label: "DADGAD", strings: [62, 57, 55, 50, 45, 38] },
+    { label: "Sol aperto", strings: [62, 59, 55, 50, 43, 38] },
+    { label: "7 corde (Si)", strings: [64, 59, 55, 50, 45, 40, 35] },
+  ],
+  bass: [
+    { label: "Standard (Mi)", strings: [43, 38, 33, 28] },
+    { label: "Drop Re", strings: [43, 38, 33, 26] },
+    { label: "Mezzo tono sotto", strings: [42, 37, 32, 27] },
+    { label: "5 corde (Si)", strings: [43, 38, 33, 28, 23] },
+  ],
+  // tastiere: nessuna corda, il "tasto" è direttamente la nota MIDI
+  keys: [{ label: "Pianoforte", strings: Array(10).fill(0) }],
+  drums: [{ label: "Batteria", strings: [0, 0, 0, 0, 0, 0] }],
+};
+export const tuningsFor = (t: Track) =>
+  TUNINGS[family(t.kind)];
+export const family = (k: Track["kind"]) => (k === "electric" || k === "acoustic" ? "guitar" : k);
+export const fretted = (t: Track) => t.kind !== "drums" && t.kind !== "keys";
+export const midiOf = (t: Track, n: Note) => t.strings[n.s] + t.capo + n.f;
+/** Batteria: nota MIDI e nome, dall'alto in basso nel piano roll. */
+export const DRUM_KIT: [number, string][] = [
+  [49, "Crash"], [57, "Crash 2"], [51, "Ride"], [53, "Campana ride"], [46, "Hi-hat aperto"], [42, "Hi-hat chiuso"], [44, "Hi-hat pedale"],
+  [50, "Tom alto"], [47, "Tom medio"], [45, "Tom basso"], [41, "Timpano"], [37, "Rimshot"], [38, "Rullante"], [36, "Cassa"],
+];
+export const drumName = (m: number) => DRUM_KIT.find(d => d[0] === m)?.[1] ?? `Percussione ${m}`;
+
+export const TRACK_COLORS = ["#7b5cc4", "#d9705a", "#3f8fb5", "#c99a2e", "#4d9a6a", "#b8578f"];
+
+export function newTrack(kind: Track["kind"], name: string, bars: number, color: string): Track {
+  return {
+    name, kind, color, capo: 0, show: kind === "keys" ? "staff" : "both", volume: 80, pan: 0,
+    mute: false, solo: false, visible: true,
+    strings: [...TUNINGS[family(kind)][0].strings],
+    clef: kind === "bass" ? "F8" : kind === "drums" ? "P" : kind === "keys" ? "G" : "G8",
+    bars: Array.from({ length: bars }, () => [[]]),
+  };
+}
+
+export function emptySong(): Song {
+  const bars: Bar[] = Array.from({ length: 8 }, () => ({ ts: [4, 4], key: 0 }));
+  bars[0].tempo = 120;
+  return { title: "Senza titolo", artist: "", bars, tracks: [newTrack("electric", "Chitarra", 8, TRACK_COLORS[0])] };
+}
+
+/* ---------- brano dimostrativo ---------- */
+
+// "6/0 5/2" = corda/tasto, corde numerate come le pensa un chitarrista (1 = più acuta)
+function b(d: Duration, notes = "", beat: Partial<Beat> = {}, note: Partial<Note> = {}): Beat {
+  return {
+    d, ...beat,
+    notes: notes.split(" ").filter(Boolean).map(x => {
+      const [s, f] = x.split("/");
+      return { s: +s - 1, f: +f, ...note };
+    }),
+  };
+}
+
+export function demoSong(): Song {
+  const N = 16;
+  const bars: Bar[] = Array.from({ length: N }, () => ({ ts: [4, 4], key: 1 }));
+  Object.assign(bars[0], { section: "Intro", tempo: 108 });
+  Object.assign(bars[4], { section: "Strofa", repeatStart: true });
+  Object.assign(bars[7], { repeatEnd: 2 });
+  Object.assign(bars[8], { section: "Ritornello", tempo: 116 });
+  Object.assign(bars[12], { section: "Solo" });
+
+  const pm = { palmMute: true };
+  const rhythm = newTrack("electric", "Chitarra ritmica", N, TRACK_COLORS[0]);
+  const riff = (tail: Beat[], dyn?: string): Beat[] => [
+    b(8, "6/0", { dyn }, pm), b(16, "6/0", {}, pm), b(16, "6/0", {}, pm), b(8, "5/2 4/2", {}, { accent: "accent" }), b(8, "6/0", {}, pm),
+    ...tail,
+  ];
+  const tailA = [b(8, "6/3", {}, { hopo: true }), b(8, "6/5"), b(4, "5/2 4/2", {}, { vibrato: "slight" })];
+  const tailB = [b(8, "5/5 4/5"), b(8, "5/3 4/3", {}, { slide: "shift" }), b(4, "5/5 4/5")];
+  for (let m = 0; m < 4; m++) rhythm.bars[m] = [riff(m % 2 ? tailB : tailA, m ? undefined : "f")];
+  const arp = (chord: string, n: string[]): Beat[] =>
+    n.map((x, i) => b(8, x, i ? {} : { chord, ...(chord === "Em9" ? { dyn: "mp" } : {}) }, { letRing: true }));
+  rhythm.bars[4] = [arp("Em9", ["6/0", "5/2", "4/4", "3/0", "2/0", "3/0", "4/4", "5/2"])];
+  rhythm.bars[5] = [arp("Cmaj7", ["5/3", "4/2", "3/0", "2/0", "1/0", "2/0", "3/0", "4/2"])];
+  rhythm.bars[6] = [arp("G", ["6/3", "4/0", "3/0", "2/0", "1/3", "2/0", "3/0", "4/0"])];
+  rhythm.bars[7] = [arp("D/F♯", ["6/2", "4/0", "3/2", "2/3", "1/2", "2/3", "3/2", "4/0"])];
+  const pow = (chord: string, n: string, n2: string): Beat[] => [
+    b(4, n, { chord, dots: 1, stroke: "down", ...(chord === "E5" ? { dyn: "ff" } : {}) }, { accent: "accent" }), b(8, n, { stroke: "up" }),
+    b(8), b(8, n2, {}, pm), b(8, n2, {}, pm), b(8, n, { stroke: "up" }),
+  ];
+  rhythm.bars[8] = [pow("E5", "6/0 5/2 4/2", "6/0")];
+  rhythm.bars[9] = [pow("C5", "5/3 4/5 3/5", "5/3")];
+  rhythm.bars[10] = [pow("G5", "6/3 5/5 4/5", "6/3")];
+  rhythm.bars[11] = [pow("D5", "5/5 4/7 3/7", "5/5")];
+  for (let m = 12; m < 15; m++) rhythm.bars[m] = [riff(m % 2 ? tailB : tailA)];
+  rhythm.bars[15] = [[b(1, "6/0 5/2 4/2", { chord: "E5", fermata: true })]];
+
+  const lead = newTrack("electric", "Chitarra solista", N, TRACK_COLORS[1]);
+  lead.bars[8] = [[b(2, "2/12", { dyn: "f" }, { vibrato: "wide" }), b(4, "2/15", {}, { bend: 4 }), b(4, "2/12")]];
+  lead.bars[9] = [[b(2, "2/13"), b(4, "1/12"), b(4, "2/13", {}, { slide: "legato" })]];
+  lead.bars[10] = [[b(1, "2/12", {}, { vibrato: "wide" })]];
+  lead.bars[11] = [[b(2, "3/14"), b(2, "3/14", {}, { tie: true })]];
+  const t3 = { tup: [3, 2] as [number, number] };
+  lead.bars[12] = [[
+    b(8, "3/14", { dyn: "ff" }, { bend: 4 }), b(8, "2/12"), b(8, "1/12"), b(8, "2/15", {}, { hopo: true }),
+    b(8, "2/12", t3), b(8, "3/14", t3, { hopo: true }), b(8, "3/12", t3), b(4, "4/14", {}, { vibrato: "wide" }),
+  ]];
+  lead.bars[13] = [[
+    b(16, "4/12", {}, { hopo: true }), b(16, "4/14"), b(16, "3/12", {}, { hopo: true }), b(16, "3/14"),
+    b(16, "2/12", {}, { hopo: true }), b(16, "2/15"), b(16, "1/12", {}, { hopo: true }), b(16, "1/15"), b(2, "1/15", {}, { bend: 4, vibrato: "wide" }),
+  ]];
+  lead.bars[14] = [[
+    b(8, "1/12", { hand: "tap" }, { hopo: true }), b(8, "1/15"), b(4, "2/12", {}, { harmonic: "pinch" }),
+    b(4, "2/0", {}, { dead: true }), b(4, "3/14", {}, { slide: "out" }),
+  ]];
+  lead.bars[15] = [[b(1, "3/9", { fermata: true }, { vibrato: "wide" })]];
+
+  const bass = newTrack("bass", "Basso", N, TRACK_COLORS[2]);
+  const line = (s: number, f: number, s2: number, f2: number): Beat[] => [
+    b(8, `${s}/${f}`), b(8, `${s}/${f}`), b(8), b(8, `${s}/${f}`), b(8, `${s2}/${f2}`), b(8, `${s}/${f}`), b(4, `${s2}/${f2}`),
+  ];
+  const roots: [number, number, number, number][] = [
+    [4, 0, 3, 2], [4, 0, 4, 3], [4, 0, 3, 2], [4, 0, 4, 5], [4, 0, 3, 2], [3, 3, 2, 2], [4, 3, 3, 5], [4, 2, 2, 0],
+    [4, 0, 3, 2], [3, 3, 2, 5], [4, 3, 3, 5], [3, 5, 2, 7], [4, 0, 3, 2], [4, 0, 4, 3], [4, 0, 3, 2],
+  ];
+  roots.forEach((r, m) => (bass.bars[m] = [line(...r)]));
+  bass.bars[15] = [[b(1, "4/0", { fermata: true })]];
+
+  const piano = newTrack("keys", "Pianoforte", N, TRACK_COLORS[4]);
+  const ch = (d: Duration, ...m: number[]): Beat => ({ d, notes: m.map((f, i) => ({ s: m.length - 1 - i, f })) });
+  const chords = [[64, 67, 71], [64, 67, 72], [62, 67, 71], [62, 66, 69]];
+  for (let m = 4; m < 12; m++) {
+    const c = chords[m % 4];
+    piano.bars[m] = [m < 8 ? [ch(2, ...c), ch(4, c[1]), ch(4, c[2])] : [ch(4, ...c), ch(8, c[0]), ch(8, c[1]), ch(4, ...c), ch(4, c[2])]];
+  }
+  piano.bars[15] = [[{ ...ch(1, 64, 67, 71), fermata: true }]];
+
+  const drums = newTrack("drums", "Batteria", N, TRACK_COLORS[3]);
+  for (let m = 0; m < 15; m++) {
+    const cym = m >= 8 && m < 12 ? 51 : 42;
+    drums.bars[m] = [
+      Array.from({ length: 8 }, (_, i) => b(8, (i === 0 && m % 4 === 0 ? "1/49" : `1/${cym}`) + (i === 2 || i === 6 ? " 3/38" : ""))),
+      [b(4, "6/36"), b(4), b(8, "6/36"), b(8, "6/36"), b(4)],
+    ];
+  }
+  drums.bars[15] = [[b(1, "1/49 6/36", { fermata: true })]];
+  return { title: "Bassa marea", artist: "Brano dimostrativo", bars, tracks: [rhythm, lead, piano, bass, drums] };
+}

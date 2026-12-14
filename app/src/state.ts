@@ -1,0 +1,298 @@
+import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, voiceTicks } from "./model";
+
+export interface Cursor { track: number; bar: number; voice: number; beat: number; s: number }
+export const prefs = {
+  profile: "sidebar" as "sidebar" | "horizontal",
+  tab: "notation", sidebarOpen: true, zoom: 100, view: "track" as "track" | "score",
+  theme: "auto" as "auto" | "light" | "dark", panel: "none" as "none" | "instrument" | "keyboard" | "roll", overview: 172, overviewOpen: true,
+  pinned: [] as string[], hidden: [] as string[], closed: [] as string[], groupOrder: [] as string[],
+};
+try { Object.assign(prefs, JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}")); } catch { /* preferenze illeggibili: valori iniziali */ }
+export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
+
+export const st = {
+  song: demoSong(),
+  cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 5 } as Cursor,
+  anchor: null as { bar: number; beat: number } | null,
+  dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
+  dirty: false,
+  undo: [] as { song: string; cur: Cursor; label: string }[],
+  redo: [] as { song: string; cur: Cursor; label: string }[],
+  clip: [] as Beat[],
+  clipFrom: null as Track | null,
+  hint: "", // avviso nella riga di stato, fino alla prossima azione
+  play: null as { bar: number; tick: number } | null,
+};
+
+let notify: (docChanged: boolean) => void = () => {};
+export const onChange = (f: typeof notify) => (notify = f);
+export const refresh = (doc = false) => notify(doc);
+
+export const track = (): Track => st.song.tracks[st.cur.track];
+export const voice = (bar = st.cur.bar): Beat[] => track().bars[bar][st.cur.voice] ?? [];
+export const beat = (): Beat | undefined => voice()[st.cur.beat];
+export const note = (): Note | undefined => beat()?.notes.find(n => n.s === st.cur.s);
+const full = (bar: number) => voiceTicks(voice(bar)) >= barTicks(st.song.bars[bar]);
+
+export function edit(label: string, fn: () => void) {
+  const before = JSON.stringify(st.song), cur = { ...st.cur };
+  fn();
+  if (JSON.stringify(st.song) === before) return refresh();
+  st.undo.push({ song: before, cur, label });
+  if (st.undo.length > 200) st.undo.shift();
+  st.redo = [];
+  st.dirty = true;
+  clamp();
+  refresh(true);
+}
+function swap(from: typeof st.undo, to: typeof st.undo) {
+  const e = from.pop();
+  if (!e) return;
+  to.push({ song: JSON.stringify(st.song), cur: { ...st.cur }, label: e.label });
+  st.song = JSON.parse(e.song) as Song;
+  st.cur = e.cur; st.anchor = null; st.dirty = true;
+  clamp();
+  refresh(true);
+}
+export const undo = () => swap(st.undo, st.redo);
+export const redo = () => swap(st.redo, st.undo);
+
+export function clamp() {
+  const c = st.cur;
+  c.track = Math.max(0, Math.min(c.track, st.song.tracks.length - 1));
+  c.bar = Math.max(0, Math.min(c.bar, st.song.bars.length - 1));
+  c.s = Math.max(0, Math.min(c.s, track().strings.length - 1));
+  c.beat = Math.max(0, Math.min(c.beat, voice().length - (full(c.bar) ? 1 : 0)));
+}
+function ensureVoice() {
+  const b = track().bars[st.cur.bar];
+  while (b.length <= st.cur.voice) b.push([]);
+  return b[st.cur.voice];
+}
+/** Beat sotto il cursore, creato se il cursore è su una posizione libera. */
+export function ensureBeat(): Beat {
+  const v = ensureVoice();
+  if (!v[st.cur.beat]) {
+    const n: Beat = { d: st.dur, notes: [] };
+    if (st.dots) n.dots = st.dots;
+    if (st.tup) n.tup = st.tup;
+    v.push(n);
+    st.cur.beat = v.length - 1;
+  }
+  return v[st.cur.beat];
+}
+export function selection(): { bar: number; beat: number; b: Beat }[] {
+  if (!st.anchor) { const b = beat(); return b ? [{ bar: st.cur.bar, beat: st.cur.beat, b }] : []; }
+  const p = [st.anchor, { bar: st.cur.bar, beat: st.cur.beat }].sort((a, c) => a.bar - c.bar || a.beat - c.beat);
+  const out: { bar: number; beat: number; b: Beat }[] = [];
+  for (let m = p[0].bar; m <= p[1].bar; m++)
+    voice(m).forEach((b, i) => { if ((m > p[0].bar || i >= p[0].beat) && (m < p[1].bar || i <= p[1].beat)) out.push({ bar: m, beat: i, b }); });
+  return out;
+}
+/** Con selezione: tutte le note. Senza: la nota sotto il cursore, altrimenti tutto l'accordo. */
+export function targetNotes(): Note[] {
+  if (st.anchor) return selection().flatMap(x => x.b.notes);
+  const n = note();
+  return n ? [n] : beat()?.notes ?? [];
+}
+export function toggleNotes<K extends keyof Note>(label: string, key: K, value: Note[K]) {
+  const all = targetNotes().every(n => n[key] === value);
+  edit(label, () => targetNotes().forEach(n => { if (all) delete n[key]; else n[key] = value; }));
+}
+export function toggleBeats<K extends keyof Beat>(label: string, key: K, value: Beat[K]) {
+  const same = (b: Beat) => JSON.stringify(b[key]) === JSON.stringify(value);
+  const all = selection().length > 0 && selection().every(x => same(x.b));
+  edit(label, () => {
+    if (!st.anchor) ensureBeat();
+    selection().forEach(x => { if (all) delete x.b[key]; else x.b[key] = value; });
+  });
+}
+
+/** Corda e tasto per un'altezza: corda libera con la posizione più vicina alla mano. */
+export function place(midi: number, t = track(), used: number[] = beat()?.notes.map(n => n.s) ?? [], near = note()?.f ?? beat()?.notes[0]?.f ?? 3): { s: number; f: number } | null {
+  const free = t.strings.map((_, s) => s).filter(s => !used.includes(s));
+  if (!fretted(t)) return free.length ? { s: free[0], f: midi } : null;
+  return free.map(s => ({ s, f: midi - t.strings[s] - t.capo })).filter(p => p.f >= 0 && p.f <= 24).sort((a, c) => Math.abs(a.f - near) - Math.abs(c.f - near))[0] ?? null;
+}
+export const noteName = (t: Track, midi: number) => (t.kind === "drums" ? drumName(midi) : `${pitchName(midi)}${Math.floor(midi / 12) - 1}`);
+/** Aggiunge al movimento attivo una nota scelta per altezza, o la toglie se c'è già. */
+export function togglePitch(midi: number) {
+  st.anchor = null;
+  const t = track(), old = beat()?.notes.find(n => midiOf(t, n) === midi);
+  if (old) return edit("Elimina nota", () => { const b = beat()!; b.notes = b.notes.filter(n => n !== old); });
+  const p = place(midi);
+  if (!p) { st.hint = `${noteName(t, midi)} non è suonabile qui: nessuna corda libera la raggiunge`; return refresh(); }
+  st.cur.s = p.s;
+  edit("Inserisci nota", () => { const b = ensureBeat(); b.notes.push(p); b.notes.sort((a, c) => c.s - a.s); });
+}
+/** Piano roll: inserisce a un istante della battuta, riempiendo di pause fino a lì. */
+export function insertAt(bar: number, tick: number, midi: number) {
+  st.anchor = null; st.cur.bar = bar;
+  const v = voice(bar);
+  let k = 0, i = 0;
+  while (i < v.length && k + beatTicks(v[i]) <= tick) k += beatTicks(v[i++]);
+  st.cur.beat = i;
+  if (i < v.length) return togglePitch(midi);
+  const unit = beatTicks({ d: st.dur, dots: st.dots, tup: st.tup, notes: [] }), p = place(midi, track(), [], 3);
+  if (!p) { st.hint = `${noteName(track(), midi)} è fuori dall'estensione dello strumento`; return refresh(); }
+  edit("Inserisci nota", () => {
+    while (k + unit <= tick) { st.cur.beat = voiceAt(bar).length; ensureBeat(); k += unit; }
+    st.cur.beat = voiceAt(bar).length;
+    ensureBeat().notes = [p];
+    st.cur.s = p.s;
+  });
+}
+/** Piano roll: porta la nota sotto il cursore a un'altra altezza. */
+export function repitch(midi: number) {
+  const t = track(), b = beat(), n = note();
+  if (!b || !n || midiOf(t, n) === midi) return;
+  const others = b.notes.filter(x => x !== n), same = midi - t.strings[n.s] - t.capo;
+  const p = !fretted(t) || (same >= 0 && same <= 24) ? { s: n.s, f: same } : place(midi, t, others.map(x => x.s), n.f);
+  if (!p || others.some(x => midiOf(t, x) === midi)) { st.hint = `${noteName(t, midi)} non è disponibile in questo accordo`; return refresh(); }
+  st.cur.s = p.s;
+  edit("Cambia altezza", () => { Object.assign(n, p); delete n.tie; b.notes.sort((a, c) => c.s - a.s); });
+}
+
+let lastDigit = { at: 0, key: "", v: 0 };
+export function typeFret(d: number) {
+  if (track().kind === "keys") { st.hint = "Su una traccia di pianoforte scrivi le note dalla tastiera o dal piano roll"; return refresh(); }
+  const now = Date.now(), key = JSON.stringify(st.cur), max = track().kind === "drums" ? 99 : 29;
+  const two = lastDigit.v * 10 + d, join = now - lastDigit.at < 800 && lastDigit.key === key && two <= max;
+  setFret(join ? two : d);
+  lastDigit = { at: join ? 0 : now, key: JSON.stringify(st.cur), v: d };
+}
+export function setFret(f: number, s = st.cur.s) {
+  st.anchor = null;
+  st.cur.s = s;
+  edit("Inserisci nota", () => {
+    const b = ensureBeat(), n = b.notes.find(x => x.s === s);
+    if (n) { n.f = f; delete n.tie; } else b.notes.push({ s, f });
+    b.notes.sort((a, c) => c.s - a.s);
+  });
+}
+export function setDuration(d: Duration) {
+  st.dur = d;
+  edit("Durata", () => selection().forEach(x => (x.b.d = d)));
+}
+export function setDots(n: number) {
+  st.dots = (beat()?.dots ?? st.dots) === n ? 0 : n;
+  edit("Punto", () => selection().forEach(x => { if (st.dots) x.b.dots = st.dots; else delete x.b.dots; }));
+}
+export function setTuplet(t?: [number, number]) {
+  const now = beat() ? beat()!.tup : st.tup;
+  st.tup = t && String(now) === String(t) ? undefined : t;
+  edit("Gruppo irregolare", () => selection().forEach(x => { if (st.tup) x.b.tup = st.tup; else delete x.b.tup; }));
+}
+export function makeRest() { edit("Pausa", () => { if (!st.anchor) ensureBeat(); selection().forEach(x => (x.b.notes = [])); }); }
+export function tie() {
+  const all = targetNotes().length && targetNotes().every(n => n.tie);
+  edit("Legatura di valore", () => {
+    if (beat()?.notes.length) return targetNotes().forEach(n => { if (all) delete n.tie; else n.tie = true; });
+    let m = st.cur.bar, i = st.cur.beat - 1;
+    while (i < 0 && m > 0) { m--; i = voice(m).length - 1; }
+    const prev = voice(m)[i];
+    if (prev?.notes.length) ensureBeat().notes = prev.notes.map(n => ({ s: n.s, f: n.f, tie: true }));
+  });
+}
+export function removeNote() {
+  edit("Elimina", () => {
+    if (st.anchor) return removeSelected();
+    const b = beat();
+    if (!b) return;
+    if (!b.notes.length) { voice().splice(st.cur.beat, 1); return; }
+    b.notes = note() ? b.notes.filter(n => n.s !== st.cur.s) : [];
+  });
+}
+function removeSelected() {
+  const sel = new Set(selection().map(x => x.b)), bars = new Set(selection().map(x => x.bar));
+  const first = selection()[0];
+  bars.forEach(m => { const v = voice(m); v.splice(0, v.length, ...v.filter(b => !sel.has(b))); });
+  if (first) { st.cur.bar = first.bar; st.cur.beat = first.beat; }
+  st.anchor = null;
+}
+export const deleteBeats = () => edit("Elimina movimento", removeSelected);
+export const insertBeat = () => edit("Inserisci movimento", () => { ensureVoice().splice(st.cur.beat, 0, { d: st.dur, notes: [] }); });
+export function copy() { st.clip = JSON.parse(JSON.stringify(selection().map(x => x.b))) as Beat[]; st.clipFrom = JSON.parse(JSON.stringify({ ...track(), bars: [] })) as Track; refresh(); }
+export function cut() { copy(); deleteBeats(); }
+export function paste() {
+  if (!st.clip.length) return;
+  const from = st.clipFrom!, to = track();
+  if ((from.kind === "drums") !== (to.kind === "drums")) { st.hint = "Batteria e strumenti intonati non si possono incollare l'una sull'altro"; return refresh(); }
+  const convert = (from.kind === "keys") !== (to.kind === "keys");
+  edit("Incolla", () => {
+    if (st.anchor) removeSelected();
+    let { bar, beat: i } = st.cur;
+    const n = track().strings.length;
+    for (const src of JSON.parse(JSON.stringify(st.clip)) as Beat[]) {
+      if (convert) {
+        const used: number[] = [];
+        src.notes = src.notes.flatMap(x => { const p = place(midiOf(from, x), to, used, 3); if (!p) return []; used.push(p.s); return [{ ...x, ...p }]; }).sort((a, c) => c.s - a.s);
+      } else src.notes = src.notes.filter(x => x.s < n);
+      const size = beatTicks(src);
+      // le battute piene si sovrascrivono, mai allungate
+      for (;;) {
+        const v = voiceAt(bar), cap = barTicks(st.song.bars[bar]), at = voiceTicks(v.slice(0, i));
+        if (at + size > cap && at > 0) { if (bar + 1 >= st.song.bars.length) addBar(st.song.bars.length); bar++; i = 0; continue; }
+        let freed = cap - voiceTicks(v);
+        while (freed < size && i < v.length) freed += beatTicks(v.splice(i, 1)[0]);
+        v.splice(i++, 0, src);
+        break;
+      }
+    }
+    st.cur.bar = bar; st.cur.beat = i - 1;
+  });
+}
+function voiceAt(bar: number) { const b = track().bars[bar]; while (b.length <= st.cur.voice) b.push([]); return b[st.cur.voice]; }
+
+export function addBar(at: number) {
+  const src = st.song.bars[Math.min(at, st.song.bars.length) - 1] ?? st.song.bars[0];
+  st.song.bars.splice(at, 0, { ts: [...src.ts] as [number, number], key: src.key });
+  st.song.tracks.forEach(t => t.bars.splice(at, 0, [[]]));
+}
+export const insertBar = () => edit("Inserisci battuta", () => { addBar(st.cur.bar); st.cur.beat = 0; });
+export const appendBar = () => edit("Aggiungi battuta", () => addBar(st.song.bars.length));
+export function deleteBar() {
+  if (st.song.bars.length < 2) return;
+  edit("Elimina battuta", () => {
+    const [gone] = st.song.bars.splice(st.cur.bar, 1);
+    if (st.cur.bar === 0 && !st.song.bars[0].tempo) st.song.bars[0].tempo = gone.tempo;
+    st.song.tracks.forEach(t => t.bars.splice(st.cur.bar, 1));
+    st.anchor = null; st.cur.beat = 0;
+  });
+}
+
+export function moveBeat(dir: 1 | -1, extend = false) {
+  if (extend) st.anchor ??= { bar: st.cur.bar, beat: st.cur.beat };
+  else st.anchor = null;
+  const c = st.cur, n = voice().length;
+  if (dir > 0) {
+    if (c.beat < n - 1 || (c.beat < n && !full(c.bar) && !extend)) c.beat++;
+    else if (c.bar < st.song.bars.length - 1) { c.bar++; c.beat = 0; }
+    else if (n && !extend) return edit("Aggiungi battuta", () => { addBar(st.song.bars.length); c.bar++; c.beat = 0; });
+  } else if (c.beat > 0) c.beat--;
+  else if (c.bar > 0) { c.bar--; c.beat = Math.max(0, voice().length - 1); }
+  follow();
+  refresh();
+}
+export function moveBar(dir: number) { st.anchor = null; st.cur.bar += dir; st.cur.beat = 0; clamp(); follow(); refresh(); }
+export function moveString(d: number) {
+  const ns = track().kind === "keys" ? [...(beat()?.notes ?? [])].sort((a, c) => c.f - a.f) : [];
+  if (ns.length) st.cur.s = ns[Math.max(0, Math.min(ns.length - 1, ns.findIndex(n => n.s === st.cur.s) + d))].s; else st.cur.s += d;
+  clamp(); refresh(); }
+export function moveTrack(d: number) { st.cur.track += d; st.anchor = null; st.cur.beat = 0; clamp(); refresh(true); }
+export function setVoice(v: number) { st.cur.voice = v; st.anchor = null; clamp(); refresh(true); }
+/** La durata attiva segue il movimento su cui ci si sposta. */
+export function follow() { const b = beat(); if (b) { st.dur = b.d; st.dots = b.dots ?? 0; st.tup = b.tup; } }
+
+export function shiftPitch(d: number) {
+  edit("Trasponi", () => targetNotes().forEach(n => (n.f = Math.max(0, Math.min(track().kind === "keys" ? 108 : track().kind === "drums" ? 99 : 29, n.f + d)))));
+}
+/** Sposta la nota su una corda vicina conservando l'altezza. */
+export function shiftString(d: number) {
+  if (!fretted(track())) return;
+  const n = note(), b = beat(), t = track();
+  if (!n || !b) return;
+  const s = n.s + d, f = t.strings[n.s] + n.f - (t.strings[s] ?? 0);
+  if (s < 0 || s >= t.strings.length || f < 0 || f > 29 || b.notes.some(x => x.s === s)) return;
+  edit("Cambia corda", () => { n.s = s; n.f = f; st.cur.s = s; b.notes.sort((a, c) => c.s - a.s); });
+}
