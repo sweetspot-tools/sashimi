@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { Payload } from "./clipboard";
-import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow } from "./ops";
+import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan } from "./ops";
 import { newTrack } from "./model";
 import { Selection, expandAtomic } from "./selection";
 
@@ -190,5 +190,69 @@ describe("insert paste in one measure", () => {
     const r = insertPayload(s, { kind: "section-ref", snapshot: true }, { bar: 0, voice: 0, beat: 0 }, [0]);
     expect(r.ok).toBe(false);
     expect(JSON.stringify(s)).toBe(before);
+  });
+});
+
+describe("one common insertion span", () => {
+  const part = (...voices: Beat[][]) => {
+    const toPlaced = (v: Beat[]) => { let at = 0; return v.map(b => { const x = { at, beat: b }; at += ticks([b]); return x; }); };
+    return { track: { ...newTrack("electric", "x", 1, "#000"), bars: [] }, voices: voices.map(toPlaced) };
+  };
+  const payload = (...parts: ReturnType<typeof part>[]): Payload => ({ kind: "fragment", span: 0, parts });
+  const four = () => [bt(4, "6/0"), bt(4, "5/0"), bt(4, "4/0"), bt(4, "3/0")];
+  const startOf = (v: Beat[], i: number) => ticks(v.slice(0, i));
+  it("payloadSpan is the maximum extent over parts and voices", () => {
+    expect(payloadSpan(payload(part([bt(2)], [bt(4)])))).toBe(40320);
+    expect(payloadSpan(payload(part([bt(4)]), part([bt(2), bt(4)])))).toBe(60480);
+  });
+  it("all voices of the scoped track shift by the span, the shorter one holds empty time", () => {
+    const s = songOf([[[four(), four()]]]);
+    const r = insertPayload(s, payload(part([bt(2, "1/7")], [bt(4, "2/7")])), { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(r.ok).toBe(true);
+    const [v0, v1] = s.tracks[0].bars[0];
+    expect(startOf(v0, 2)).toBe(60480);
+    expect(v0[2].notes[0].s).toBe(4);
+    expect(startOf(v1, v1.findIndex(b => b.notes[0]?.s === 4))).toBe(60480);
+    expect(v1[1].notes[0].f).toBe(7);
+    expect(v1.slice(2, 3).every(b => b.notes.length === 0 && !b.rest)).toBe(true);
+    expect(ticks(v1.slice(1, 3))).toBe(40320);
+  });
+  it("a destination voice the payload does not have shifts too", () => {
+    const s = songOf([[[four(), four()]]]);
+    insertPayload(s, payload(part([bt(2, "1/7")])), { bar: 0, voice: 0, beat: 0 }, [0]);
+    const v1 = s.tracks[0].bars[0][1];
+    expect(startOf(v1, v1.findIndex(b => b.notes[0]?.s === 4))).toBe(60480);
+  });
+  it("two tracks shift together", () => {
+    const s = songOf([[[four()]], [[four()]]]);
+    insertPayload(s, payload(part([bt(2, "1/7")]), part([bt(4, "1/7")])), { bar: 0, voice: 0, beat: 0 }, [0, 1]);
+    for (const t of [0, 1]) { const v = s.tracks[t].bars[0][0]; expect(startOf(v, v.findIndex(b => b.notes[0]?.s === 4))).toBe(60480); }
+  });
+  it("a track outside the scope does not move", () => {
+    const s = songOf([[[four()]], [[four()]]]), other = JSON.stringify(s.tracks[1]);
+    insertPayload(s, payload(part([bt(2, "1/7")])), { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(JSON.stringify(s.tracks[1])).toBe(other);
+  });
+  it("no trailing padding where nothing follows the payload", () => {
+    const s = songOf([[[[bt(4)], [bt(4)]]]]);
+    insertPayload(s, payload(part([bt(2, "1/7")], [bt(4, "2/7")])), { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(s.tracks[0].bars[0][1]).toHaveLength(2);
+    expect(s.tracks[0].bars[0][0]).toHaveLength(2);
+  });
+  it("a destination voice shorter than the insertion tick is padded up to it", () => {
+    const s = songOf([[[[bt(4)], []]]]);
+    insertPayload(s, payload(part([bt(2, "1/7")], [bt(4, "2/7")])), { bar: 0, voice: 0, beat: 0 }, [0]);
+    const v1 = s.tracks[0].bars[0][1];
+    expect(v1).toHaveLength(2);
+    expect(v1[0].notes).toEqual([]);
+    expect(v1[1].notes[0].f).toBe(7);
+  });
+  it("gaps inside a payload voice are kept as empty time", () => {
+    const s = songOf([[[four()]]]);
+    const pl = payload({ ...part([]), voices: [[{ at: 20160, beat: bt(4, "1/7") }]] });
+    insertPayload(s, pl, { bar: 0, voice: 0, beat: 0 }, [0]);
+    const v = s.tracks[0].bars[0][0];
+    expect(v[1].notes).toEqual([]);
+    expect(v[2].notes[0].f).toBe(7);
   });
 });

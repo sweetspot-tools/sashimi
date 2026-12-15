@@ -1,6 +1,6 @@
 // Operazioni pure sul brano: modificano `song` sul posto e restituiscono l'esito. Chi le chiama le avvolge in `edit()`.
 import { Diagnostic, OpResult } from "./engine";
-import { Payload, figures, mapDestination, realize } from "./clipboard";
+import { Payload, Placed, figures, mapDestination, realize } from "./clipboard";
 import { Beat, Song, barTicks, beatTicks, voiceTicks } from "./model";
 import type { Pos } from "./engine";
 import type { Time } from "./selection";
@@ -101,6 +101,24 @@ export function overflow(song: Song): Diagnostic[] {
   return out;
 }
 
+const empties = (t: number): Beat[] => figures(t).map(f => ({ ...f, notes: [] }));
+/** I movimenti di una voce copiata, con il tempo vuoto tra l'uno e l'altro, e fin dove arrivano. */
+function layout(placed: Placed[]): { beats: Beat[]; extent: number } {
+  const beats: Beat[] = [];
+  let at = 0;
+  for (const x of placed) {
+    if (x.at > at + EPS) beats.push(...empties(x.at - at));
+    beats.push(x.beat);
+    at = x.at + beatTicks(x.beat);
+  }
+  return { beats, extent: at };
+}
+/** Il tempo che l'inserimento occupa: il massimo, su tutte le tracce e le voci copiate. Tutte le destinazioni scorrono di tanto. */
+export function payloadSpan(p: Payload): number {
+  if (p.kind === "section-ref") return 0;
+  return Math.max(0, ...p.parts.flatMap(part => part.voices.map(v => layout(v).extent)));
+}
+
 /** Quanti movimenti iniziano prima di `t`: il punto in cui si inserisce senza spezzare nessun movimento. */
 const indexAt = (v: Beat[], t: number): number => { let at = 0, i = 0; for (const b of v) { if (at >= t - EPS) break; at += beatTicks(b); i++; } return i; };
 
@@ -124,18 +142,24 @@ export function insertPayload(song: Song, p: Payload, at: Pos, tracks: number[],
     diagnostics.push(...d);
     return { ti, part };
   });
+  const span = payloadSpan(p);
   let caret: Pos = { bar: at.bar, voice: at.voice, beat: Math.min(refVoice.length, at.beat + 1) };
   for (const { ti, part } of plans) {
     const cell = song.tracks[ti].bars[at.bar];
-    part.voices.forEach((placed, vi) => {
+    for (let vi = 0; vi < Math.max(cell.length, part.voices.length); vi++) {
       while (cell.length <= vi) cell.push([]);
-      const v = cell[vi];
+      const v = cell[vi], placed = part.voices[vi] ?? [];
+      const later = voiceTicks(v) > t0 + EPS;
+      // senza contenuto da spostare non si riempie nulla: il tempo vuoto in coda non serve e farebbe solo eccesso
+      if (!placed.length && !later) continue;
       const gap = t0 - voiceTicks(v);
-      if (gap > EPS) v.push(...figures(gap).map(f => ({ ...f, notes: [] })));
+      if (gap > EPS) v.push(...empties(gap));
+      const { beats, extent } = layout(placed);
+      const block = [...beats, ...(later && span - extent > EPS ? empties(span - extent) : [])];
       const idx = indexAt(v, t0);
-      v.splice(idx, 0, ...placed.map(x => x.beat));
-      if (ti === refIndex && vi === at.voice) caret = { bar: at.bar, voice: at.voice, beat: idx + placed.length };
-    });
+      v.splice(idx, 0, ...block);
+      if (ti === refIndex && vi === at.voice) caret = { bar: at.bar, voice: at.voice, beat: idx + block.length };
+    }
     dropOrphanTies(song, ti, at.bar, at.bar + 1);
   }
   const touched = new Set(map.tracks);
