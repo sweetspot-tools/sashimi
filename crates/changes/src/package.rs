@@ -245,7 +245,7 @@ fn validate_changes(changes: &[Value], context: &Value) -> Result<(), PackageErr
         // the target of a song-level change is the song itself, except for a moved section, which names a bar
         let target = c["target"].as_str().unwrap_or_default();
         let refs = [
-            Some(target).filter(|_| c["scope"] != "meta" || c["field"] == "position"),
+            (c["scope"] != "meta" || c["field"] == "position").then_some(target),
             c.get("barId").and_then(Value::as_str),
             c.get("trackId").and_then(Value::as_str),
             c.get("place").and_then(|p| p.get("parent")).and_then(Value::as_str),
