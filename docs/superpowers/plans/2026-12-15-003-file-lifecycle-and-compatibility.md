@@ -408,6 +408,7 @@ pub fn owner_delete(doc: &NativeDoc, remote: &mut dyn Remote, backup: &Path) -> 
 
 ### Task 22: Remote policy and automatic fetch
 **Spec sections:** Remote behavior. Provider guided connections, invitations and collaborator permissions need a provider decision and are left to plan 005.
+**Evidence:** commit b9f4239
 **Files:** Create `crates/formats/src/remote.rs`; Test `crates/formats/tests/remote.rs`
 **Interfaces:** Produces
 ```rust
@@ -418,11 +419,11 @@ pub struct Incoming { pub authors: Vec<String>, pub revisions: Vec<String>, pub 
 pub trait Remote { fn fetch(&mut self) -> io::Result<Incoming>; fn resolve_ref(&self, name: &str) -> io::Result<Option<String>>; }
 pub fn fetch(doc: &NativeDoc, r: &mut dyn Remote, why: FetchTrigger) -> io::Result<(Incoming, NativeDoc)>;
 ```
-- [ ] **Step 1: Write the failing tests**: `fetch_returns_incoming_and_leaves_document_equal` (returned doc `==` input doc); `config_serialization_has_no_secret_field` (serialized JSON keys are exactly `url`, `visibility`, `credential.service`, `credential.account`); `non_private_url_scheme_is_rejected` (`http://`, `file://` give Err); `all_five_triggers_are_accepted`; `push_counts_as_synchronized_only_when_ref_resolves_to_commit` (uses Task 18 `is_synchronized`); `apply_is_never_called_by_fetch`.
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement `remote.rs`**; OS keyring access sits behind `CredentialRef` in the Tauri layer and is not exercised here.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: private remote policy and non-mutating fetch`)
+- [x] **Step 1: Write the failing tests**: `fetch_returns_incoming_and_leaves_document_equal` (returned doc `==` input doc); `config_serialization_has_no_secret_field` (serialized JSON keys are exactly `url`, `visibility`, `credential.service`, `credential.account`); `non_private_url_scheme_is_rejected` (`http://`, `file://` give Err); `all_five_triggers_are_accepted`; `push_counts_as_synchronized_only_when_ref_resolves_to_commit` (uses Task 18 `is_synchronized`); `apply_is_never_called_by_fetch`.
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement `remote.rs`**; OS keyring access sits behind `CredentialRef` in the Tauri layer and is not exercised here.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: private remote policy and non-mutating fetch`)
 
 ### Task 23: Final-write transaction wiring for external writers
 **Spec sections:** Direct file lifecycle; Adapter capability profiles (validate by re-reading). Consumes the writers delivered by plan 008.
