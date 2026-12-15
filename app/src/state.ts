@@ -1,3 +1,4 @@
+import { OpResult, Prepared, execute } from "./engine";
 import { Slice, putSlice, takeSlice } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
@@ -25,6 +26,8 @@ export const st = {
   anchor: null as { bar: number; beat: number } | null,
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
   dirty: false,
+  /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
+  rev: 0,
   file: null as { name: string; format: string; issues: Issue[] } | null,
   undo: [] as { song: Song; cur: Cursor; label: string }[],
   redo: [] as { song: Song; cur: Cursor; label: string }[],
@@ -76,6 +79,7 @@ export function edit(label: string, fn: () => void) {
   if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
   tidyLinks(st.song); sync();
   st.undo.push({ song: before, cur, label });
+  st.rev++;
   if (st.undo.length > 1000) st.undo.shift();
   st.redo = [];
   st.dirty = true;
@@ -87,9 +91,18 @@ function swap(from: typeof st.undo, to: typeof st.undo) {
   if (!e) return;
   to.push({ song: sync(), cur: { ...st.cur }, label: e.label });
   st.song = restore(e.song, st.song);
-  st.cur = { ...e.cur }; st.anchor = null; st.dirty = true;
+  st.cur = { ...e.cur }; st.anchor = null; st.dirty = true; st.rev++;
   clamp();
   refresh(true);
+}
+/** Esegue un comando preparato come una sola modifica annullabile. Una revisione vecchia o un rifiuto non cambiano nulla. */
+export function runPrepared(p: Prepared): OpResult {
+  const stale = execute({ ...p, run: () => ({ ok: true, diagnostics: [] }) }, { rev: st.rev, song: st.song });
+  if (!stale.ok) return stale;
+  let res: OpResult = { ok: true, diagnostics: [] };
+  edit(p.label, () => { res = p.run(st.song); });
+  if (res.ok && res.caret) { Object.assign(st.cur, res.caret); clamp(); refresh(); }
+  return res;
 }
 export const undo = () => swap(st.undo, st.redo);
 export const redo = () => swap(st.redo, st.undo);

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, setFret, snap, st } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -104,5 +104,29 @@ describe("entry step", () => {
     prefs.entryStep = "stay";
     setFret(3);
     expect(st.cur.beat).toBe(0);
+  });
+});
+
+describe("revision and prepared commands", () => {
+  beforeEach(() => reset(songOf([[[[bt(4, "6/0"), bt(4)]]]])));
+  it("every document change, undo and redo raises the revision", () => {
+    const r0 = st.rev;
+    setFret(3, 5);
+    expect(st.rev).toBe(r0 + 1);
+    undo();
+    expect(st.rev).toBe(r0 + 2);
+  });
+  it("runPrepared rejects a stale command and leaves the song untouched", () => {
+    const before = structuredClone(st.song);
+    const res = runPrepared({ rev: st.rev - 1, label: "Prova", impact: { tracks: [0], occurrences: 1, globalEvents: false, syncAnchors: false, implicitDetach: false, discards: false, lossy: false }, fingerprint: "x", run: s => { s.title = "no"; return { ok: true, diagnostics: [] }; } });
+    expect(res).toMatchObject({ ok: false, stale: true });
+    expect(st.song).toEqual(before);
+    expect(st.undo).toHaveLength(0);
+  });
+  it("runPrepared applies a current command as one undo record", () => {
+    const res = runPrepared({ rev: st.rev, label: "Prova", impact: { tracks: [0], occurrences: 1, globalEvents: false, syncAnchors: false, implicitDetach: false, discards: false, lossy: false }, fingerprint: "x", run: s => { s.title = "nuovo"; return { ok: true, diagnostics: [] }; } });
+    expect(res.ok).toBe(true);
+    expect(st.song.title).toBe("nuovo");
+    expect(st.undo).toHaveLength(1);
   });
 });
