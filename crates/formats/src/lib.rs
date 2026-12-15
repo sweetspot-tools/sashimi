@@ -3,6 +3,7 @@
 
 mod gp5;
 pub mod fsio;
+pub mod history;
 pub mod lock;
 mod gpif;
 mod gpx;
