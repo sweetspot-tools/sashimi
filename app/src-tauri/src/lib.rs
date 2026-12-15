@@ -89,8 +89,17 @@ struct SavedFile {
 }
 
 /// Writes the native document. The previous file stays intact on any failure.
-/// `expected` is the fingerprint last seen for the destination; a file changed since then is never overwritten.
+/// Writes a document in `format`. Native `.score` is the only writer so far; the external writers of plan 008 register here
+/// through `sashimi_formats::transaction::Writer`, which gives each of them the same verified, fingerprint-checked write.
 #[tauri::command(async)]
+fn save_document(format: String, path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>) -> Result<SavedFile, String> {
+    match format.as_str() {
+        "score" => save_score(path, identity, current, expected, opaque),
+        other => Err(format!("Non c'è ancora uno scrittore per il formato «{other}».")),
+    }
+}
+
+/// `expected` is the fingerprint last seen for the destination; a file changed since then is never overwritten.
 fn save_score(path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>) -> Result<SavedFile, String> {
     let expected = match expected.as_deref() {
         // a name that gained its extension after the chooser confirmed it: an existing file of that name is not replaced
@@ -320,7 +329,7 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_score, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
+            open_path, choose_and_open, startup_file, save_document, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

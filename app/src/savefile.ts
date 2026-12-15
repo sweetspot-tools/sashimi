@@ -35,7 +35,7 @@ export interface SaveIo {
 }
 const tauriIo: SaveIo = {
   choosePath: suggested => invoke<string | null>("choose_save_path", { suggested }),
-  save: a => invoke<SavedInfo>("save_score", a),
+  save: a => invoke<SavedInfo>("save_document", { format: "score", ...a }),
   report: (t, x) => void message(t, x),
   changed: (path, known) => invoke<boolean>("changed_on_disk", { path, known }),
   chooseExternal: () => choiceDialog<ExternalChoice | "none">("Il file è cambiato",
