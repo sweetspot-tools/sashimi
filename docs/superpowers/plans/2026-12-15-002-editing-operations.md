@@ -272,13 +272,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/model.ts app/src/sections.ts app/src/state.ts app/src/commands.ts app/src/render.ts app/src/arrange.ts app/src/sections.test.ts app/src/state.test.ts`; `feat: freeze and unfreeze shared sections`.
 
 ### Task 23: Edit through any linked occurrence, with the affected count first
+**Evidence:** commit 811b204
 **Files:** Modify `app/src/sections.ts` (`lockedChange` retired), `app/src/state.ts` (`edit`, `lockedHere`), `app/src/render.ts`, tests `app/src/sections.test.ts`. Spec: Linked propagation and selective detachment.
 **Interfaces:** Consumes `propagate`. Produces `linkedImpact(song: Song, bar: number): { occurrences: number; tracks: number[]; name: string } | null` (occurrences other than the edited one, tracks affected = all tracks), used for a visible pre-edit indicator in the status line (`main.ts`) and as `Impact.occurrences` in Task 4.
-- [ ] **Step 1: Write the failing tests**: `an edit made in the 2nd occurrence updates the 1st and 3rd` (3 linked copies of 2 bars, `setFret` in the 2nd: all three contents equal, `st.hint` says "altre 2 occorrenze"); `an edit in the original updates the others` (existing behavior); `linkedImpact reports 2 other occurrences and every track` before the edit; `unlinked sections report null`; `no ask() is raised for a non-original occurrence` (`onAsk` spy not called).
-- [ ] **Step 2: Run** `pnpm --dir app test sections.test.ts state.test.ts`; expected FAIL: the `ask` spy was called (`lockedChange` branch).
-- [ ] **Step 3: Implement `linkedImpact` in `sections.ts`**; remove the `lockedChange` branch from `edit()` and the read-only rendering via `lockedHere` (the prototype chose read-only repeats in commit 327e746; Spec 002 requires editing through any occurrence, see the ambiguity noted in the final report). Keep `isRepeat` only for drawing the linked-occurrence badge.
-- [ ] **Step 4: Run** the same command; expected PASS; run the whole suite `pnpm --dir app test`.
-- [ ] **Step 5: Commit** `git add app/src/sections.ts app/src/state.ts app/src/render.ts app/src/main.ts app/src/sections.test.ts`; `feat: edit linked sections through any occurrence`.
+- [x] **Step 1: Write the failing tests**: `an edit made in the 2nd occurrence updates the 1st and 3rd` (3 linked copies of 2 bars, `setFret` in the 2nd: all three contents equal, `st.hint` says "altre 2 occorrenze"); `an edit in the original updates the others` (existing behavior); `linkedImpact reports 2 other occurrences and every track` before the edit; `unlinked sections report null`; `no ask() is raised for a non-original occurrence` (`onAsk` spy not called).
+- [x] **Step 2: Run** `pnpm --dir app test sections.test.ts state.test.ts`; expected FAIL: the `ask` spy was called (`lockedChange` branch).
+- [x] **Step 3: Implement `linkedImpact` in `sections.ts`**; remove the `lockedChange` branch from `edit()` and the read-only rendering via `lockedHere` (the prototype chose read-only repeats in commit 327e746; Spec 002 requires editing through any occurrence, see the ambiguity noted in the final report). Keep `isRepeat` only for drawing the linked-occurrence badge.
+- [x] **Step 4: Run** the same command; expected PASS; run the whole suite `pnpm --dir app test`.
+- [x] **Step 5: Commit** `git add app/src/sections.ts app/src/state.ts app/src/render.ts app/src/main.ts app/src/sections.test.ts`; `feat: edit linked sections through any occurrence`.
 
 ### Task 24: Edit only this occurrence, full detachment
 **Evidence:** `app/src/state.ts:edit` (the `lockedChange` ask offers "Sgancia come «name» e modifica", and runs `edit(label, () => { unhook(...); fn(); })`, one atomic undo record), `unhook`, `detachSection`, commit 327e746. After Task 23 removes the automatic prompt, expose the same compound as an explicit command in Task 25.
