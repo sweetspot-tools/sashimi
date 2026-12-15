@@ -1,7 +1,7 @@
 import { OpResult, Prepared, execute } from "./engine";
 import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
-import { Slice, putSlice, takeSlice } from "./clipboard";
+import { Payload, Slice, copyPayload, putSlice, takeSlice } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, setRepeat, voiceTicks } from "./model";
@@ -38,6 +38,8 @@ export const st = {
   clip: [] as Beat[],
   clipFrom: null as Track | null,
   clipAll: null as Slice | null, // tutte le tracce in parallelo; esclude `clip`
+  /** Contenuto copiato, tipizzato. Le altre tre cose qui sopra restano finché l'incolla non lo usa (Task 14). */
+  clipboard: null as Payload | null,
   hint: "", // avviso nella riga di stato, fino alla prossima azione
   play: null as { bar: number; tick: number } | null,
 };
@@ -352,16 +354,19 @@ function removeSelected() {
 }
 export const deleteBeats = () => edit("Elimina movimento", removeSelected);
 export const insertBeat = () => edit("Inserisci movimento", () => { ensureVoice().splice(st.cur.beat, 0, { d: st.dur, notes: [] }); });
-export function copy() { st.clipAll = null; st.clip = JSON.parse(JSON.stringify(selection().map(x => x.b))) as Beat[]; st.clipFrom = JSON.parse(JSON.stringify({ ...track(), bars: [] })) as Track; refresh(); }
+export function copy() { st.clipboard = copyPayload(st.song, typedSelection(), [st.cur.track], st.cur.voice); st.clipAll = null; st.clip = JSON.parse(JSON.stringify(selection().map(x => x.b))) as Beat[]; st.clipFrom = JSON.parse(JSON.stringify({ ...track(), bars: [] })) as Track; refresh(); }
 export function cut() { copy(); deleteBeats(); }
 /** Estremi della selezione; senza selezione, il movimento sotto il cursore. */
 const ends = () => [st.anchor ?? st.cur, st.cur].sort((a, c) => a.bar - c.bar || a.beat - c.beat);
 const tickOf = (bar: number, beat: number) => voiceTicks(voice(bar).slice(0, beat));
 /** Copia tutte le tracce e tutte le voci nel tempo coperto dalla selezione. */
 export function copyAll() {
-  const [a, z] = ends(), whole = a.beat === 0 && z.beat >= voice(z.bar).length - 1, from = tickOf(a.bar, a.beat), to = tickOf(z.bar, z.beat + 1);
+  const [a, z] = ends(), whole = typedSelection().level === "measure", from = tickOf(a.bar, a.beat), to = tickOf(z.bar, z.beat + 1);
   if (!whole && a.bar === z.bar && to <= from) { st.hint = "Seleziona prima qualcosa da copiare"; return refresh(); }
-  st.clipAll = takeSlice(st.song, a.bar, z.bar, whole, from, to);
+  const typed = typedSelection({ kind: "all" });
+  st.clipboard = copyPayload(st.song, typed, resolveScope(st.song, typed.scope, st.cur.track));
+  // una selezione completa non diventa mai un blocco da sola: solo la battuta strutturale scelta lo è
+  st.clipAll = takeSlice(st.song, a.bar, z.bar, typed.level === "measure", from, to);
   st.clip = [];
   const n = z.bar - a.bar + 1, m = st.song.tracks.length;
   st.hint = `Copiat${n > 1 ? "e" : "a"} ${whole ? (n > 1 ? `${n} battute` : "1 battuta") : "la selezione"} di ${m > 1 ? `tutte le ${m} tracce` : "una traccia"}`;

@@ -1,5 +1,6 @@
 // Copia di tutte le tracce in parallelo: un intervallo di tempo, non un elenco di movimenti.
 import { Bar, Beat, Duration, Song, Track, barTicks, beatTicks } from "./model";
+import type { Selection } from "./selection";
 
 type Cell = Beat[][];
 export interface Slice {
@@ -116,4 +117,57 @@ export function putSlice(song: Song, s: Slice, bar: number, tick: number, adapt:
     if (done >= len - EPS) return { bar: m, tick: hi };
     m++; lo = 0;
   }
+}
+
+/* ---------- contenuto copiato, per tipo ---------- */
+
+/** Un movimento e il suo scostamento in tick dall'inizio dell'intervallo copiato. */
+export interface Placed { at: number; beat: Beat }
+/** Una traccia copiata: i suoi dati (senza battute, servono ad adattare l'altezza) e le voci. */
+export interface Part { track: Track; voices: Placed[][] }
+export type Payload =
+  | { kind: "fragment"; span: number; parts: Part[] }
+  | { kind: "track-measure"; bars: number; parts: Part[] }
+  | { kind: "block"; bars: Bar[]; parts: Part[] }
+  | { kind: "section-ref"; link?: string; snapshot: boolean };
+
+const barStart = (song: Song, bar: number) => song.bars.slice(0, bar).reduce((n, b) => n + barTicks(b), 0);
+
+/**
+ * Copia ciò che la selezione dice, nel modo che dice. Il tipo dipende dal livello scelto e mai dalla completezza:
+ * le battute intere di un intervallo restano un frammento, solo la battuta strutturale è un blocco.
+ * `voice` limita la copia a una voce; senza, si copiano tutte.
+ */
+export function copyPayload(song: Song, sel: Selection, tracks: number[], voice?: number): Payload {
+  if (sel.level === "section") {
+    const link = song.bars[sel.from.bar]?.link;
+    return { kind: "section-ref", ...(link ? { link } : {}), snapshot: !link };
+  }
+  const from = barStart(song, sel.from.bar) + sel.from.tick;
+  const wholeBars = sel.level === "measure" || sel.level === "track-measure";
+  const to = wholeBars ? barStart(song, sel.to.bar) + barTicks(song.bars[sel.to.bar]) : barStart(song, sel.to.bar) + sel.to.tick;
+  const start = wholeBars ? barStart(song, sel.from.bar) : from;
+  const parts: Part[] = tracks.filter(i => song.tracks[i]).map(i => {
+    const t = song.tracks[i], voices: Placed[][] = [];
+    for (let m = sel.from.bar; m <= sel.to.bar; m++) {
+      const base = barStart(song, m);
+      t.bars[m].forEach((v, vi) => {
+        if (voice !== undefined && vi !== voice) return;
+        voices[vi] ??= [];
+        let at = base;
+        for (const b of v) {
+          if (at >= start - EPS && at < to - EPS) voices[vi].push({ at: at - start, beat: clone(b) });
+          at += beatTicks(b);
+        }
+      });
+    }
+    if (voice !== undefined) for (let i = 0; i < voice; i++) voices[i] ??= [];
+    return { track: clone({ ...t, bars: [] }), voices };
+  });
+  if (sel.level === "measure") {
+    const bars = clone(song.bars.slice(sel.from.bar, sel.to.bar + 1)).map(b => { delete b.section; delete b.link; return b; });
+    return { kind: "block", bars, parts };
+  }
+  if (sel.level === "track-measure") return { kind: "track-measure", bars: sel.to.bar - sel.from.bar + 1, parts };
+  return { kind: "fragment", span: to - from, parts };
 }
