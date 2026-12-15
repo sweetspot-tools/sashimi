@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { bt, songOf, ticks } from "./fixtures";
+import { Beat } from "./model";
+import { sections } from "./sections";
+import { addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, setFret, snap, st } from "./state";
+
+const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
+const reset = (song: ReturnType<typeof songOf>) => {
+  st.song = song; st.undo = []; st.redo = []; st.anchor = null;
+  st.cur = { track: 0, bar: 0, voice: 0, beat: 0, s: 5 };
+  refresh(true);
+};
+/** Tre sezioni A, B, C di due battute, ognuna con un contenuto diverso. */
+const three = () => {
+  const s = songOf([[...[0, 1, 2, 3, 4, 5].map(i => [[bt(4, `${i + 1}/${i}`), bt(4), bt(4), bt(4)]])]]);
+  [["A", 0], ["B", 2], ["C", 4]].forEach(([name, at]) => { s.bars[at as number].section = name as string; });
+  return s;
+};
+
+describe("direct entry", () => {
+  beforeEach(() => reset(songOf([[[[bt(4, "6/0"), bt(4), bt(4), bt(4)]]]])));
+  it("setFret replaces the fret on the occupied string", () => {
+    setFret(3, 5);
+    expect(st.song.tracks[0].bars[0][0][0].notes).toEqual([{ s: 5, f: 3 }]);
+  });
+  it("setFret on another string adds a simultaneous note", () => {
+    setFret(2, 4);
+    const notes = st.song.tracks[0].bars[0][0][0].notes;
+    expect(notes).toHaveLength(2);
+    expect(notes.map(n => n.s)).toEqual([5, 4]);
+  });
+});
+
+describe("deleting", () => {
+  it("deleteBar removes the bar in every track", () => {
+    reset(songOf([[[full()], [full()], [full()], [full()]], [[full()], [full()], [full()], [full()]]]));
+    st.cur.bar = 1;
+    deleteBar();
+    expect(st.song.bars).toHaveLength(3);
+    expect(st.song.tracks.map(t => t.bars.length)).toEqual([3, 3]);
+  });
+  it("deleteBeats closes the gap inside the bar only", () => {
+    reset(songOf([[[full()], [full()]]]));
+    st.cur.beat = 1;
+    deleteBeats();
+    expect(st.song.tracks[0].bars[0][0]).toHaveLength(3);
+    expect(st.song.tracks[0].bars[1][0]).toHaveLength(4);
+    expect(ticks(st.song.tracks[0].bars[1][0])).toBe(80640);
+  });
+});
+
+describe("section operations leave one undo record", () => {
+  beforeEach(() => reset(three()));
+  it("moveSection", () => {
+    moveSection(0, 3);
+    expect(st.undo).toHaveLength(1);
+    expect(sections(snap).map(x => x.name)).toEqual(["B", "C", "A"]);
+  });
+  it("addSection linked shares the link", () => {
+    addSection(0, 1, false);
+    expect(st.undo).toHaveLength(1);
+    const list = sections(snap), first = list[0], second = list[1];
+    expect(first.link).toBeTruthy();
+    expect(second.link).toBe(first.link);
+  });
+  it("addSection as variation gets a new name and no link", () => {
+    addSection(0, 1, true);
+    expect(st.undo).toHaveLength(1);
+    const list = sections(snap);
+    expect(list[1].link).toBeUndefined();
+    expect(list[1].name).not.toBe("A");
+  });
+  it("detachSection unlinks an occurrence", () => {
+    addSection(0, 1, false);
+    st.undo = [];
+    detachSection(1);
+    expect(st.undo).toHaveLength(1);
+    expect(sections(snap)[1].link).toBeUndefined();
+  });
+  it("removeSection", () => {
+    removeSection(1);
+    expect(st.undo).toHaveLength(1);
+    expect(st.song.bars).toHaveLength(4);
+  });
+});
