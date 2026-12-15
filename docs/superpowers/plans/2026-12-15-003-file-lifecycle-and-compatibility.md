@@ -147,6 +147,7 @@ The container is a zip with entries `meta.json` (`id`, `schema`), `current.json`
 - [x] **Step 5: Commit** (`feat: native score container with bounded unpack`)
 
 ### Task 7: TypeScript score serialization and open of `.score`
+**Evidence:** commit a89c9c6
 **Files:** Create `app/src/score.ts`; Modify `app/src/open.ts` (`Opened` gains `source`), `app/src-tauri/src/lib.rs` (`read` dispatches on `detect`; `Opened` carries `path`, `fingerprint`, `identity`); Test `app/src/score.test.ts`
 **Interfaces:** Consumes `Song` (`model.ts`), `native::unpack`. Produces
 ```ts
@@ -154,11 +155,11 @@ export interface SourceProfile { path: string; format: string; version: string; 
 export function serializeScore(song: Song): string;      // canonical: sorted keys, undefined dropped
 export function parseScore(text: string): Song;          // throws a user-readable Error on bad schema
 ```
-- [ ] **Step 1: Write the failing tests**: `serialize_is_canonical` (key order does not change output); `roundtrip_preserves_every_note_and_beat_field` (iterates `keyof Note`, `keyof Beat` as `snapshot.ts` does, so a new field cannot be forgotten); `roundtrip_preserves_links_and_sections` (`Bar.link`, `section`); `parse_rejects_wrong_shape_with_message`.
-- [ ] **Step 2: Run test to verify it fails** (`pnpm --dir app test -- score`)
-- [ ] **Step 3: Implement `serializeScore`, `parseScore` in `app/src/score.ts`** and extend `read` in `lib.rs` to return `SourceProfile` fields (`fingerprint` hex from `fsio`, `readOnly` from `capabilities(...).write_same`, so Task 8 can route Save).
-- [ ] **Step 4: Run test to verify it passes** (`pnpm --dir app test`, `pnpm --dir app exec tsc --noEmit`)
-- [ ] **Step 5: Commit** (`feat: open native score files with a source profile`)
+- [x] **Step 1: Write the failing tests**: `serialize_is_canonical` (key order does not change output); `roundtrip_preserves_every_note_and_beat_field` (iterates `keyof Note`, `keyof Beat` as `snapshot.ts` does, so a new field cannot be forgotten); `roundtrip_preserves_links_and_sections` (`Bar.link`, `section`); `parse_rejects_wrong_shape_with_message`.
+- [x] **Step 2: Run test to verify it fails** (`pnpm --dir app test -- score`)
+- [x] **Step 3: Implement `serializeScore`, `parseScore` in `app/src/score.ts`** and extend `read` in `lib.rs` to return `SourceProfile` fields (`fingerprint` hex from `fsio`, `readOnly` from `capabilities(...).write_same`, so Task 8 can route Save).
+- [x] **Step 4: Run test to verify it passes** (`pnpm --dir app test`, `pnpm --dir app exec tsc --noEmit`)
+- [x] **Step 5: Commit** (`feat: open native score files with a source profile`)
 
 ### Task 8: Save routing (Save, Save As, Save a Copy) as a pure planner
 **Spec sections:** Direct file lifecycle; Adapter capability profiles.
