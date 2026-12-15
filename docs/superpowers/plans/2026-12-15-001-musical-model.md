@@ -335,9 +335,10 @@ it("ids carry no assumption of a single tempo map", () => { expect(e.id).toMatch
 - [x] **Step 5: Commit** `git add app/src/core/tempo.ts app/src/core/tempo.test.ts && git commit -m "feat(core): global tempo map on segment coordinates"`
 
 ### Task 14: Compiler to a linear performance plan with reverse mapping
+**Evidence:** commit 2e27c70
 **Files:** Create `app/src/core/compile.ts`; Test `app/src/core/compile.test.ts`
 **Interfaces:** Consumes `expandFlow`, `validateMeasures`, `extractEvents`, `validateSync`, `anchorOccurrences`. Produces `interface Occurrence { id: string; start: Rat; len: Rat; groupId: Id; measureId: Id; instancePath: Id[]; pass: number; trackEvents: Record<Id, NoteEvent[]> }`, `interface PerformancePlan { occurrences: Occurrence[]; segments: { start: Rat; len: Rat }[]; diagnostics: Diagnostic[]; combinedLimit: Rat | null }`, `compile(s: Score): PerformancePlan` (steps 1 to 6 and 9 of the spec pipeline; no clock time yet).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("linked section used twice yields two occurrence runs with different instance paths and equal measure ids", () => {});
 it("repeats expand with pass numbers and reverse map to the written measure, group, track and local position", () => { expect(o.trackEvents[t1][0].start).toEqual(rat(0)); });
@@ -347,10 +348,10 @@ it("compile does not mutate the score", () => { expect(s).toEqual(structuredClon
 it("diagnostics from measure, flow and sync stages are all present, none repaired", () => {});
 it("a group that is silent in a section still has timed occurrences", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/compile`
-- [ ] **Step 3: Implement** `compile` in `app/src/core/compile.ts`: sort by arrangement index and group order, never by object key order.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/compile.ts app/src/core/compile.test.ts && git commit -m "feat(core): deterministic compiler to a performance plan"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/compile`
+- [x] **Step 3: Implement** `compile` in `app/src/core/compile.ts`: sort by arrangement index and group order, never by object key order.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/compile.ts app/src/core/compile.test.ts && git commit -m "feat(core): deterministic compiler to a performance plan"`
 
 ### Task 15: Derived clock time and occurrence-specific markers
 **Files:** Modify `app/src/core/compile.ts`; Create `app/src/core/clock.ts`; Test `app/src/core/clock.test.ts`
