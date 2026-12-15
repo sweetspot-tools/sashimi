@@ -17,6 +17,34 @@ function insertedAt(s: Song, at: number): Song {
   return t;
 }
 
+const reordered = (s: Song, order: number[]): Song => ({ ...clone(s), tracks: order.map(i => clone(s.tracks[i])) });
+
+describe("diffSongs: the order of the tracks", () => {
+  it("moving one track is one move that names it, with where it was and where it goes", () => {
+    const a = make(4, 4), b = reordered(a, [1, 2, 0, 3]);
+    expect(only(diffSongs(a, b))).toMatchObject({ kind: "move", scope: "track", target: a.tracks[0].id, field: "position", before: 0, after: 2, place: { index: 2 }, bar: -1, track: 2, trackId: a.tracks[0].id });
+  });
+  it("a full reversal moves every track but the one that can stay, and no cell is reported", () => {
+    const a = make(4, 4), cs = diffSongs(a, reordered(a, [3, 2, 1, 0]));
+    expect(cs.every(c => c.kind === "move" && c.scope === "track")).toBe(true);
+    expect(cs).toHaveLength(3);
+  });
+  it("the place of a moved track is among the tracks both songs have, whatever was added or removed", () => {
+    const a = make(4, 4), b = reordered(a, [1, 2, 0]);
+    const added = clone(a.tracks[3]); added.id = "fresh"; b.tracks.splice(1, 0, added);
+    const cs = diffSongs(a, b), mv = cs.find(c => c.kind === "move")!;
+    expect(cs.map(c => `${c.kind}:${c.scope}`).sort()).toEqual(["add:track", "move:track", "remove:track"]);
+    expect(mv).toMatchObject({ target: a.tracks[0].id, place: { index: 2 } });
+  });
+  it("the same order is no change", () => { const a = make(4, 3); expect(diffSongs(a, reordered(a, [0, 1, 2]))).toEqual([]); });
+  it("a moved track and an edited note in it are two changes of one group", () => {
+    const a = make(4, 3), b = reordered(a, [2, 0, 1]); b.tracks[0].bars[1][0][0].notes[0].f = 9;
+    const cs = diffSongs(a, b);
+    expect(cs.map(c => `${c.kind}:${c.scope}`).sort()).toEqual(["move:track", "replace:note"]);
+    expect(groupChanges(cs).length).toBeGreaterThan(0);
+  });
+});
+
 describe("diffSongs: nothing to report", () => {
   it("identical songs yield no changes", () => { const s = make(); expect(diffSongs(s, s)).toEqual([]); expect(diffSongs(s, clone(s))).toEqual([]); });
   it("a bar or cell shared by reference is skipped without being read", () => {

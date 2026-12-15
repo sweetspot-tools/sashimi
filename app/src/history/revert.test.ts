@@ -36,6 +36,12 @@ describe("planRevert", () => {
     const only = ok(planRevert(c, e, { kind: "change", id: one.id }));
     expect(only.changes.map(x => x.id)).toEqual([one.id]); expect(cells(only.song)[1][0][0].notes[0].f).toBe(9);
   });
+  it("a track moved since is put back by selecting that track, or the whole composition", () => {
+    const e = make(8, 3), c = clone(e); c.tracks = [c.tracks[2], c.tracks[0], c.tracks[1]];
+    const back = ok(planRevert(c, e, { kind: "tracks", tracks: [2] }));
+    expect(back.song.tracks.map(t => t.id)).toEqual(e.tracks.map(t => t.id));
+    expect(plain(ok(planRevert(c, e, { kind: "composition" })).song)).toEqual(plain(e));
+  });
   it("a selection with nothing in it, or a change that is not in the difference, is refused", () => {
     const e = make(), c = fret(e, 2, 9);
     expect(planRevert(c, e, { kind: "bars", from: 6, to: 7 })).toMatchObject({ ok: false, blockedBy: [] });

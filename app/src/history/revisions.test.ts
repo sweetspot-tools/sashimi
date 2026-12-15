@@ -188,6 +188,14 @@ describe("safety revision", () => {
   });
 });
 
+describe("summarize: the order of the tracks", () => {
+  it("says a track was moved", () => {
+    const a = songOf([[bar(0)], [bar(1)], [bar(2)]]); ensureIds(a);
+    const b = { ...structuredClone(a), tracks: [a.tracks[2], a.tracks[0], a.tracks[1]].map(t => structuredClone(t)) };
+    expect(summarize(diffSongs(a, b), b)).toMatch(/track moved/);
+  });
+});
+
 describe("summarize", () => {
   it("names the section, the track and the bars of a one-fret edit in English", () => {
     const a = make(), b = fret(a, 5, 9);

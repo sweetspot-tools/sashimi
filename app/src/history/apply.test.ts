@@ -197,6 +197,29 @@ describe("applyChanges: refusals leave the base untouched", () => {
   });
 });
 
+describe("applyChanges: the order of the tracks", () => {
+  const order = (s: Song, o: number[]): Song => ({ ...clone(s), tracks: o.map(i => clone(s.tracks[i])) });
+  it("one track moved, several moved, all reversed", () => {
+    const a = make(4, 4);
+    roundtrip(a, order(a, [1, 2, 0, 3]));
+    roundtrip(a, order(a, [3, 0, 2, 1]));
+    roundtrip(a, order(a, [3, 2, 1, 0]));
+  });
+  it("a reorder together with a track added and a track removed", () => {
+    const a = make(4, 4), b = order(a, [2, 0, 1]), fresh = clone(a.tracks[3]); fresh.id = "fresh"; fresh.name = "Nuova"; b.tracks.splice(1, 0, fresh);
+    roundtrip(a, b);
+  });
+  it("a reorder together with an edit of a note in the moved track", () => {
+    const a = make(4, 3), b = order(a, [2, 0, 1]); cells(b, 0)[1][0][0].notes[0].f = 9;
+    roundtrip(a, b);
+  });
+  it("a track that is no longer in the song is dangling and the song is unchanged", () => {
+    const a = make(4, 3), cs = diffSongs(a, order(a, [1, 2, 0])), base = clone(a);
+    base.tracks = base.tracks.filter(t => t.id !== cs[0].target);
+    expect(applyChanges(base, cs)).toMatchObject({ ok: false, reason: "dangling", change: cs[0].id });
+  });
+});
+
 describe("validateSong", () => {
   it("accepts the demo song and an empty bar", () => { expect(validateSong(demoSong())).toEqual([]); expect(validateSong(make())).toEqual([]); });
   it("reports rhythm when a voice does not fill its closed bar, too short or too long", () => {

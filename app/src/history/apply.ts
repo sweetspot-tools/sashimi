@@ -145,6 +145,10 @@ function run(base: Song, cs: Change[]): Song {
     s.bars.splice(i, 1); s.tracks.forEach(t => t.bars.splice(i, 1));
   }
   for (const c of cs.filter(x => x.scope === "track" && x.kind === "remove" && x.field === undefined)) cut(s.tracks, track(c, c.target));
+  // le tracce spostate escono e rientrano nel posto che hanno tra quelle comuni, dal più vicino all'inizio
+  const trackMoves = cs.filter(c => c.scope === "track" && c.kind === "move");
+  const trackLifted = trackMoves.map(c => { const t = track(c, c.target); cut(s.tracks, t); return t; });
+  trackMoves.map((c, i) => ({ c, t: trackLifted[i] })).sort((p, q) => asc(p.c, q.c)).forEach(({ c, t }) => s.tracks.splice(Math.min(c.place!.index, s.tracks.length), 0, t));
   const moves = cs.filter(c => c.scope === "meta" && c.kind === "move");
   const blocksOut = moves.map(c => {
     const i = s.bars.findIndex((_, k) => barKey(s, k) === c.target);

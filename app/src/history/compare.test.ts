@@ -16,7 +16,13 @@ const insert = (s: Song, at: number): Song => {
 };
 const layout = (a: Song, b: Song) => chooseLayout(diffSongs(a, b));
 
+const shuffled = (s: Song): Song => ({ ...clone(s), tracks: [clone(s.tracks[1]), clone(s.tracks[0])] });
+
 describe("chooseLayout", () => {
+  it("is side-by-side when the tracks change order, because an overlay cannot show it", () => {
+    const a = make();
+    expect(layout(a, shuffled(a))).toBe("side-by-side");
+  });
   it("is overlay for note, rhythm, technique, text and property changes", () => {
     const a = make();
     const note = fret(a, 2, 9);
@@ -91,6 +97,12 @@ describe("marksFor", () => {
 });
 
 describe("compareOpen", () => {
+  it("a track moved is a moved mark on that track, in the side-by-side layout, with no bar marked", () => {
+    const a = make(), b = shuffled(a), c = compareOpen(a, b);
+    expect(c.layout).toBe("side-by-side");
+    expect(c.marks.get(a.tracks[0].id)).toMatchObject({ glyph: "\u21a6", label: "moved" });
+    expect(c.before.size + c.after.size).toBe(0);
+  });
   it("lays marks on the bars of each side: removed only before, added only after, changed on both", () => {
     const a = make(), b = clone(a);
     b.tracks[0].bars[2][0][0].notes[0].f = 9;

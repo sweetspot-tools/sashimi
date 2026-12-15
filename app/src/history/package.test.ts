@@ -112,6 +112,12 @@ describe("minimumContext", () => {
     const r = applyChanges(ctx, cs);
     expect(r.ok).toBe(true);
   });
+  it("a track moved applies to the context alone", () => {
+    const a = make(10, 3), b = { ...clone(a), tracks: [clone(a.tracks[2]), clone(a.tracks[0]), clone(a.tracks[1])] };
+    cells(b, 1)[4][0][0].notes[0].f = 9;
+    const cs = diffSongs(a, b), ctx = minimumContext(a, b, cs), r = applyChanges(ctx, cs);
+    expect(r.ok && r.song.tracks.map(t => t.id)).toEqual(b.tracks.map(t => t.id));
+  });
   it("a song with no identities travels whole: positions mean nothing in a reduced song", () => {
     const a = make(6, 1); a.bars.forEach(x => delete x.id);
     const b = clone(a); cells(b)[2][0][0].notes[0].f = 9;

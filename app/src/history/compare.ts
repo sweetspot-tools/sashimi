@@ -15,7 +15,7 @@ export function chooseLayout(changes: Change[]): CompareLayout {
   for (const c of changes) {
     if (c.scope === "bar" && (c.kind === "add" || c.kind === "remove") && c.field === undefined) return "side-by-side";
     if (c.scope === "track" && (c.kind === "add" || c.kind === "remove") && c.field === undefined) return "side-by-side";
-    if (c.kind === "move" && c.scope === "meta") return "side-by-side";
+    if (c.kind === "move" && (c.scope === "meta" || c.scope === "track")) return "side-by-side";
     if (c.scope === "bar" && c.field !== undefined && PATH_FIELDS.includes(c.field)) return "side-by-side";
   }
   return "overlay";

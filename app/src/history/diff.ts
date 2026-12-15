@@ -107,6 +107,14 @@ export function diffSongs(a: Song, b: Song): Change[] {
     if (x !== y) fields(x, y, ["id", "bars"], "track", id, { song: b, bar: -1, track: i });
   }
 
+  // l'ordine delle tracce: quelle che non stanno nella sottosequenza stabile sono state spostate; il posto è tra le tracce che ci sono da entrambe le parti
+  const commonTracks = [...ta].filter(([id]) => tb.has(id));
+  const trackRank = new Map([...tb].filter(([id]) => ta.has(id)).map(([id], r) => [id, r]));
+  const trackKeep = stable(commonTracks.map(([id]) => tb.get(id)!));
+  commonTracks.forEach(([id, from], k) => {
+    if (!trackKeep.has(k)) push("move", "track", id, { song: b, bar: -1, track: tb.get(id)! }, { field: "position", before: from, after: tb.get(id)!, place: { index: trackRank.get(id)! } });
+  });
+
   // battute
   const ia = new Map(a.bars.map((x, i) => [x.id ?? `@${i}`, i])), ib = new Map(b.bars.map((x, i) => [x.id ?? `@${i}`, i]));
   // una battuta che si aggiunge o si toglie porta il contenuto delle sue celle nelle tracce che ci sono da entrambe le parti
