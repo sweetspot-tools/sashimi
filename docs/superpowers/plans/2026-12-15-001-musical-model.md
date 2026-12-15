@@ -162,9 +162,10 @@ it("free measure never produces length diagnostics", () => {});
 - [x] **Step 5: Commit** commits 8d14eae, ca054a5
 
 ### Task 6b: Instrument context, transposition, fingering diagnostics, non-destructive retune
+**Evidence:** commit 4c9b5d6
 **Files:** Create `app/src/core/pitch.ts`; Test `app/src/core/pitch.test.ts`
 **Interfaces:** Consumes `Note`, `Diagnostic`. Produces `interface Instrument { tuning: number[]; capo: number; transpose: number; fretCount: number; range: [number, number] }`, `concertOf(i: Instrument, string: number, fret: number): number`, `writtenOf(i: Instrument, concert: number): number`, `fingerings(i: Instrument, concert: number, taken: number[]): { string: number; fret: number }[]` (nearest to a hand position first), `editPitch(i, note, concert): { kind: "proposals"; options: ... } | { kind: "unplayable" }` (never mutates), `checkNote(i, note): Diagnostic[]`, `retune(notes: Note[], from: Instrument, to: Instrument, keep: "concert" | "position"): { notes: Note[]; preview: { changed: number; moved: number; unplayable: number }; diagnostics: Diagnostic[] }`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 const guitar = { tuning: [64, 59, 55, 50, 45, 40], capo: 0, transpose: -12, fretCount: 24, range: [40, 88] };
 it("capo 2 raises the sounding open string, fret stays 0", () => { expect(concertOf({ ...guitar, capo: 2 }, 0, 0)).toBe(66); });
@@ -174,10 +175,10 @@ it("editPitch returns unplayable and no mutation for a pitch below the range", (
 it("retune keep=concert never drops a note", () => { const r = retune(notes, guitar, dropD, "concert"); expect(r.notes).toHaveLength(notes.length); expect(r.preview.unplayable).toBe(1); expect(r.diagnostics[0].code).toBe("FINGERING_IMPOSSIBLE"); });
 it("retune keep=position changes concert pitch and keeps string/fret", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/pitch`
-- [ ] **Step 3: Implement** the signatures in `app/src/core/pitch.ts`; port the nearest-fret and swap-search logic of `track.ts:remap` but retain unplayable notes with their old position instead of dropping them (change prototype `remap` to the same rule in Task 16).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/pitch.ts app/src/core/pitch.test.ts && git commit -m "feat(core): instrument context, fingering diagnostics, non-destructive retune"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/pitch`
+- [x] **Step 3: Implement** the signatures in `app/src/core/pitch.ts`; port the nearest-fret and swap-search logic of `track.ts:remap` but retain unplayable notes with their old position instead of dropping them (change prototype `remap` to the same rule in Task 16).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/pitch.ts app/src/core/pitch.test.ts && git commit -m "feat(core): instrument context, fingering diagnostics, non-destructive retune"`
 
 ### Task 7: Structure groups: shared by default, detach, rejoin
 **Files:** Create `app/src/core/groups.ts`; Test `app/src/core/groups.test.ts`
