@@ -1,10 +1,10 @@
 import { OpResult, Prepared, execute } from "./engine";
-import { clearBeat as opClearBeat, clearMeasureContent, clearRange, crossesSection, deleteNote, duplicateBlock, expandConstruct, insertBlock, insertPayload, replaceWithPayload } from "./ops";
+import { clearBeat as opClearBeat, clearMeasureContent, clearRange, crossesSection, deleteNote, dropOrphanTies, duplicateBlock, expandConstruct, insertBlock, insertPayload, replaceWithPayload } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, copyPayload } from "./clipboard";
-import { Piece, assemble, blocks, carve, frozenViolation, isFrozen, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
+import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
-import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
+import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 export interface Issue { level: "approx" | "missing"; what: string; count: number; at: [number, number][] }
@@ -22,14 +22,18 @@ export const prefs = {
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}")); } catch { /* preferenze illeggibili: valori iniziali */ }
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
 
+/** Le battute strutturali scelte e la selezione esatta che le mostra: se la selezione cambia, il livello strutturale decade. */
+export interface Structural { from: number; to: number; anchor: { bar: number; beat: number }; at: { bar: number; beat: number } }
 /** Un passo annullabile: il brano di prima, dov'era il cursore e quale selezione c'era. */
-export interface Entry { song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: { from: number; to: number } | null; label: string }
+export interface Entry { song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: Structural | null; label: string }
 export const st = {
   song: demoSong(),
   cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 5 } as Cursor,
   anchor: null as { bar: number; beat: number } | null,
   /** Battute strutturali scelte con il comando apposito: l'intervallo `anchor`..`cur` le mostra, questo ne dice il livello. */
-  structural: null as { from: number; to: number } | null,
+  structural: null as Structural | null,
+  /** Dove ha lasciato il cursore l'ultima incollatura: una seconda incollatura prosegue subito dopo la prima. */
+  gap: null as { bar: number; voice: number; track: number; beat: number; last: number; rev: number } | null,
   /** La prossima modifica vale solo per l'occorrenza sotto il cursore: tutta, o solo la traccia corrente. */
   only: null as "full" | "tracks" | null,
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
@@ -55,7 +59,7 @@ export function sounding(hear: () => void, change: () => void) { sound = hear; c
 /** Fotografia del brano disegnata a schermo: si aggiorna a ogni modifica. */
 export let snap: Song = snapshot(st.song, null);
 const sync = () => (snap = snapshot(st.song, snap));
-export const refresh = (doc = false) => { if (doc) sync(); notify(doc); };
+export const refresh = (doc = false) => { if (doc) sync(); if (!st.anchor) st.structural = null; notify(doc); };
 
 export const track = (): Track => st.song.tracks[st.cur.track];
 export const voice = (bar = st.cur.bar): Beat[] => track().bars[bar][st.cur.voice] ?? [];
@@ -67,7 +71,10 @@ const full = (bar: number) => voiceTicks(voice(bar)) >= barTicks(st.song.bars[ba
 export let ask = (_t: string, _x: string, _ok: string, _yes: () => void) => {};
 export const onAsk = (f: typeof ask) => (ask = f);
 
+/** Il motivo per cui l'ultima modifica è stata rifiutata, se lo è stata: lo legge chi deve dire se è riuscita. */
+let rejected: string | null = null;
 export function edit(label: string, fn: () => void): void {
+  rejected = null;
   if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
   const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural };
   fn();
@@ -78,7 +85,13 @@ export function edit(label: string, fn: () => void): void {
   if (frozen) {
     // una definizione bloccata non cambia, da nessuna occorrenza: si torna indietro prima di ogni altra regola e si indica come sbloccarla
     st.song = restore(before, st.song); st.cur = cur; sync(); clamp(); refresh(true);
-    st.hint = frozenHint(frozen.name);
+    st.hint = rejected = frozenHint(frozen.name);
+    return refresh();
+  }
+  const split = apartResize(after);
+  if (split) {
+    st.song = restore(before, st.song); st.cur = cur; sync(); clamp(); refresh(true);
+    st.hint = rejected = `«${split}» ha una traccia sganciata in un'occorrenza: la struttura non si cambia. Sgancia tutta l'occorrenza`;
     return refresh();
   }
   const also = propagate(st.song, before, after, st.anchor ? [st.cur, st.anchor] : [st.cur]);
@@ -106,7 +119,9 @@ export function runPrepared(p: Prepared): OpResult {
   const stale = execute({ ...p, run: () => ({ ok: true, diagnostics: [] }) }, { rev: st.rev, song: st.song });
   if (!stale.ok) return stale;
   let res: OpResult = { ok: true, diagnostics: [] };
+  rejected = null;
   edit(p.label, () => { res = p.run(st.song); });
+  if (res.ok && rejected) return { ok: false, diagnostics: [{ code: "frozen", message: rejected }] } as OpResult;
   if (res.ok && res.caret) { Object.assign(st.cur, res.caret); clamp(); refresh(); }
   return res;
 }
@@ -145,6 +160,7 @@ export function selection(): { bar: number; beat: number; b: Beat }[] {
     voice(m).forEach((b, i) => { if ((m > p[0].bar || i >= p[0].beat) && (m < p[1].bar || i <= p[1].beat)) out.push({ bar: m, beat: i, b }); });
   return out;
 }
+const same = (x: { bar: number; beat: number }, y: { bar: number; beat: number }) => x.bar === y.bar && x.beat === y.beat;
 /** Selezione tipizzata del cursore. Livello "measure" solo se scelto con il comando strutturale, mai dedotto dalla completezza. */
 export function typedSelection(scope: TrackScope = { kind: "current" }): Selection {
   const [a, z] = [st.anchor ?? st.cur, st.cur].sort((x, y) => x.bar - y.bar || x.beat - y.beat);
@@ -154,7 +170,8 @@ export function typedSelection(scope: TrackScope = { kind: "current" }): Selecti
   };
   // il livello strutturale vale finché la selezione è ancora quella impostata dal comando
   const sx = st.structural;
-  if (sx && st.anchor && a.bar === sx.from && a.beat === 0 && z.bar === sx.to) return selectStructuralMeasure(sx.from, sx.to, scope);
+  if (sx && st.anchor && same(st.anchor, sx.anchor) && same(st.cur, sx.at)) return selectStructuralMeasure(sx.from, sx.to, scope, barTicks(st.song.bars[sx.to]));
+  if (sx) st.structural = null;
   const from = at(a.bar, a.beat, false), to = at(z.bar, z.beat, true);
   if (st.anchor && (a.bar !== z.bar || a.beat !== z.beat)) return { level: "range", from, to, scope };
   return { level: note() ? "note" : "beat", from, to, scope };
@@ -165,7 +182,8 @@ export function selectStructural(from?: number, to?: number) {
   from ??= a.bar; to ??= z.bar;
   st.anchor = { bar: from, beat: 0 };
   Object.assign(st.cur, { bar: to, beat: Math.max(0, voice(to).length - 1) });
-  st.structural = { from, to };
+  clamp();
+  st.structural = { from, to, anchor: { ...st.anchor }, at: { bar: st.cur.bar, beat: st.cur.beat } };
   st.hint = from === to ? `Battuta ${from + 1} selezionata come battuta strutturale` : `Battute ${from + 1}–${to + 1} selezionate come battute strutturali`;
   clamp(); follow(); refresh();
 }
@@ -347,12 +365,18 @@ function removeSelected() {
   const sel = new Set(selection().map(x => x.b)), bars = new Set(selection().map(x => x.bar));
   const first = selection()[0];
   bars.forEach(m => { const v = voice(m); v.splice(0, v.length, ...v.filter(b => !sel.has(b))); });
+  // una legatura non può restare senza la nota da cui parte: la battuta dopo l'ultima toccata si controlla anch'essa
+  const last = Math.max(-1, ...bars);
+  if (last >= 0) dropOrphanTies(st.song, st.cur.track, Math.min(...bars), Math.min(last + 1, st.song.bars.length - 1));
   if (first) { st.cur.bar = first.bar; st.cur.beat = first.beat; }
   st.anchor = null;
 }
-export const deleteBeats = () => edit("Elimina movimento", removeSelected);
+export function deleteBeats() { extendToGroups(); edit("Elimina movimento", removeSelected); }
 export const insertBeat = () => edit("Inserisci movimento", () => { ensureVoice().splice(st.cur.beat, 0, { d: st.dur, notes: [] }); });
-export function copy() { st.clipboard = copyPayload(st.song, typedSelection(), [st.cur.track], st.cur.voice); refresh(); }
+export function copy() {
+  if (st.anchor && typedSelection().level === "measure") return copyAll();
+  st.clipboard = copyPayload(st.song, typedSelection(), [st.cur.track], st.cur.voice); refresh();
+}
 export function cut() { copy(); deleteBeats(); }
 /** Estremi della selezione; senza selezione, il movimento sotto il cursore. */
 const ends = () => [st.anchor ?? st.cur, st.cur].sort((a, c) => a.bar - c.bar || a.beat - c.beat);
@@ -384,14 +408,20 @@ function report(res: OpResult) {
 function insertPaste(p: Payload) {
   const tracks = resolveScope(st.song, pasteScope(p), st.cur.track);
   const at = { bar: st.cur.bar, voice: st.cur.voice, beat: st.cur.beat }, ref = st.cur.track;
-  report(runPrepared({
+  // subito dopo un'incollatura il cursore sta sul movimento che seguiva: una seconda incollatura va dopo la prima, non dopo di lui
+  const g = st.gap;
+  if (g && g.rev === st.rev && g.bar === at.bar && g.voice === at.voice && g.track === st.cur.track && g.beat === at.beat) at.beat = g.last;
+  const res = runPrepared({
     rev: st.rev, label: "Incolla", fingerprint: JSON.stringify([p, at, tracks]),
     impact: { tracks, occurrences: 1, globalEvents: false, syncAnchors: false, implicitDetach: false, discards: false, lossy: false },
     run: song => insertPayload(song, p, at, tracks, ref),
-  }));
+  });
+  st.gap = res.ok && res.caret ? { bar: st.cur.bar, voice: st.cur.voice, track: st.cur.track, beat: st.cur.beat, last: res.caret.beat - 1, rev: st.rev } : null;
+  report(res);
 }
 /** Incolla su una selezione: svuota esattamente ciò che è selezionato e mette il contenuto al suo inizio. */
 function replacePaste(p: Payload) {
+  extendToGroups();
   const [a, z] = ends(), scope = pasteScope(p), sel = typedSelection(scope), tracks = resolveScope(st.song, scope, st.cur.track);
   const voice = p.kind !== "section-ref" && p.parts.length > 1 ? undefined : st.cur.voice;
   // estremi in tick presi prima di toccare il brano: il comando lavora su ciò che l'utente vedeva
@@ -458,6 +488,7 @@ export function deleteBar() {
     const gone = st.song.bars.splice(a.bar, n);
     if (a.bar === 0 && !st.song.bars[0].tempo) st.song.bars[0].tempo = gone.reduce((t, b) => b.tempo ?? t, gone[0].tempo);
     st.song.tracks.forEach(t => t.bars.splice(a.bar, n));
+    st.song.tracks.forEach((_, ti) => dropOrphanTies(st.song, ti, Math.max(0, a.bar - 1), Math.min(a.bar, st.song.bars.length - 1)));
     st.cur.bar = a.bar;
     st.anchor = null; st.cur.beat = 0;
   });
@@ -516,7 +547,7 @@ export function removeSection(i = sectionIndex()) { const list = sections(snap).
 const frozenHint = (name?: string) => `${name ? `«${name}»` : "La sezione"} è bloccata: Sblocca la sezione per modificarla`;
 function unhook(from: number, name = nextName(st.song, st.song.bars[from].section)) { const b = st.song.bars[from]; delete b.link; delete b.frozen; b.section = name; }
 /** Segna le tracce che l'occorrenza che comincia a `from` tiene a parte. */
-function markApart(song: Song, from: number, ids: string[]) { const b = song.bars[from]; b.apart = [...new Set([...(b.apart ?? []), ...ids])]; }
+function markApart(song: Song, from: number, ids: string[]) { ids = ids.filter(Boolean); if (!ids.length) return; const b = song.bars[from]; b.apart = [...new Set([...(b.apart ?? []), ...ids])]; }
 /**
  * Esegue `fn` solo per l'occorrenza sotto il cursore. "full" la sgancia dalle altre e le dà un nome suo; "tracks" la lascia collegata
  * e tiene a parte la traccia corrente. Tutto in un solo passo annullabile; se `fn` fallisce il brano resta com'era.
@@ -525,7 +556,8 @@ function markApart(song: Song, from: number, ids: string[]) { const b = song.bar
 export function editOnlyHere(label: string, fn: () => void, mode: "full" | "tracks" = "full"): void {
   const bar = st.cur.bar, b = blocks(st.song).find(x => bar >= x.from && bar <= x.to);
   if (!b?.link) return edit(label, fn);
-  if (isFrozen(st.song, bar)) { st.hint = frozenHint(b.name); return refresh(); }
+  if (isFrozen(st.song, bar)) { st.hint = rejected = frozenHint(b.name); return refresh(); }
+  ensureIds(st.song);
   const before = sync(), ids = [track().id];
   try { edit(label, () => { if (mode === "full") unhook(b.from); else markApart(st.song, b.from, ids); fn(); }); }
   catch { sync(); st.song = restore(before, st.song); clamp(); refresh(true); st.hint = "Modifica non riuscita: il brano è rimasto com'era"; refresh(); }
@@ -534,8 +566,9 @@ export function editOnlyHere(label: string, fn: () => void, mode: "full" | "trac
 export function detachTracks(bar: number, tracks: number[]) {
   const b = blocks(st.song).find(x => bar >= x.from && bar <= x.to);
   if (!b?.link) { st.hint = "Questa sezione non è collegata: non c'è nulla da sganciare"; return refresh(); }
-  if (isFrozen(st.song, bar)) { st.hint = frozenHint(b.name); return refresh(); }
-  const ids = tracks.map(i => st.song.tracks[i]?.id).filter(Boolean);
+  if (isFrozen(st.song, bar)) { st.hint = rejected = frozenHint(b.name); return refresh(); }
+  ensureIds(st.song);
+  const ids = tracks.map(i => st.song.tracks[i]?.id).filter(Boolean) as string[];
   edit("Sgancia tracce da questa occorrenza", () => markApart(st.song, b.from, ids));
 }
 /** Prepara la prossima modifica perché valga solo per l'occorrenza sotto il cursore; un secondo comando uguale la disarma. */

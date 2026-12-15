@@ -46,10 +46,12 @@ function partsOf(snap: Song, b: Block): Map<string, string> {
   });
   return out;
 }
-/** Contenuto di una sezione in una fotografia, senza le tracce che l'occorrenza tiene a parte. */
-function content(snap: Song, b: Block): string {
+/** Contenuto di una sezione in una fotografia, senza le tracce che l'occorrenza tiene a parte. `only` limita il confronto a certe tracce. */
+function content(snap: Song, b: Block, only?: Set<string>): string {
   let s = "";
-  for (const [k, v] of partsOf(snap, b)) s += `${k}=${v}|`;
+  const parts = [...partsOf(snap, b)].filter(([k]) => !only || k === "" || only.has(k));
+  if (only) parts.sort((a, c) => (a[0] < c[0] ? -1 : 1));
+  for (const [k, v] of parts) s += `${k}=${v}|`;
   return s;
 }
 
@@ -221,19 +223,36 @@ export function isFrozen(song: Song, bar: number): Block | null {
 export function frozenViolation(before: Song, after: Song): { name: string; from: number } | null {
   const was = frozenBlocks(before);
   if (!was.length) return null;
-  const byLink = new Map<string, string>(), all = new Set<string>();
-  for (const b of was) { const c = content(before, b); all.add(c); if (b.link) byLink.set(b.link, c); }
+  // aggiungere, togliere o spostare una traccia non cambia la sezione: si confrontano solo le tracce che ci sono prima e dopo
+  const ids = new Set(before.tracks.map(t => t.id).filter(id => after.tracks.some(t => t.id === id)));
+  const same = before.tracks.length === after.tracks.length && before.tracks.every((t, i) => t.id === after.tracks[i].id) ? undefined : ids;
+  const byLink = new Map<string, Set<string>>(), all = new Set<string>();
+  for (const b of was) { const c = content(before, b, same); all.add(c); if (b.link) byLink.set(b.link, (byLink.get(b.link) ?? new Set()).add(c)); }
   const now = blocks(after), still = new Set(frozenBlocks(after, now));
   for (const b of now) {
-    const c = content(after, b), expected = b.link ? byLink.get(b.link) : undefined;
-    if (expected !== undefined) { if (c !== expected) return { name: b.name ?? "", from: b.from }; }
+    const c = content(after, b, same), expected = b.link ? byLink.get(b.link) : undefined;
+    // le occorrenze di una definizione possono differire per le tracce tenute a parte: vale uno qualunque dei contenuti che aveva
+    if (expected) { if (!expected.has(c)) return { name: b.name ?? "", from: b.from }; }
     else if (still.has(b) && !all.has(c)) return { name: b.name ?? "", from: b.from };
   }
   // una definizione bloccata che sparisce lo fa per intero: se resta qualche sezione che prima non c'era, qualcuno ne ha tolto un pezzo
-  const present = new Set(now.map(b => content(after, b))), known = new Set(blocks(before).map(b => content(before, b)));
+  const present = new Set(now.map(b => content(after, b, same))), known = new Set(blocks(before).map(b => content(before, b, same)));
   for (const b of was) {
-    if (present.has(content(before, b))) continue;
-    if (now.some(x => !known.has(content(after, x)))) return { name: b.name ?? "", from: b.from };
+    if (present.has(content(before, b, same))) continue;
+    if (now.some(x => !known.has(content(after, x, same)))) return { name: b.name ?? "", from: b.from };
+  }
+  return null;
+}
+/**
+ * Un'occorrenza collegata con una traccia tenuta a parte non può cambiare numero di battute da sola: le altre non saprebbero
+ * a quale battuta corrisponde il contenuto a parte. Rende il nome della sezione se le occorrenze di un gruppo, dopo la modifica, hanno lunghezze diverse.
+ */
+export function apartResize(song: Song): string | null {
+  const groups = new Map<string, Block[]>();
+  for (const b of blocks(song)) if (b.link) groups.set(b.link, [...(groups.get(b.link) ?? []), b]);
+  for (const list of groups.values()) {
+    if (!list.some(b => song.bars[b.from].apart?.length)) continue;
+    if (list.some(b => b.to - b.from !== list[0].to - list[0].from)) return list[0].name ?? "";
   }
   return null;
 }

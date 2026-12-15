@@ -221,6 +221,8 @@ export function replaceWithPayload(song: Song, p: Payload, sel: Selection, opts:
   const tracks = resolveScope(song, sel.scope, opts.current ?? 0);
   const prep = prepare(song, p, sel.from.bar, tracks);
   if (!prep.ok) return prep;
+  const span = prep.cuts.length - 1, chosen = sel.to.bar - sel.from.bar + 1;
+  if (span > chosen) return { ok: false, diagnostics: [{ code: "too-few-measures", message: `Il contenuto occupa ${span} battute e la selezione ne copre ${chosen}: seleziona più battute, così non si scrive fuori dalla selezione` }] };
   const cleared = clearRange(song, tracks, sel.from, sel.to, opts.voice);
   if (!cleared.ok) return cleared;
   // quanto tempo svuotato segue la fetta `i`, battuta per battuta

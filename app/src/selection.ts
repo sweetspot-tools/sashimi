@@ -36,8 +36,8 @@ export function reduce(sel: Selection): Selection {
 }
 
 /** Le battute strutturali da `from` a `to`, per tutte le tracce dell'ambito: l'unico modo di avere il livello "measure". */
-export function selectStructuralMeasure(from: number, to: number, scope: TrackScope): Selection {
-  return { level: "measure", from: { bar: from, tick: 0 }, to: { bar: to, tick: 0 }, scope };
+export function selectStructuralMeasure(from: number, to: number, scope: TrackScope, endTick = 0): Selection {
+  return { level: "measure", from: { bar: from, tick: 0 }, to: { bar: to, tick: endTick }, scope };
 }
 
 /** Gruppi irregolari di una voce: movimenti consecutivi con lo stesso rapporto, a blocchi di `tup[0]`. Intervalli in tick. */

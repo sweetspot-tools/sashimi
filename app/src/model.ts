@@ -130,6 +130,9 @@ export const drumName = (m: number) => DRUM_KIT.find(d => d[0] === m)?.[1] ?? `P
 
 export const TRACK_COLORS = ["#7b5cc4", "#d9705a", "#3f8fb5", "#c99a2e", "#4d9a6a", "#b8578f"];
 
+/** Dà un id alle tracce che non ne hanno, per esempio quelle lette da un file. */
+export function ensureIds(song: Song) { for (const t of song.tracks) t.id ||= Math.random().toString(36).slice(2, 10); }
+
 export function newTrack(kind: Track["kind"], name: string, bars: number, color: string): Track {
   return {
     id: Math.random().toString(36).slice(2, 10), name, kind, color, capo: 0, show: kind === "keys" ? "staff" : "both", volume: 80, pan: 0,

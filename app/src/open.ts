@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import * as S from "./state";
 import { st } from "./state";
-import { Song } from "./model";
+import { Song, ensureIds } from "./model";
 import { linkTwins } from "./sections";
 import { confirmDialog, message } from "./dialogs";
 import { player } from "./player";
@@ -14,6 +14,7 @@ export function load(o: Opened) {
   if (player.playing) player.stop();
   player.loop = null;
   if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
+  ensureIds(o.song);
   Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, dirty: false, file: { name: o.name, format: o.format, issues: o.issues }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.refresh(true);
