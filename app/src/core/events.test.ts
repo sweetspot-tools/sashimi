@@ -47,4 +47,14 @@ describe("event extraction", () => {
     extractEvents([measure()], [input]);
     expect(JSON.stringify(input)).toBe(before);
   });
+  it("a tie does not jump over an empty measure", () => {
+    const r = extractEvents([measure(), measure(), measure()], [[v(q, q, q, q)], [], [v([q, "tie"], q, q, q)]]);
+    expect(r.events[0][3].len).toEqual(rat(1, 4));
+    expect(r.events[2][0]).toMatchObject({ start: rat(0), len: rat(1, 4) });
+  });
+  it("a tie from an underfilled measure sounds as a new event and does not stretch the first", () => {
+    const r = extractEvents([measure(), measure()], [[v(q, q)], [v([q, "tie"], q, q, q)]]);
+    expect(r.events[0][1].len).toEqual(rat(1, 4));
+    expect(r.events[1][0].start).toEqual(rat(0));
+  });
 });

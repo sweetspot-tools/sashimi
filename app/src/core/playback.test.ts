@@ -77,6 +77,21 @@ describe("toOccurrences", () => {
     expect(toOccurrences(s)).toEqual(legacy(s));
   });
 
+  it("a repeat that starts in one section and ends in the next plays like the previous expansion", () => {
+    const s = demoSong();
+    s.bars[0].repeatStart = true; s.bars[2].section = "Ponte"; s.bars[3].repeatEnd = 2;
+    const bars = toOccurrences(s).map(o => o.bar);
+    expect(bars.slice(0, 8)).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
+    expect(toOccurrences(s)).toEqual(legacy(s));
+  });
+
+  it("a second ending that opens a new section is still played", () => {
+    const s = demoSong();
+    s.bars[0].repeatStart = true; s.bars[1].repeatEnd = 2; s.bars[1].ending = [1]; s.bars[2].ending = [2]; s.bars[2].section = "Finale";
+    expect(toOccurrences(s)).toEqual(legacy(s));
+    expect(toOccurrences(s).map(o => o.bar).slice(0, 5)).toEqual([0, 1, 0, 2, 3]);
+  });
+
   it("a very long song is not cut at 5000 bars", () => {
     const s = demoSong();
     s.bars[0].repeatStart = true; s.bars[s.bars.length - 1].repeatEnd = 2000;

@@ -92,11 +92,17 @@ export function remap(t: Track, to: { kind: Track["kind"]; capo: number }, rows:
     }
     lost += N.filter((_, i) => !at[i]).length;
     // una nota che non si può suonare resta, con la stessa altezza sulla corda più vicina, e viene segnalata
+    const used = new Set<number>(at.flatMap(p => (p ? [p.s] : [])));
     const keep = (n: Beat["notes"][0]): Pos => {
       const m = midiOf(t, n);
-      if (!isFretted) return { s: rows.length - 1, f: m };
-      let best = 0, worst = Infinity;
-      rows.forEach((r, s) => { const f = m - r.m - to.capo, miss = f < 0 ? -f : f > 24 ? f - 24 : 0; if (miss < worst) { worst = miss; best = s; } });
+      if (!isFretted) return { s: Math.max(0, rows.length - 1), f: m };
+      // una corda libera se c'è, altrimenti la più vicina: con più note che corde due note dividono una corda
+      let best = -1, worst = Infinity;
+      for (const free of [true, false]) {
+        rows.forEach((r, s) => { const f = m - r.m - to.capo, miss = f < 0 ? -f : f > 24 ? f - 24 : 0; if ((!free || !used.has(s)) && miss < worst) { worst = miss; best = s; } });
+        if (best >= 0) break;
+      }
+      used.add(best);
       return { s: best, f: m - rows[best].m - to.capo };
     };
     return { ...beat, notes: N.map((n, i) => ({ ...n, ...(at[i] ?? keep(n)) })).sort((a, c) => c.s - a.s) };
@@ -145,7 +151,7 @@ export function trackDialog(index: number | null) {
         ${ins.kind === "drums" ? "" : `<label class="f"><span>Chiave</span><select data-k="clef">${([["G8", "Violino, ottava sotto"], ["G", "Violino"], ["F8", "Basso, ottava sotto"], ["F", "Basso"]] as [Clef, string][]).map(([v, l]) => `<option value="${v}"${v === clef ? " selected" : ""}>${l}</option>`).join("")}</select></label>`}
         ${retuned && hasNotes ? `<label class="f"><span>Note scritte</span><select data-k="mode"><option value="pitch"${mode === "pitch" ? " selected" : ""}>Mantieni l'altezza, adatta i tasti</option><option value="frets"${mode === "frets" ? " selected" : ""}>Mantieni i tasti, cambia l'altezza</option></select></label>` : ""}
         <p class="note">Suono usato in riproduzione: ${SOUND[ins.kind]}.</p>
-        ${r && (r.moved || r.lost || r.changed) ? `<p class="note ${r.lost ? "warn" : ""}" role="status">${[r.changed ? `${r.changed} note cambiano ${mode === "frets" ? "altezza" : "tasto"}` : "", r.moved ? `${r.moved} passano a un'altra corda alla stessa altezza` : "", r.lost ? `${r.lost} restano nel brano ma non sono suonabili su questo strumento` : ""].filter(Boolean).join(", ")}.</p>` : ""}
+        ${r && (r.moved || r.lost || r.changed) ? `<p class="note ${r.lost ? "warn" : ""}" role="status">${[r.changed ? `${r.changed} note cambiano ${mode === "frets" ? "altezza" : "tasto"}` : "", r.moved ? `${r.moved} passano a un'altra corda alla stessa altezza` : "", r.lost ? `${r.lost} restano nel brano ma non sono suonabili su questo strumento, segnate con un tasto fuori misura` : ""].filter(Boolean).join(", ")}.</p>` : ""}
       </div></div><div class="actions">${old ? `<button type="button" class="del" data-remove data-k="remove"${st.song.tracks.length < 2 ? ` disabled title="Un brano ha sempre almeno una traccia"` : ""}>Elimina traccia</button>` : ""}<button type="button" data-x data-k="x">Annulla</button><button type="button" class="primary" data-ok data-k="ok">${old ? "Applica" : `Aggiungi ${ins.label.toLowerCase()}`}</button></div>`;
     const list = d.querySelector(".tstrings");
     if (list) list.scrollTop = top;

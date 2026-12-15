@@ -91,4 +91,13 @@ describe("clock", () => {
       expect(o.t1 - o.t0).toBeCloseTo(old[i].dur, 6);
     });
   });
+
+  it("a tempo after an internal repeat lands on its written bar, not on the written offset", () => {
+    const song = demoSong();
+    song.bars = song.bars.slice(0, 4).map(b => ({ ...b, tempo: undefined, section: undefined, link: undefined }));
+    song.tracks.forEach(t => { t.bars = t.bars.slice(0, 4); });
+    song.bars[0].tempo = 120; song.bars[0].repeatStart = true; song.bars[1].repeatEnd = 2; song.bars[2].tempo = 60;
+    const score = fromSong(song), c = withClock(compile(score), score.tempo), old = performance_(song);
+    expect(c.occurrences.map(o => o.t0)).toEqual(old.map(o => o.start));
+  });
 });

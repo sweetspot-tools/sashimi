@@ -20,8 +20,10 @@ export function extractEvents(measures: Measure[], voices: Voice[][]): { events:
   // per ogni indice di voce: eventi che finiscono dove la voce è arrivata, pronti a essere prolungati da una legatura
   const open = new Map<number, { ev: NoteEvent; note: Note }[]>();
   measures.forEach((m, mi) => {
-    const cap = performed(m);
-    (voices[mi] ?? []).forEach((voice, vi) => {
+    const cap = performed(m), here = voices[mi] ?? [];
+    // una legatura non salta una misura in cui la voce non c'è
+    for (const vi of [...open.keys()]) if (vi >= here.length) open.delete(vi);
+    here.forEach((voice, vi) => {
       let pos: Rat = ZERO;
       for (const beat of voice.beats) {
         const len = lengthOf(beat.len), prev = open.get(vi) ?? [], next: { ev: NoteEvent; note: Note }[] = [];
@@ -39,6 +41,8 @@ export function extractEvents(measures: Measure[], voices: Voice[][]): { events:
         open.set(vi, next);
         pos = add(pos, len);
       }
+      // una voce che finisce prima della fine della misura lascia una pausa: la legatura non la attraversa
+      if (cmp(pos, cap) < 0) open.delete(vi);
     });
   });
   return { events, diagnostics };

@@ -1,4 +1,6 @@
 // Operazioni sull'ordine delle sezioni: non copiano mai il contenuto, tranne variazione e distacco, che lo copiano per intero.
+import { compile } from "./compile";
+import { add, cmp, sub, type Rat } from "./rational";
 import { diag, type Diagnostic } from "./diagnostics";
 import { forkScore } from "./groups";
 import type { Id, Result, Score, SectionDef, SectionInstance, Voice } from "./types";
@@ -7,10 +9,33 @@ const fail = (message: string, code = "INSTANCE_UNKNOWN"): Result<never> => ({ o
 const at = (s: Score, id: Id) => s.arrangement.findIndex(i => i.id === id);
 const done = (score: Score): Result<Score> => ({ ok: true, value: score });
 
-/** I marcatori globali restano alla loro posizione nell'arrangiamento: dopo un riordino puntano all'istanza che occupa quel posto. */
+/** Inizio e durata di ogni istanza sull'asse globale, misurati sul primo gruppo. */
+function spans(s: Score): { id: Id; start: Rat; len: Rat }[] {
+  const g = s.groups[0]?.id, out = new Map<Id, { id: Id; start: Rat; end: Rat }>();
+  for (const o of compile(s).occurrences) {
+    if (o.groupId !== g) continue;
+    const id = o.instancePath[0], end = add(o.start, o.len), cur = out.get(id);
+    out.set(id, cur ? { ...cur, end: cmp(end, cur.end) > 0 ? end : cur.end } : { id, start: o.start, end });
+  }
+  return s.arrangement.flatMap(i => (out.has(i.id) ? [{ id: i.id, start: out.get(i.id)!.start, len: sub(out.get(i.id)!.end, out.get(i.id)!.start) }] : []));
+}
+
+/**
+ * I marcatori globali restano alla loro posizione sull'asse globale: dopo un riordino, una copia o una cancellazione
+ * puntano all'istanza che ora copre quella posizione. Oltre la fine finiscono alla fine dell'ultima istanza.
+ * Un marcatore su un'istanza sconosciuta non si tocca.
+ */
 function withGlobalMarkersInPlace(before: Score, after: Score): Score {
-  const slots = before.markers.map(m => Math.max(0, before.arrangement.findIndex(i => i.id === m.position.segment)));
-  after.markers = after.markers.map((m, k) => ({ ...m, position: { ...m.position, segment: after.arrangement[Math.min(slots[k], after.arrangement.length - 1)]?.id ?? m.position.segment } }));
+  const was = spans(before), now = spans(after);
+  if (!now.length) return after;
+  after.markers = after.markers.map(m => {
+    const from = was.find(x => x.id === m.position.segment);
+    if (!from) return m;
+    const abs = add(from.start, m.position.offset);
+    const into = now.find(x => cmp(abs, x.start) >= 0 && cmp(abs, add(x.start, x.len)) < 0) ?? now[now.length - 1];
+    const offset = cmp(abs, add(into.start, into.len)) >= 0 ? into.len : sub(abs, into.start);
+    return { ...m, position: { segment: into.id, offset } };
+  });
   return after;
 }
 

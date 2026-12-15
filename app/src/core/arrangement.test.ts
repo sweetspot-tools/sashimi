@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deleteInstance, detachFully, detachTracks, duplicateAsVariation, instancePath, linkedDuplicate, moveInstance, swapInstances, unusedSections, assertNoNesting } from "./arrangement";
-import { score1 } from "./fixtures";
+import { build, score1 } from "./fixtures";
+import { rat } from "./rational";
 import { addTrack } from "./groups";
 import type { Id, Result, Score, Track } from "./types";
 
@@ -84,5 +85,24 @@ describe("arrangement operations", () => {
     const d = { ...s.sections[0], instances: [{ id: "i:in" }] };
     expect(assertNoNesting(d).map(x => x.code)).toEqual(["SECTION_NESTING"]);
     expect(assertNoNesting(s.sections[0])).toEqual([]);
+  });
+  it("a global marker keeps its position on the global axis when sections have different lengths", () => {
+    const bars = (n: number): [number, number][] => Array.from({ length: n }, () => [4, 4] as [number, number]);
+    const u = build([{ "g:A": { bars: bars(1) } }, { "g:A": { bars: bars(3) } }, { "g:A": { bars: bars(1) } }]);
+    u.markers.push({ id: "mk:g" as Id, name: "G", position: { segment: "i:2" as Id, offset: rat(0) } });
+    const v = ok(moveInstance(u, "i:1" as Id, 2));
+    expect(v.arrangement.map(i => i.id)).toEqual(["i:0", "i:2", "i:1"]);
+    expect(v.markers[0].position).toEqual({ segment: "i:1", offset: rat(2) });
+  });
+  it("a global marker whose instance is deleted lands on the instance that now covers its position", () => {
+    const u = build([{ "g:A": { bars: [[4, 4], [4, 4]] } }, { "g:A": { bars: [[4, 4]] } }]);
+    u.markers.push({ id: "mk:g" as Id, name: "G", position: { segment: "i:0" as Id, offset: rat(1, 2) } });
+    const v = ok(deleteInstance(u, "i:0" as Id));
+    expect(v.markers[0].position.segment).toBe("i:1");
+  });
+  it("a marker on an unknown instance is left alone", () => {
+    const u = build([{ "g:A": { bars: [[4, 4]] } }, { "g:A": { bars: [[4, 4]] } }]);
+    u.markers.push({ id: "mk:g" as Id, name: "G", position: { segment: "i:gone" as Id, offset: rat(0) } });
+    expect(ok(moveInstance(u, "i:0" as Id, 1)).markers[0].position.segment).toBe("i:gone");
   });
 });

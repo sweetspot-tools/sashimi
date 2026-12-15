@@ -1,7 +1,8 @@
 // Adattatore: porta il brano del prototipo, una griglia di battute unica, nel modello della specifica 001.
 import { Beat as SongBeat, Q, Song, barTicks, midiOf } from "../model";
 import { blocks } from "../sections";
-import { makeIdGen } from "./ids";
+import { expandFlow } from "./flow";
+import { makeIdGen, type Id } from "./ids";
 import { ZERO, add, rat, type Length, type Rat } from "./rational";
 import type { Beat, Measure, Score, SectionDef, SectionInstance, TempoEvent, Voice } from "./types";
 
@@ -18,10 +19,21 @@ export function fromSong(song: Song, ids = makeIdGen("c")): Score {
     const inst: SectionInstance = { id: ids("i"), defId: known?.id ?? ids("s") };
     arrangement.push(inst);
     let at: Rat = ZERO;
+    // posizione eseguita della prima passata di ogni battuta: un evento di tempo sta sull'asse eseguito, non su quello scritto
+    const flow = expandFlow(song.bars.slice(block.from, block.to + 1).map((b, k): Measure => ({
+      id: `b${k}` as Id, ts: [...b.ts], kind: "ordinary",
+      ...(b.repeatStart ? { repeatStart: true } : {}), ...(b.repeatEnd ? { repeatEnd: b.repeatEnd } : {}), ...(b.ending ? { ending: [...b.ending] } : {}),
+    }))), firstAt = new Map<number, Rat>();
+    let run: Rat = ZERO;
+    for (const o of flow.order) {
+      if (!firstAt.has(o.index)) firstAt.set(o.index, run);
+      const b = song.bars[block.from + o.index];
+      run = add(run, rat(barTicks(b), 4 * Q));
+    }
     const measures: Measure[] = [], content: SectionDef["content"] = Object.fromEntries(tracks.map(t => [t.id, {}]));
     for (let i = block.from; i <= block.to; i++) {
       const bar = song.bars[i];
-      if (bar.tempo) tempo.push({ id: ids("e"), segment: arrangement.length - 1, offset: at, bpm: bar.tempo, transition: { kind: "step" } });
+      if (bar.tempo) tempo.push({ id: ids("e"), segment: arrangement.length - 1, offset: firstAt.get(i - block.from) ?? at, bpm: bar.tempo, transition: { kind: "step" } });
       at = add(at, rat(barTicks(bar), 4 * Q));
       if (known) continue;
       const m: Measure = { id: ids("m"), ts: [...bar.ts], kind: "ordinary" };
