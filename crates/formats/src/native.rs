@@ -1,6 +1,13 @@
 //! The native `.score` container: a zip with `meta.json`, `current.json` and `opaque.json`.
 //! Input is untrusted. Nothing is ever extracted to disk, every read is bounded, and names are matched against an allow-list.
-//! History entries are added by a later task; the exact container stays provisional until the storage prototype reports.
+//!
+//! Versioned documents add two entries, fixed by the storage prototype (`examples/history_proto.rs`, 200 edits, window 4 + current):
+//! `history/pack`, a git pack of the retained revisions stored without zip compression because a pack is already zlib-compressed
+//! (deflating it again saved 65 bytes of 20 kB), and `history/meta.json` with the head, the shallow boundary (the oldest commit
+//! kept, whose parents are not in the pack) and the pack's SHA-256. A reader hashes the pack before it parses it, and never
+//! treats the entries as a repository: no configuration, hook or filter in the file is ever read, run or extracted.
+//! Measured: 204,896 bytes in all (184,798 without history, 19,703 for five revisions), save p95 51 ms with git as the measuring tool.
+//! `current.json` stays uncompressed so opening is a direct read; it is most of the file.
 
 use crate::{MAX_BYTES, Result};
 use serde::{Deserialize, Serialize};
