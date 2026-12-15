@@ -300,13 +300,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/model.ts app/src/sections.ts app/src/state.ts app/src/commands.ts app/src/newscore.ts app/src/track.ts app/src/sections.test.ts app/src/state.test.ts`; `feat: edit only this occurrence with per-track detachment`.
 
 ### Task 26: Undo boundaries restore selection and caret
+**Evidence:** commit 701551f
 **Files:** Modify `app/src/state.ts` (`st.undo`/`st.redo` entries, `swap`, `edit`). Test `app/src/state.test.ts`. Spec: Atomicity, undo, and diagnostics.
 **Interfaces:** Produces undo entries `{ song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; label: string }`.
-- [ ] **Step 1: Write the failing tests**: `undo restores the selection anchor` (anchor on bars 1..2, `clearSelection()`, `undo()`: `st.anchor` equals the old anchor and `st.cur` equals the old caret); `redo replays the stored result without reading the current selection` (change the selection between undo and redo: redo gives the original song); `a rejected command leaves undo and redo stacks untouched` (frozen rejection from Task 22); `each of clear, insert paste, block insert, swap and freeze is exactly one undo record`.
-- [ ] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `expected null to deeply equal {...}`.
-- [ ] **Step 3: Implement** the new entry shape in `edit()` and `swap()`; `swap` restores `anchor` instead of `st.anchor = null`.
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts`; `feat: undo restores selection and caret`.
+- [x] **Step 1: Write the failing tests**: `undo restores the selection anchor` (anchor on bars 1..2, `clearSelection()`, `undo()`: `st.anchor` equals the old anchor and `st.cur` equals the old caret); `redo replays the stored result without reading the current selection` (change the selection between undo and redo: redo gives the original song); `a rejected command leaves undo and redo stacks untouched` (frozen rejection from Task 22); `each of clear, insert paste, block insert, swap and freeze is exactly one undo record`.
+- [x] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `expected null to deeply equal {...}`.
+- [x] **Step 3: Implement** the new entry shape in `edit()` and `swap()`; `swap` restores `anchor` instead of `st.anchor = null`.
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts`; `feat: undo restores selection and caret`.
 
 ### Task 27: Keyboard reachability of every editing command
 **Files:** Create `app/e2e/keyboard.mjs` (Playwright script). Modify `app/src/commands.ts` (keys and labels). Spec: Keyboard-first requirement.
