@@ -299,6 +299,7 @@ pub fn usage_report(entries: &[Candidate]) -> Usage;                       // to
 
 ### Task 15: Crash recovery states
 **Spec sections:** Recovery.
+**Evidence:** commit 7adb3ee
 **Files:** Create `crates/formats/src/recovery.rs`, `app/src/recovery.ts`; Modify `app/src/state.ts` (hook after `edit`), `app/src/open.ts` (offer on open); Test `crates/formats/tests/recovery.rs`, `app/src/recovery.test.ts`
 **Interfaces:** Consumes `fsio::write_atomic`, `native::pack`. Produces
 ```rust
@@ -312,11 +313,11 @@ impl Ring { pub fn capture(&mut self, doc: &NativeDoc, now: SystemTime) -> io::R
 ```ts
 export function shouldCapture(changedSince: number | null, lastCapture: number | null, now: number, intervalMs?: number): boolean; // default 120_000
 ```
-- [ ] **Step 1: Write the failing tests**: Rust `keeps_three_rotating_states` (fourth capture drops the oldest); `entries_survive_until_closure_after_clean_save` (save alone keeps them, save plus closure deletes them); `leftovers_are_offered_on_reopen`; `purge_after_30_days_only`; `recovery_is_never_a_revision` (no entry appears in any history listing, trivial until Task 20, asserted on the `Ring` API surface); TS `captures_only_after_two_minutes_of_changed_work` (`shouldCapture(0, null, 119_999)` false, `120_000` true); `no_capture_without_changes`; `no_second_capture_inside_interval`.
-- [ ] **Step 2: Run test to verify it fails** (`cargo test --test recovery`; `pnpm --dir app test -- recovery`)
-- [ ] **Step 3: Implement `Ring`, `Policy::default`, `shouldCapture`**; a recovered document is opened with a "recovered" flag consumed by Task 18 (`Kind::Recovered`).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: rotating crash recovery in application state`)
+- [x] **Step 1: Write the failing tests**: Rust `keeps_three_rotating_states` (fourth capture drops the oldest); `entries_survive_until_closure_after_clean_save` (save alone keeps them, save plus closure deletes them); `leftovers_are_offered_on_reopen`; `purge_after_30_days_only`; `recovery_is_never_a_revision` (no entry appears in any history listing, trivial until Task 20, asserted on the `Ring` API surface); TS `captures_only_after_two_minutes_of_changed_work` (`shouldCapture(0, null, 119_999)` false, `120_000` true); `no_capture_without_changes`; `no_second_capture_inside_interval`.
+- [x] **Step 2: Run test to verify it fails** (`cargo test --test recovery`; `pnpm --dir app test -- recovery`)
+- [x] **Step 3: Implement `Ring`, `Policy::default`, `shouldCapture`**; a recovered document is opened with a "recovered" flag consumed by Task 18 (`Kind::Recovered`).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: rotating crash recovery in application state`)
 
 ### Task 16: Application lock and external-change guard
 **Spec sections:** Remote behavior (last paragraph); Native working copies (external source changes).
