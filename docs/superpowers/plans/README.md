@@ -27,5 +27,20 @@ Execution uses `superpowers:executing-plans` or
 
 ## Index
 
-| Plan | Spec | Status |
-| --- | --- | --- |
+Counts come from the checkboxes. Regenerate them after each task.
+
+| Plan | Spec | Tasks | Done | Partial | Open |
+| --- | --- | --- | --- | --- | --- |
+| [000 Test Infrastructure](2026-12-15-000-test-infrastructure.md) | none | 2 | 2 | 0 | 0 |
+| [001 Fundamental Musical Model](2026-12-15-001-musical-model.md) | docs/specs/001-musical-model.md | 21 | 4 | 1 | 16 |
+| [002 Editing Operations](2026-12-15-002-editing-operations.md) | docs/specs/002-editing-operations.md | 27 | 7 | 0 | 20 |
+| [003 File Lifecycle and Compatibility](2026-12-15-003-file-lifecycle-and-compatibility.md) | docs/specs/003-file-lifecycle-and-compatibility.md | 23 | 3 | 1 | 19 |
+| [004 Experiments](2026-12-15-004-experiments.md) | docs/specs/004-experiments.md | 16 | 0 | 0 | 16 |
+| [005 History, Review, and Asynchronous Collaboration](2026-12-15-005-history-review-and-collaboration.md) | docs/specs/005-history-review-and-collaboration.md | 17 | 2 | 1 | 14 |
+| [006 Workspace, Notation Presentation and Layout](2026-12-15-006-workspace-notation-and-layout.md) | docs/specs/006-workspace-notation-and-layout.md | 22 | 7 | 0 | 15 |
+| [007 Playback, MIDI, and Tempo-Map Export](2026-12-15-007-playback-midi-and-tempo-map-export.md) | docs/specs/007-playback-midi-and-tempo-map-export.md | 19 | 2 | 0 | 17 |
+| [008 Format Adapters and Round-Trip Compatibility](2026-12-15-008-format-adapters-and-round-trip-compatibility.md) | docs/specs/008-format-adapters-and-round-trip-compatibility.md | 23 | 3 | 0 | 20 |
+| [009 Library and Virtual Projects](2026-12-15-009-library-and-virtual-projects.md) | docs/specs/009-library-and-virtual-projects.md | 21 | 0 | 1 | 20 |
+| [010 Harmonic Guidance](2026-12-15-010-harmonic-guidance.md) | docs/specs/010-harmonic-guidance.md | 15 | 1 | 0 | 14 |
+| [011 AI Assistance](2026-12-15-011-ai-assistance.md) | docs/specs/011-ai-assistance.md | 20 | 1 | 2 | 17 |
+| [012 DAW Link and Synchronization](2026-12-15-012-daw-link-and-synchronization.md) | docs/specs/012-daw-link-and-synchronization.md | 16 | 1 | 0 | 15 |

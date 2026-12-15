@@ -89,10 +89,10 @@ Prototype evidence gates from the spec ("Remaining design work"): semantic-diff 
   - `ids survive undo and redo`: through `edit`, `undo`, `redo` the id of an untouched note is unchanged (Review Focus 4).
   - `stripIds removes ids from pasted beats so a pasted copy gets a new identity`: after paste, `findNote(song, oldId)` still points at the original location only.
   - `snapshot throws at load when a field is missing from the table` is already guaranteed by the `Record<keyof Note, 1>` type: assert `tsc --noEmit` passes.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- ids` fails: module `./ids` not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- ids` fails: module `./ids` not found.
 - [ ] **Step 3: Implement `ensureIds`, `newId` (UUID v4 via `crypto.randomUUID`), `stripIds`, `findNote` in `app/src/history/ids.ts`; extend the snapshot tables.**
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- ids && pnpm --dir app exec tsc --noEmit`.
-- [ ] **Step 5: Commit** — `git add app/src/history app/src/model.ts app/src/snapshot.ts app/src/state.ts app/src/clipboard.ts && git commit -m "feat: stable identities for notes, beats, bars and tracks"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- ids && pnpm --dir app exec tsc --noEmit`.
+- [ ] **Step 5: Commit**: `git add app/src/history app/src/model.ts app/src/snapshot.ts app/src/state.ts app/src/clipboard.ts && git commit -m "feat: stable identities for notes, beats, bars and tracks"`
 
 ### Task 4: Semantic diff (Spec 005 "Comparing musical states")
 **Files:** Create `app/src/history/diff.ts`, `app/src/history/diff.test.ts`
@@ -118,10 +118,10 @@ export function groupChanges(cs: Change[]): ChangeGroup[];
   - `moving a section yields one move on scope meta, not per-bar changes`.
   - `edit in a linked section reports one group` (Review Focus 1): song with `link` shared by two occurrences, edit via `propagate`, `groupChanges(diffSongs(a, b))` has one group whose `changes` cover both occurrences and `link` set.
   - `changing tempo, time signature or repeat count yields scope bar fields "tempo", "ts", "repeatEnd"`.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- diff` fails: module `./diff` not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- diff` fails: module `./diff` not found.
 - [ ] **Step 3: Implement `diffSongs` and `groupChanges` in `app/src/history/diff.ts`.** Skip any bar or cell whose snapshot reference is equal; match entities by `id`, fall back to position only for entities without id. Group by section, then track, then contiguous bars.
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- diff`.
-- [ ] **Step 5: Commit** — `git add app/src/history/diff.ts app/src/history/diff.test.ts && git commit -m "feat: semantic diff over stable identities"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- diff`.
+- [ ] **Step 5: Commit**: `git add app/src/history/diff.ts app/src/history/diff.test.ts && git commit -m "feat: semantic diff over stable identities"`
 
 ### Task 5: Revisions, authors, milestones, filters (Spec 005 "Revision history")
 **Files:** Create `app/src/history/revisions.ts`, `app/src/history/revisions.test.ts`; Modify `app/src/state.ts` (author profile in `prefs`)
@@ -151,10 +151,10 @@ export function summarize(changes: Change[]): string;   // e.g. "3 notes changed
   - `list filters by author, track, section and period` with three revisions.
   - `kind "safety" is created before restore` (hook used by Tasks 8 and 12).
   - `summarize` for a one-fret edit returns a non-empty English string naming section and track.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- revisions` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- revisions` fails: module not found.
 - [ ] **Step 3: Implement `RevisionLog`, `summarize` in `app/src/history/revisions.ts`.** Auto revision on clean close per Spec 003 (the close hook is wired in Task 14; this task provides `commit` only). Author comes from `prefs.author` with default `{ name: "Me" }`.
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- revisions`.
-- [ ] **Step 5: Commit** — `git add app/src/history/revisions.ts app/src/history/revisions.test.ts app/src/state.ts && git commit -m "feat: musical revisions with authors, milestones and filters"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- revisions`.
+- [ ] **Step 5: Commit**: `git add app/src/history/revisions.ts app/src/history/revisions.test.ts app/src/state.ts && git commit -m "feat: musical revisions with authors, milestones and filters"`
 
 ### Task 6: Compare view model (Spec 005 "Comparing musical states")
 **Files:** Create `app/src/history/compare.ts`, `app/src/history/compare.test.ts`; Modify `app/src/render.ts` (draw markers on the canvas score), `app/src/main.ts`
@@ -172,10 +172,10 @@ export function playbackPlan(a: Song, b: Song, mode: "before" | "after" | "alter
   - `every mark carries a glyph and a text label so color is never the only distinction`.
   - `playbackPlan alternate interleaves before and after of the changed bar range, before first`.
   - `comparison is read-only`: `compareOpen(a, b)` does not touch `st.undo` or `st.dirty`.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- compare` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- compare` fails: module not found.
 - [ ] **Step 3: Implement `chooseLayout`, `marksFor`, `playbackPlan` in `app/src/history/compare.ts`; draw glyphs plus text in `render.ts` for the overlay layout; side-by-side renders two `ScoreView` instances (`app/src/view.ts`) with synchronized scroll.** Notation and tablature use the same `Change[]`. Prototype gate: record screenshots and a decision in the spec; fall back to side-by-side only if the overlay proves too complex.
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- compare && pnpm --dir app exec vite build`. Playwright script: open demo song, edit bar 2, open Compare against the previous revision, assert a `[data-mark="~"]` element with text "changed" is present and `st.dirty` is unchanged.
-- [ ] **Step 5: Commit** — `git add app/src/history/compare.ts app/src/history/compare.test.ts app/src/render.ts app/src/main.ts && git commit -m "feat: compare view model with non-color markers"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- compare && pnpm --dir app exec vite build`. Playwright script: open demo song, edit bar 2, open Compare against the previous revision, assert a `[data-mark="~"]` element with text "changed" is present and `st.dirty` is unchanged.
+- [ ] **Step 5: Commit**: `git add app/src/history/compare.ts app/src/history/compare.test.ts app/src/render.ts app/src/main.ts && git commit -m "feat: compare view model with non-color markers"`
 
 ### Task 7: Apply changes with coherence check (Spec 005 "Incoming proposals", "Reverting")
 **Files:** Create `app/src/history/apply.ts`, `app/src/history/apply.test.ts`
@@ -191,10 +191,10 @@ export function validateSong(song: Song): { code: "rhythm" | "dangling" | "struc
   - `applying a change whose target id is absent fails with reason dangling`.
   - `applying a change whose before value no longer matches the base fails with reason stale` (never relocates silently).
   - `validateSong reports rhythm when voiceTicks != barTicks for a closed bar`.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- apply` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- apply` fails: module not found.
 - [ ] **Step 3: Implement `applyChanges`, `validateSong` in `app/src/history/apply.ts`.** All-or-nothing: work on a copy, validate, return the new song only if `validateSong` is empty.
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- apply`.
-- [ ] **Step 5: Commit** — `git add app/src/history/apply.ts app/src/history/apply.test.ts && git commit -m "feat: atomic application of semantic changes"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- apply`.
+- [ ] **Step 5: Commit**: `git add app/src/history/apply.ts app/src/history/apply.test.ts && git commit -m "feat: atomic application of semantic changes"`
 
 ### Task 8: Revert with dependency expansion (Spec 005 "Reverting")
 **Files:** Create `app/src/history/revert.ts`, `app/src/history/revert.test.ts`
@@ -213,10 +213,10 @@ export function commitRevert(log: RevisionLog, plan: RevertPlan & { ok: true }, 
   - `restoring a change that would leave a voice with the wrong duration is rejected atomically` (`ok: false`, current song untouched, Review Focus 2).
   - `reverting one occurrence of a linked section reverts all linked occurrences or is refused, never one only` (Review Focus 1).
   - `a safety revision of kind "safety" is committed before the revert revision`.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- revert` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- revert` fails: module not found.
 - [ ] **Step 3: Implement `planRevert`, `commitRevert` in `app/src/history/revert.ts`.** Dependency expansion algorithm to be fixed by the dependency-expansion prototype named in the spec; this task implements the rule "add changes until `validateSong` is empty, bounded by the diff, else reject".
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- revert`.
-- [ ] **Step 5: Commit** — `git add app/src/history/revert.ts app/src/history/revert.test.ts && git commit -m "feat: revert as a new revision with dependency expansion"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- revert`.
+- [ ] **Step 5: Commit**: `git add app/src/history/revert.ts app/src/history/revert.test.ts && git commit -m "feat: revert as a new revision with dependency expansion"`
 
 ### Task 9: Comments and discussion threads (Spec 005 "Comments and discussions")
 **Files:** Create `app/src/history/comments.ts`, `app/src/history/comments.test.ts`; Modify `app/src/model.ts` (add `comments?: ThreadStore` to `Song`), `app/src/snapshot.ts` (copy comments), the export paths (`app/src/audio.ts` and any print or MIDI writer must ignore it)
@@ -243,10 +243,10 @@ export function stripForExport(song: Song): Song;
   - `owner removal leaves a tombstone audit entry; author removal leaves a delete entry`.
   - `resolve then reopen alternates state and appends audit entries in order`.
   - `stripForExport removes all threads` and the MIDI and score-print entry points receive the stripped song (`expect(exported.comments).toBeUndefined()`).
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- comments` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- comments` fails: module not found.
 - [ ] **Step 3: Implement the functions above in `app/src/history/comments.ts`.** Threads live in the song and travel in snapshots, so an undo of a musical edit never deletes a comment (comments are not recorded in `st.undo`).
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- comments`.
-- [ ] **Step 5: Commit** — `git add app/src/history/comments.ts app/src/history/comments.test.ts app/src/model.ts app/src/snapshot.ts && git commit -m "feat: anchored comment threads with audit and export exclusion"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- comments`.
+- [ ] **Step 5: Commit**: `git add app/src/history/comments.ts app/src/history/comments.test.ts app/src/model.ts app/src/snapshot.ts && git commit -m "feat: anchored comment threads with audit and export exclusion"`
 
 ### Task 10: Roles, collaboration modes, and semantic authorization (Spec 005 "Whole-composition permissions", "Remote collaboration modes")
 **Files:** Create `app/src/history/permissions.ts`, `app/src/history/permissions.test.ts`
@@ -268,10 +268,10 @@ export function validateIncoming(pkg: { changes: Change[]; comments: boolean }, 
   - `view role may do nothing but read`.
   - `enforcementFor arbitrary remote reports serverSide false with the limitation text`.
   - `no Role value or Action refers to a section or track` (type-level: `Role` has exactly four members).
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- permissions` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- permissions` fails: module not found.
 - [ ] **Step 3: Implement `authorize`, `enforcementFor`, `validateIncoming` in `app/src/history/permissions.ts`.**
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- permissions`.
-- [ ] **Step 5: Commit** — `git add app/src/history/permissions.ts app/src/history/permissions.test.ts && git commit -m "feat: whole-composition roles and collaboration modes"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- permissions`.
+- [ ] **Step 5: Commit**: `git add app/src/history/permissions.ts app/src/history/permissions.test.ts && git commit -m "feat: whole-composition roles and collaboration modes"`
 
 ### Task 11: `.scorec` package format and validation (Spec 005 "Portable change packages")
 **Files:** Create `crates/changes/Cargo.toml`, `crates/changes/src/lib.rs`, `crates/changes/src/package.rs`, `crates/changes/tests/package.rs`, `app/src/history/package.ts`, `app/src/history/package.test.ts`; Modify workspace `Cargo.toml` (add member)
@@ -294,10 +294,10 @@ TypeScript produces `buildPackage(base: Song, revisions: Revision[], comments: T
   - TS `package carries enough context to compare and play every touched bar offline`: `minimumContext` contains all bars in `changes` plus the tempo and meter of each, and `applyChanges(context, changes)` succeeds without the full base.
   - TS `package spanning three consecutive revisions is one proposal` (`revisions.length === 3`, `changes` equal `diffSongs(first.parent, last)`).
   - TS `size is recorded, not asserted`: a 200-revision fixture logs `bytes` to the test output for the package-size evidence the spec requires; no threshold exists in the spec.
-- [ ] **Step 2: Run test to verify it fails** — `cd crates/changes && cargo test` fails: package `sashimi-changes` not found; `pnpm --dir app test -- package` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `cd crates/changes && cargo test` fails: package `sashimi-changes` not found; `pnpm --dir app test -- package` fails: module not found.
 - [ ] **Step 3: Implement `read_package`, `write_package` in `crates/changes/src/package.rs` (zip plus JSON entries, canonical key order, deny everything not in an allowlist); `buildPackage`, `minimumContext`, `fingerprint` in `app/src/history/package.ts`; expose `read_package` and `write_package` as Tauri commands in `app/src-tauri`.** Nothing in a package is ever evaluated or used as a path.
-- [ ] **Step 4: Run test to verify it passes** — `cd crates/changes && cargo test`; `pnpm --dir app test -- package`.
-- [ ] **Step 5: Commit** — `git add crates/changes Cargo.toml app/src/history/package.ts app/src/history/package.test.ts app/src-tauri && git commit -m "feat: scorec change package format with bounded validation"`
+- [ ] **Step 4: Run test to verify it passes**: `cd crates/changes && cargo test`; `pnpm --dir app test -- package`.
+- [ ] **Step 5: Commit**: `git add crates/changes Cargo.toml app/src/history/package.ts app/src/history/package.test.ts app/src-tauri && git commit -m "feat: scorec change package format with bounded validation"`
 
 ### Task 12: Incoming proposals and partial review (Spec 005 "Incoming proposals")
 **Files:** Create `app/src/history/proposals.ts`, `app/src/history/proposals.test.ts`
@@ -322,10 +322,10 @@ export function pending(ps: Proposal[]): number;
   - `buildReply carries decisions, notes and the resulting revision and no full score`.
   - `openProposal on a different composition identity is refused`; `on a diverged base opens semantic comparison, and unmappable changes are refused as stale`.
   - `pending counts open proposals for the discreet indicator`.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- proposals` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- proposals` fails: module not found.
 - [ ] **Step 3: Implement the functions above in `app/src/history/proposals.ts`.**
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- proposals`.
-- [ ] **Step 5: Commit** — `git add app/src/history/proposals.ts app/src/history/proposals.test.ts && git commit -m "feat: incoming proposals with partial review and reply"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- proposals`.
+- [ ] **Step 5: Commit**: `git add app/src/history/proposals.ts app/src/history/proposals.test.ts && git commit -m "feat: incoming proposals with partial review and reply"`
 
 ### Task 13: Semantic conflicts and trust (Spec 005 "Semantic conflicts", "Attribution and trust")
 **Files:** Create `app/src/history/conflicts.ts`, `app/src/history/conflicts.test.ts`, `app/src/history/trust.ts`, `app/src/history/trust.test.ts`; Create `crates/changes/src/sign.rs`, `crates/changes/tests/sign.rs`
@@ -348,10 +348,10 @@ pub fn verify(package_digest: &[u8; 32], sig: &Signature, known: &[VerifyingKey]
   - TS: `defer leaves the conflict open and applies nothing for it`; `manual result is validated through applyChanges`.
   - TS: `trustOf returns declared for an unsigned package, signed-known when the signature matches a local identity, remote-verified when the remote identity equals the author`; the label strings contain none of "hash", "key", "commit".
   - Rust: `sign_verify_roundtrip`, `tampered_digest_fails`, `unknown_key_returns_none`; `key_material_never_serialized`: serializing a `Package` never contains private key bytes.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- conflicts trust` and `cd crates/changes && cargo test sign` fail: modules not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- conflicts trust` and `cd crates/changes && cargo test sign` fail: modules not found.
 - [ ] **Step 3: Implement `findConflicts`, `resolve`, `trustOf` and `sign`, `verify` (ed25519; private key read from the OS secure store through a Tauri command, never written to a project file).** Signing-key lifecycle (creation, rotation, revocation) is the signing prototype named in the spec; this task covers sign and verify only.
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- conflicts trust`; `cd crates/changes && cargo test sign`.
-- [ ] **Step 5: Commit** — `git add app/src/history/conflicts.ts app/src/history/conflicts.test.ts app/src/history/trust.ts app/src/history/trust.test.ts crates/changes && git commit -m "feat: semantic conflicts and package trust levels"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- conflicts trust`; `cd crates/changes && cargo test sign`.
+- [ ] **Step 5: Commit**: `git add app/src/history/conflicts.ts app/src/history/conflicts.test.ts app/src/history/trust.ts app/src/history/trust.test.ts crates/changes && git commit -m "feat: semantic conflicts and package trust levels"`
 
 ### Task 14: History and Changes received panels (Spec 005 "Revision history", "Incoming proposals", "Guiding usability principle")
 **Evidence (delivered part):** review tab and session list in `app/src/main.ts` (`TABS`, `ol.hist`), commit 8d14eae; the placeholder "Commenti e proposte ricevute non sono ancora disponibili" marks the missing part.
@@ -365,10 +365,10 @@ pub fn verify(package_digest: &[u8; 32], sig: &Signature, known: &[VerifyingKey]
   - `indicator returns count 0 and empty text when nothing pending, otherwise "2 proposals waiting" with no modal`.
   - `no user-visible string in strings.ts contains commit, hash, branch, rebase, merge, ours, theirs, head` (regex over `Object.values(T)`).
   - `package-open flow: choosing a .scorec shows Compare before Accept is enabled` (Playwright: open fixture `.scorec`, assert "Accept" button disabled until the preview is shown).
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- panels` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- panels` fails: module not found.
 - [ ] **Step 3: Implement `historyView`, `receivedView`, `indicator`, `T` and mount them in the review tab of `main.ts` with sub-tabs History, Changes received, Comments.** Wire the clean-close hook that calls `RevisionLog.commit(..., "auto", ...)` once per editing session. Information-architecture prototype must be tried with a non-technical musician before the layout is fixed; this task only builds the prototype shell.
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- panels && pnpm --dir app exec tsc --noEmit && pnpm --dir app exec vite build`.
-- [ ] **Step 5: Commit** — `git add app/src/history/panels.ts app/src/history/panels.test.ts app/src/history/strings.ts app/src/main.ts app/src/style.css && git commit -m "feat: history and changes received panels"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- panels && pnpm --dir app exec tsc --noEmit && pnpm --dir app exec vite build`.
+- [ ] **Step 5: Commit**: `git add app/src/history/panels.ts app/src/history/panels.test.ts app/src/history/strings.ts app/src/main.ts app/src/style.css && git commit -m "feat: history and changes received panels"`
 
 ### Task 15: Unversioned compositions (Spec 005 "Unversioned compositions")
 **Files:** Create `app/src/history/unversioned.ts`, `app/src/history/unversioned.test.ts`
@@ -388,10 +388,10 @@ export function offersVersioning(song: Song): boolean;   // never enables it
   - `purgeDiscussion without the explicit confirmation object is a type error and at runtime throws`; with it, threads and their audit are gone and musical content is untouched.
   - `offersVersioning is true for an unversioned song and calling it never changes song versioning state`.
   - `restoring a historical revision is unavailable: planRevert on an unversioned song returns ok: false`.
-- [ ] **Step 2: Run test to verify it fails** — `pnpm --dir app test -- unversioned` fails: module not found.
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- unversioned` fails: module not found.
 - [ ] **Step 3: Implement the functions above in `app/src/history/unversioned.ts`.**
-- [ ] **Step 4: Run test to verify it passes** — `pnpm --dir app test -- unversioned`.
-- [ ] **Step 5: Commit** — `git add app/src/history/unversioned.ts app/src/history/unversioned.test.ts && git commit -m "feat: review and discussion audit for unversioned compositions"`
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- unversioned`.
+- [ ] **Step 5: Commit**: `git add app/src/history/unversioned.ts app/src/history/unversioned.test.ts && git commit -m "feat: review and discussion audit for unversioned compositions"`
 
 ### Task 16: Revision store, hidden technical commits, pruning guard (Spec 005 "Storage and integrity"; Spec 003 container)
 **Files:** Create `crates/changes/src/store.rs`, `crates/changes/tests/store.rs`
@@ -411,10 +411,10 @@ pub struct Protected { pub unpushed: Vec<String>, pub pending_proposals: Vec<Str
   - `prunable_never_returns_protected_ids` for each of the five protected classes.
   - `commit_is_atomic`: a failure injected after tree write leaves no ref update and `musical_history` unchanged.
   - `identical_state_does_not_create_a_second_musical_revision`.
-- [ ] **Step 2: Run test to verify it fails** — `cd crates/changes && cargo test store` fails: unresolved module `store`.
+- [ ] **Step 2: Run test to verify it fails**: `cd crates/changes && cargo test store` fails: unresolved module `store`.
 - [ ] **Step 3: Implement the functions above in `crates/changes/src/store.rs` over the `gix` crate; technical commits carry a trailer marking category and are written to a separate ref namespace so they are pushed normally yet filtered from musical history.**
-- [ ] **Step 4: Run test to verify it passes** — `cd crates/changes && cargo test store`.
-- [ ] **Step 5: Commit** — `git add crates/changes && git commit -m "feat: revision store with hidden technical commits and pruning guard"`
+- [ ] **Step 4: Run test to verify it passes**: `cd crates/changes && cargo test store`.
+- [ ] **Step 5: Commit**: `git add crates/changes && git commit -m "feat: revision store with hidden technical commits and pruning guard"`
 
 ### Task 17: Remote integration, divergence, and Keep my version (Spec 005 "Remote collaboration modes")
 **Files:** Create `crates/changes/src/remote.rs`, `crates/changes/tests/remote.rs`, `app/src/history/remote.ts`, `app/src/history/remote.test.ts`
@@ -436,10 +436,10 @@ export function divergence(local: Id | null, primary: Id): "in-sync" | "divergen
   - TS `keepMyVersion returns a preview and creates no revision until confirm`; `confirmKeepMyVersion appends a new inverse revision and removes nothing`.
   - TS `leaving local unchanged marks divergent until reconciled`.
   - TS `reject is unavailable for a change already in the primary state`: `authorize(..., "reject")` for an integrated change returns the Keep my version hint.
-- [ ] **Step 2: Run test to verify it fails** — `cd crates/changes && cargo test remote`; `pnpm --dir app test -- remote` fail: modules not found.
+- [ ] **Step 2: Run test to verify it fails**: `cd crates/changes && cargo test remote`; `pnpm --dir app test -- remote` fail: modules not found.
 - [ ] **Step 3: Implement the functions above in `crates/changes/src/remote.rs` and `app/src/history/remote.ts`; guided provider setup (protected primary reference, separate proposal and comment paths) is a follow-up behind the same interface and is not built here.** Credentials come from the OS secure store through Tauri, never from project files.
-- [ ] **Step 4: Run test to verify it passes** — `cd crates/changes && cargo test remote`; `pnpm --dir app test -- remote`.
-- [ ] **Step 5: Commit** — `git add crates/changes app/src/history/remote.ts app/src/history/remote.test.ts && git commit -m "feat: remote integration with keep my version"`
+- [ ] **Step 4: Run test to verify it passes**: `cd crates/changes && cargo test remote`; `pnpm --dir app test -- remote`.
+- [ ] **Step 5: Commit**: `git add crates/changes app/src/history/remote.ts app/src/history/remote.test.ts && git commit -m "feat: remote integration with keep my version"`
 
 ## Open points carried from the spec
 
