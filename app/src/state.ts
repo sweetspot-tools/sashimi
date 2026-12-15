@@ -22,6 +22,8 @@ export const prefs = {
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}")); } catch { /* preferenze illeggibili: valori iniziali */ }
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
 
+/** Un passo annullabile: il brano di prima, dov'era il cursore e quale selezione c'era. */
+export interface Entry { song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: { from: number; to: number } | null; label: string }
 export const st = {
   song: demoSong(),
   cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 5 } as Cursor,
@@ -35,8 +37,8 @@ export const st = {
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
   rev: 0,
   file: null as { name: string; format: string; issues: Issue[] } | null,
-  undo: [] as { song: Song; cur: Cursor; label: string }[],
-  redo: [] as { song: Song; cur: Cursor; label: string }[],
+  undo: [] as Entry[],
+  redo: [] as Entry[],
   /** Contenuto copiato, tipizzato: lo decide la selezione al momento della copia. */
   clipboard: null as Payload | null,
   hint: "", // avviso nella riga di stato, fino alla prossima azione
@@ -67,7 +69,7 @@ export const onAsk = (f: typeof ask) => (ask = f);
 
 export function edit(label: string, fn: () => void): void {
   if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
-  const before = sync(), cur = { ...st.cur };
+  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural };
   fn();
   tidyLinks(st.song);
   const after = sync();
@@ -82,7 +84,7 @@ export function edit(label: string, fn: () => void): void {
   const also = propagate(st.song, before, after, st.anchor ? [st.cur, st.anchor] : [st.cur]);
   if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
   tidyLinks(st.song); sync();
-  st.undo.push({ song: before, cur, label });
+  st.undo.push({ song: before, cur, anchor, structural, label });
   st.rev++;
   if (st.undo.length > 1000) st.undo.shift();
   st.redo = [];
@@ -93,9 +95,9 @@ export function edit(label: string, fn: () => void): void {
 function swap(from: typeof st.undo, to: typeof st.undo) {
   const e = from.pop();
   if (!e) return;
-  to.push({ song: sync(), cur: { ...st.cur }, label: e.label });
+  to.push({ song: sync(), cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label });
   st.song = restore(e.song, st.song);
-  st.cur = { ...e.cur }; st.anchor = null; st.dirty = true; st.rev++;
+  st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.dirty = true; st.rev++;
   clamp();
   refresh(true);
 }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat, demoSong } from "./model";
 import { sections, isFrozen, linkedImpact } from "./sections";
-import { edit, onAsk, prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection, editOnlyHere, detachTracks } from "./state";
+import { edit, onAsk, prefs, redo, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection, editOnlyHere, detachTracks } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -609,5 +609,56 @@ describe("edit only this occurrence", () => {
     expect(fret(0, 6)).toBe(9);
     expect(st.undo.length).toBe(n + 1);
     expect(st.song.bars[6].section).toBe("B");
+  });
+});
+
+describe("undo restores selection and caret", () => {
+  const four = () => [bt(4, "6/0"), bt(4, "5/1"), bt(4, "4/2"), bt(4, "3/3")];
+  beforeEach(() => reset(songOf([[[four()], [four()], [four()]]])));
+  it("undo restores the selection anchor and the caret", () => {
+    st.anchor = { bar: 1, beat: 0 }; Object.assign(st.cur, { bar: 2, beat: 2 });
+    const anchor = { ...st.anchor }, cur = { ...st.cur };
+    clearSelection();
+    expect(st.anchor).toBeNull();
+    undo();
+    expect(st.anchor).toEqual(anchor);
+    expect(st.cur).toEqual(cur);
+  });
+  it("redo replays the stored result without reading the current selection", () => {
+    st.anchor = { bar: 1, beat: 0 }; Object.assign(st.cur, { bar: 2, beat: 2 });
+    clearSelection();
+    const after = JSON.stringify(st.song), caret = { ...st.cur };
+    undo();
+    st.anchor = null; Object.assign(st.cur, { bar: 0, beat: 0 });
+    redo();
+    expect(JSON.stringify(st.song)).toBe(after);
+    expect(st.cur).toEqual(caret);
+    expect(st.anchor).toBeNull();
+  });
+  it("undo then redo then undo keeps the selection of the first undo", () => {
+    st.anchor = { bar: 0, beat: 1 }; Object.assign(st.cur, { bar: 1, beat: 3 });
+    const anchor = { ...st.anchor };
+    clearSelection(); undo(); redo(); undo();
+    expect(st.anchor).toEqual(anchor);
+  });
+  it("a rejected command leaves undo and redo untouched", () => {
+    const s = three(); reset(s); freezeSection(1); st.hint = "";
+    undo(); redo();
+    const u = st.undo.length, r = st.redo.length, rv = st.rev;
+    Object.assign(st.cur, { bar: 2, beat: 0 });
+    setFret(7, 5);
+    expect([st.undo.length, st.redo.length, st.rev]).toEqual([u, r, rv]);
+  });
+  const count = (run: () => void) => { const n = st.undo.length; run(); return st.undo.length - n; };
+  it("clear, insert paste, block insert, swap and freeze are one undo record each", () => {
+    st.anchor = { bar: 0, beat: 0 }; Object.assign(st.cur, { bar: 0, beat: 2 });
+    expect(count(() => clearSelection())).toBe(1);
+    st.anchor = null; Object.assign(st.cur, { bar: 1, beat: 0 }); copy();
+    expect(count(() => paste())).toBe(1);
+    Object.assign(st.cur, { bar: 1, beat: 0 }); selectStructural(1, 1); copyAll(); st.anchor = null; st.structural = null;
+    expect(count(() => pasteBlock())).toBe(1);
+    reset(three());
+    expect(count(() => swapSections(0, 2))).toBe(1);
+    expect(count(() => freezeSection(0))).toBe(1);
   });
 });
