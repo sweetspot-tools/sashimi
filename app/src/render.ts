@@ -633,7 +633,10 @@ export function drawMarks(cols: Cols, from: number, list: Strip[], tops: number[
     if (bar.tempo) { out.text("m19", r1(mx), r1(markY), G.met[4]); out.text("tempo", r1(mx + 11), r1(markY), `= ${+bar.tempo.toFixed(2)}`); hots.push(hot("tempo", i, mx - 3, markY - 16, 54, 21, "Modifica la velocità")); mx += 60; }
     if (bar.sign) out.text("m22", r1(mx), r1(markY), G[bar.sign]);
     if (bar.ending) out.path("ln", `M${r1(c.x0 + 2)} ${r1(endY + 13)}V${r1(endY)}H${r1(c.x1 - 3)}`), out.text("fx", r1(c.x0 + 7), r1(endY + 11), i && String(bar.ending) === String(bars[i - 1].ending) ? "" : bar.ending.join(", ") + "."), hots.push(hot("ending", i, c.x0 + 2, endY, 34, 13, "Modifica il finale alternativo"));
-    if (bar.repeatEnd && bar.repeatEnd > 2) out.text("fx", r1(c.x1 - 4), r1(sysTop - 5), `×${bar.repeatEnd}`, "end");
+    if (bar.repeatEnd) {
+      out.text("fx", r1(c.x1 - 4), r1(sysTop - 5), `×${bar.repeatEnd}`, "end");
+      hots.push(hot("repEnd", i, c.x1 - 30, sysTop - 18, 30, 16, "Modifica il numero di ripetizioni"));
+    }
   });
   if (multi) out.path("thick", `M${L - 4} ${r1(sysTop)}V${r1(tops[n] + list[n].gBot)}`);
   return { ink: out, hots };

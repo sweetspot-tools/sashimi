@@ -1,7 +1,7 @@
 import { Slice, putSlice, takeSlice } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
-import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, voiceTicks } from "./model";
+import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, setRepeat, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 export interface Issue { level: "approx" | "missing"; what: string; count: number; at: [number, number][] }
@@ -373,6 +373,11 @@ export function detachSection(i = sectionIndex()) { const b = sections(snap)[i];
 /** Ripetizione in cui si trova il cursore, se c'è: si legge ma si modifica dall'originale. */
 export const lockedHere = (bar = st.cur.bar) => isRepeat(snap, bar);
 export const linkSections = () => edit("Collega sezioni uguali", () => linkTwins(st.song, snap));
+/** Ritornello sulle battute selezionate, o sulla battuta del cursore. */
+export function repeatSelection(times: number) {
+  const a = Math.min(st.cur.bar, st.anchor?.bar ?? st.cur.bar), z = Math.max(st.cur.bar, st.anchor?.bar ?? st.cur.bar);
+  edit("Ritornello", () => setRepeat(st.song.bars, a, z, times));
+}
 /** Trasforma le battute selezionate in una sezione. Una selezione che è già una sezione intera la rinomina. */
 export function makeSection(name: string) {
   name = name.trim();

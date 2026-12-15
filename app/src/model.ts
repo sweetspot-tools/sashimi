@@ -89,6 +89,11 @@ export const beatTicks = (b: Beat) => {
 };
 // arrotondato: undicine e tredicine non cadono su unità intere
 export const voiceTicks = (v?: Beat[]) => Math.round((v ?? []).reduce((a, b) => a + beatTicks(b), 0));
+/** Fa delle battute da..a un solo ritornello suonato `times` volte. Con meno di 2 esecuzioni lo toglie. I segni di ritornello interni all'area spariscono. */
+export function setRepeat(bars: Bar[], from: number, to: number, times: number) {
+  for (let i = from; i <= to; i++) { delete bars[i].repeatStart; delete bars[i].repeatEnd; }
+  if (times > 1) { bars[from].repeatStart = true; bars[to].repeatEnd = times; }
+}
 export const barTicks = (b: Bar) => (Q * 4 * b.ts[0]) / b.ts[1];
 
 const NOTE_NAMES = ["Do", "Do♯", "Re", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "La♭", "La", "Si♭", "Si"];

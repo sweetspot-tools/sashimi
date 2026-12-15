@@ -96,6 +96,11 @@ add("Dinamica",
   B("dim", "Diminuendo", "hairpin", "dim", { text: ">" }),
 );
 const toggleBar = (label: string, fn: () => void) => () => S.edit(label, fn);
+/** Con un'area selezionata i due strumenti del ritornello lavorano insieme: apre sulla prima battuta, chiude sull'ultima e chiede quante volte. */
+const repeatArea = () => {
+  const last = st.song.bars[Math.max(st.cur.bar, st.anchor!.bar)];
+  form("Ritornello sulla selezione", [{ id: "n", label: "Esecuzioni totali (0 = nessun ritornello)", type: "number", min: 0, max: 99, value: String(last.repeatEnd ?? 2) }], v => S.repeatSelection(+v.n));
+};
 add("Battuta",
   { id: "ts", label: "Tempo della battuta…", text: "4/4", key: "Ctrl+t", words: "metro indicazione", run: () => form("Tempo della battuta", [
       { id: "n", label: "Movimenti", type: "number", min: 1, max: 32, value: String(bar().ts[0]) },
@@ -109,9 +114,9 @@ add("Battuta",
     v => S.edit("Tonalità", () => { const old = bar().key; for (let i = st.cur.bar; i < st.song.bars.length && st.song.bars[i].key === old; i++) st.song.bars[i].key = +v.k; })) },
   { id: "tempo", label: "Velocità (BPM)…", text: "♩=", words: "metronomo bpm", on: () => !!bar().tempo, run: () => form("Velocità", [{ id: "t", label: "Semiminime al minuto da questa battuta", type: "number", min: 20, max: 400, value: String(tempoAt()) }],
     v => S.edit("Velocità", () => (bar().tempo = +v.t))) },
-  { id: "repStart", label: "Inizio ritornello", text: "𝄆", on: () => !!bar().repeatStart, run: toggleBar("Inizio ritornello", () => { if (bar().repeatStart) delete bar().repeatStart; else bar().repeatStart = true; }) },
-  { id: "repEnd", label: "Fine ritornello…", text: "𝄇", on: () => !!bar().repeatEnd, run: () => form("Fine ritornello", [{ id: "n", label: "Esecuzioni totali (0 = nessun ritornello)", type: "number", min: 0, max: 99, value: String(bar().repeatEnd ?? 2) }],
-    v => S.edit("Fine ritornello", () => { if (+v.n > 1) bar().repeatEnd = +v.n; else delete bar().repeatEnd; })) },
+  { id: "repStart", label: "Inizio ritornello", text: "𝄆", on: () => !!bar().repeatStart, run: () => (st.anchor ? repeatArea() : S.edit("Inizio ritornello", () => { if (bar().repeatStart) delete bar().repeatStart; else bar().repeatStart = true; })) },
+  { id: "repEnd", label: "Fine ritornello…", text: "𝄇", on: () => !!bar().repeatEnd, run: () => (st.anchor ? repeatArea() : form("Fine ritornello", [{ id: "n", label: "Esecuzioni totali (0 = nessun ritornello)", type: "number", min: 0, max: 99, value: String(bar().repeatEnd ?? 2) }],
+    v => S.edit("Fine ritornello", () => { if (+v.n > 1) bar().repeatEnd = +v.n; else delete bar().repeatEnd; }))) },
   { id: "ending", label: "Finale alternativo…", text: "1.", words: "prima seconda volta", on: () => !!bar().ending, run: () => form("Finale alternativo", [{ id: "n", label: "Suona alle volte (es. 1 oppure 1, 2; vuoto = sempre)", value: (bar().ending ?? [1]).join(", ") }],
     v => S.edit("Finale alternativo", () => { const n = [...new Set((v.n.match(/\d+/g) ?? []).map(Number).filter(x => x > 0 && x < 100))]; if (n.length) bar().ending = n; else delete bar().ending; })) },
   { id: "double", label: "Doppia stanghetta", text: "‖", on: () => !!bar().double, run: toggleBar("Doppia stanghetta", () => { if (bar().double) delete bar().double; else bar().double = true; }) },
