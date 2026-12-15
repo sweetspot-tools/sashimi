@@ -3,6 +3,8 @@ import { toOccurrences } from "./core/playback";
 import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type BarIds } from "./experiments/anchor";
 import { DRUM_KIT, Note, Q, Song, Track, barTicks, beatTicks } from "./model";
 
+/** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
+const MAX_TIE_BARS = 16;
 export interface Occurrence { bar: number; start: number; dur: number; spq: number }
 
 /** Come suonerebbe il brano con l'alternativa scelta, e in quali battute (del brano che suona) sta l'ambito dell'esperimento. */
@@ -102,7 +104,7 @@ export class Player {
         const d = [...(tr.bars[m]?.[0] ?? [])].reverse().find(b => b.dyn && m < o.bar);
         if (d) { vel = DYN[d.dyn!]; break; }
       }
-      for (const voice of tr.bars[o.bar] ?? []) {
+      (tr.bars[o.bar] ?? []).forEach((voice, vi) => {
         let t = 0;
         voice.forEach((b, bi) => {
           const d = beatTicks(b);
@@ -113,10 +115,17 @@ export class Player {
               const g = vel * (n.accent ? 1.25 : 1) * (n.ghost ? 0.5 : 1) * 0.6;
               if (tr.kind === "drums") return void this.queue.push({ ...voiceOf(tr, n.f), at: on, len: null, gain: g * 1.3, track: ti, bends: [], vibrato: 0 });
               if (n.tie) return;
-              let ring = Math.min(d, cap - t);
-              for (let j = bi + 1, e = t + d; j < voice.length; j++) {
+              let ring = Math.min(d, cap - t), j = bi + 1;
+              for (; j < voice.length; j++) {
                 if (!voice[j].notes.some(q => q.s === n.s && q.tie)) break;
-                ring += beatTicks(voice[j]); e += beatTicks(voice[j]);
+                ring += beatTicks(voice[j]);
+              }
+              // un legato che passa la stanghetta continua nella battuta che suona dopo, che con i ritornelli non è la successiva sulla carta
+              for (let at = this.seq.indexOf(o), k = at + 1, hops = 0; j >= voice.length && at >= 0 && k < this.seq.length && hops < MAX_TIE_BARS; k++, hops++) {
+                const next = tr.bars[this.seq[k].bar]?.[vi] ?? [];
+                let m = 0;
+                while (m < next.length && next[m].notes.some(q => q.s === n.s && q.tie)) ring += beatTicks(next[m++]);
+                if (m < next.length) break;
               }
               if (n.letRing) ring = Math.max(ring, Math.min(cap - t, Q * 2));
               if (n.staccato) ring /= 2;
@@ -134,7 +143,7 @@ export class Player {
           }
           t += d;
         });
-      }
+      });
     });
     if (this.metronome) {
       const step = (Q * 4) / song.bars[o.bar].ts[1];

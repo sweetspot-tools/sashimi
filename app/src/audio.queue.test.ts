@@ -164,3 +164,36 @@ describe("queued switching", () => {
     expect(p.queued!.reason).not.toBe("");
   });
 });
+
+describe("ties across a barline", () => {
+  type Tail = { seq: unknown[]; queue: { len: number | null; at: number; track: number | null }[] };
+  const inner = () => p as unknown as Tail & { scheduleBar: (o: unknown, at: number, from: number) => number };
+  /** 4/4, 120 bpm: un movimento di un quarto dura mezzo secondo. La battuta 0 chiude con un re, la 1 apre con `tails` movimenti legati. */
+  const tied = (tails: number, ending?: Partial<{ repeatEnd: number; repeatStart: boolean }>): Song => {
+    const t = (tie: boolean) => bt(4, "1/5").notes.map(n => ({ ...n, ...(tie ? { tie: true } : {}) }));
+    const bar0 = [bt(4, "1/0"), bt(4), bt(4), bt(4, "1/5")];
+    const bar1 = [0, 1, 2, 3].map(i => (i < tails ? { ...bt(4), notes: t(true) } : bt(4)));
+    const s = songOf([[[bar0], [bar1], [[bt(4, "1/0"), bt(4), bt(4), bt(4)]]]]); ensureIds(s);
+    if (ending?.repeatEnd) s.bars[1].repeatEnd = ending.repeatEnd;
+    return s;
+  };
+  const lens = (s: Song, bar: number): number[] => {
+    song = s; p = new Player(() => song);
+    const q = inner(); q.seq = performance_(s).slice();
+    const o = (q.seq as { bar: number }[]).findIndex(x => x.bar === bar);
+    q.queue.length = 0;
+    q.scheduleBar(q.seq[o], 10, 0);
+    return q.queue.filter(x => x.len !== null).map(x => Math.round((x.len as number) * 1000) / 1000);
+  };
+  it("the note rings through the tied beats at the start of the next bar", () => {
+    expect(lens(tied(2), 0)).toEqual([0.5, 1.5]); // il quarto da solo, poi il re che dura 3 quarti
+  });
+  it("without a tie the note keeps its own length", () => expect(lens(tied(0), 0)).toEqual([0.5, 0.5]));
+  it("the tied continuation itself is not struck again", () => expect(lens(tied(2), 1)).toEqual([]));
+  it("a tie out of the last bar of a repeat continues into the bar that plays next, not the one that follows on paper", () => {
+    const s = tied(2); s.bars[0].repeatStart = true; s.bars[1].repeatEnd = 2;
+    s.tracks[0].bars[1][0][3].notes = [{ s: 0, f: 5 }]; // la battuta 1 chiude con un re che si lega a ciò che segue
+    s.tracks[0].bars[0][0][0].notes = [{ s: 0, f: 5, tie: true }];
+    expect(lens(s, 1).at(-1)).toBe(1); // la battuta 1 suona due volte: dopo la prima c'è la battuta 0 con il legato in apertura
+  });
+});

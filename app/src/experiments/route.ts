@@ -3,7 +3,7 @@
 import type { Song } from "../model";
 import { blocks } from "../sections";
 import { ChangeError, apply, diff, eq } from "./changes";
-import { isFrozen } from "./freeze";
+import { absorbFrozen, isFrozen, projectFrozen } from "./freeze";
 import { LifecycleError, baseSong, extendGroup } from "./lifecycle";
 import { ScopeError, expandForStructural, liveScope } from "./scope";
 import type { Experiments, Group, Op, Scope } from "./types";
@@ -127,6 +127,7 @@ function run(original: Song, exp0: Experiments, before: Song, after: Song, expan
       const alt = liveAlt(o.g)!, frozen = (bar: string) => isFrozen(exp, o.g.id, alt.id, bar, before);
       const refuse = (bar: string) => fail(`La battuta ${(index.get(bar) ?? 0) + 1} è bloccata nell'alternativa ${alt.label}: sbloccala per modificarla`);
       for (const op of o.ops) {
+        if (op.op === "barProps" && Object.keys(op.patch).every(k => k === "frozen")) continue; // sbloccare è sempre possibile
         if (op.op === "cell" || op.op === "barProps" || op.op === "deleteBar") { if (frozen(op.bar)) refuse(op.bar); }
         else if (op.op === "insertBar" && op.after) { // dentro un tratto bloccato non si inserisce: tra una battuta bloccata e la sua seguente bloccata
           const next = before.bars[(index.get(op.after) ?? -2) + 1]?.id;
@@ -153,8 +154,9 @@ function run(original: Song, exp0: Experiments, before: Song, after: Song, expan
       const o = owned.get(g.id);
       if (!o || !o.ops.length) return g;
       const alt = liveAlt(g)!, base = baseSong(original, g);
-      const result = apply(apply(base, alt.changes), o.ops);
-      return { ...g, alternatives: g.alternatives.map(a => (a.id === alt.id ? { ...a, changes: diff(base, result, g.scope) } : a)) };
+      const result = apply(projectFrozen(apply(base, alt.changes), alt), o.ops);
+      const { changes, frozen } = absorbFrozen(diff(base, result, g.scope), alt.frozen, base, result);
+      return { ...g, alternatives: g.alternatives.map(a => (a.id === alt.id ? { ...a, changes, frozen } : a)) };
     });
     const next: Experiments = groups.some((g, i) => g !== exp.groups[i]) ? { groups } : exp;
     let song = orig.length ? apply(original, orig) : original;

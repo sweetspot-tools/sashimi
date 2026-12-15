@@ -2,7 +2,7 @@
 // perché alternative diverse possono avere misure e sezioni diverse, e una nuova alternativa nasce sempre modificabile.
 import type { Song } from "../model";
 import { blocks } from "../sections";
-import type { Alternative, BarId, Experiments, Group } from "./types";
+import type { Alternative, BarId, Experiments, Group, Op } from "./types";
 
 export type Permission = "view" | "comment" | "edit" | "owner";
 export const canFreeze = (p: Permission) => p === "edit" || p === "owner";
@@ -44,4 +44,34 @@ export function isFrozen(exp: Experiments, groupId: string, altId: string, bar: 
   if (!view || !a.frozen.sections.length) return false;
   const i = view.bars.findIndex(b => b.id === bar), b = blocks(view).find(x => i >= x.from && i <= x.to);
   return !!b?.name && a.frozen.sections.includes(b.name);
+}
+
+/** La vista dell'alternativa: le sue battute e sezioni bloccate compaiono come `Bar.frozen`, che è ciò che l'editor e la guida leggono. L'Originale non cambia. */
+export function projectFrozen(song: Song, a: Alternative): Song {
+  const first = new Set<BarId>(a.frozen.bars);
+  if (a.frozen.sections.length) for (const b of blocks(song)) if (b.name && a.frozen.sections.includes(b.name)) first.add(song.bars[b.from].id!);
+  if (!first.size) return song;
+  return { ...song, bars: song.bars.map(b => (first.has(b.id!) && !b.frozen ? { ...b, frozen: true } : b)) };
+}
+
+/**
+ * Il contrario: dalla vista scritta dall'utente si ricava lo stato di blocco dell'alternativa, e i `frozen: true` escono dalle modifiche.
+ * Un blocco che la base aveva già è dell'Originale; uno tolto a una battuta che la base blocca resta una modifica (`frozen: null`).
+ */
+export function absorbFrozen(changes: Op[], prev: Alternative["frozen"], base: Song, result: Song): { changes: Op[]; frozen: Alternative["frozen"] } {
+  const baseFrozen = new Set(base.bars.filter(b => b.frozen).map(b => b.id!)), now = new Set(result.bars.filter(b => b.frozen).map(b => b.id!));
+  const byName = new Set<BarId>();
+  for (const b of blocks(result)) if (b.name && prev.sections.includes(b.name)) byName.add(result.bars[b.from].id!);
+  const bars = prev.bars.filter(id => now.has(id));
+  for (const id of now) if (!baseFrozen.has(id) && !byName.has(id) && !bars.includes(id)) bars.push(id);
+  const sections = prev.sections.filter(n => !blocks(result).some(b => b.name === n && !result.bars[b.from].frozen) || blocks(result).every(b => b.name !== n));
+  const out: Op[] = [];
+  for (const o of changes) {
+    if (o.op === "barProps" && o.patch.frozen === true) {
+      const { frozen: _f, ...patch } = o.patch;
+      if (Object.keys(patch).length) out.push({ ...o, patch });
+    } else if (o.op === "insertBar" && o.bar.frozen) { const { frozen: _f, ...bar } = o.bar; out.push({ ...o, bar }); }
+    else out.push(o);
+  }
+  return { changes: out, frozen: { bars, sections } };
 }

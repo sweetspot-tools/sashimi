@@ -16,7 +16,7 @@ export const REQUIRED = ["delNote", "clearBeat", "clearSelection", "clearMeasure
   "exp-new", "exp-next", "exp-prev", "exp-open", "exp-select", "exp-consolidate", "exp-originals", "exp-extend", "exp-apply"];
 
 // in un gruppo a parte: npx lascia vivo il processo di vite se si uccide solo lui
-const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: app, stdio: "ignore", detached: true });
+const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort", "--bypass-lock"], { cwd: app, stdio: "ignore", detached: true });
 const stop = () => { try { process.kill(-server.pid); } catch { /* già chiuso */ } };
 process.on("exit", stop);
 

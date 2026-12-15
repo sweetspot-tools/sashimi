@@ -10,7 +10,7 @@ const app = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 5199, URL = `http://localhost:${PORT}/`;
 
 // in un gruppo a parte: npx lascia vivo il processo di vite se si uccide solo lui
-const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: app, stdio: "ignore", detached: true });
+const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort", "--bypass-lock"], { cwd: app, stdio: "ignore", detached: true });
 const stop = () => { try { process.kill(-server.pid); } catch { /* già chiuso */ } };
 process.on("exit", stop);
 async function up() {

@@ -3,6 +3,7 @@
 import type { Song } from "../model";
 import { propagate } from "../sections";
 import { apply } from "./changes";
+import { projectFrozen } from "./freeze";
 import type { BarId, Experiments, Group, TrackId } from "./types";
 
 export class ViewError extends Error {}
@@ -81,8 +82,8 @@ export function workingView(original: Song, exp: Experiments): Song {
   }
   let song = original;
   for (const { g, alt } of on) {
-    const before = song, changes = g.alternatives.find(a => a.id === alt)!.changes;
-    song = apply(before, changes, true);
+    const before = song, chosen = g.alternatives.find(a => a.id === alt)!;
+    song = projectFrozen(apply(before, chosen.changes, true), chosen);
     // come nella modifica ordinaria, ciò che cambia in una sezione collegata si vede in tutte le sue occorrenze
     if (before.bars.some(b => b.link)) {
       const first = touchedIds(g, alt), at = [...first.bars, ...first.cells.map(c => (JSON.parse(c) as string[])[0])].map(id => song.bars.findIndex(b => b.id === id)).filter(i => i >= 0);

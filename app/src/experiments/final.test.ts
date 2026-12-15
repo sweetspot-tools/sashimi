@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf } from "../fixtures";
 import { Beat, Song } from "../model";
-import { deleteBar, markSaved, onAsk, refresh, resetExperiments, setFret, setTrackFlag, st } from "../state";
+import { deleteBar, freezeSection, markSaved, onAsk, refresh, resetExperiments, setFret, setTrackFlag, st, undo, unfreezeSection } from "../state";
 import { ensureIds } from "./ids";
 import { createAlternative, createGroup, setActive } from "./lifecycle";
 import { threeWay } from "./merge";
@@ -88,8 +88,26 @@ describe("freeze stays with its alternative (Important 3)", () => {
     expect("error" in routed || "needs" in routed).toBe(false);
     if ("original" in routed) {
       expect(routed.original.bars[2].frozen).toBeUndefined();
-      expect(JSON.stringify(routed.exp.groups[0].alternatives[0].changes)).toContain("frozen");
+      expect(JSON.stringify(routed.exp.groups[0].alternatives[0].changes)).not.toContain("frozen");
+      expect(routed.exp.groups[0].alternatives[0].frozen.bars).toEqual([s.bars[2].id!]);
     }
+  });
+});
+
+describe("Freeze command under an active alternative", () => {
+  it("writes Alternative.frozen, shows Bar.frozen, undoes and unfreezes", () => {
+    withAlt(2, 6, 4);
+    st.song.bars[2].section = "Strofa"; ex.original.bars[2].section = "Strofa"; refresh(true);
+    freezeSection(1);
+    const alt = () => ex.exp.groups[0].alternatives[0];
+    expect(alt().frozen.bars).toEqual([ex.original.bars[2].id!]);
+    expect(JSON.stringify(alt().changes)).not.toContain("frozen");
+    expect(ex.original.bars[2].frozen).toBeUndefined();
+    expect(st.song.bars[2].frozen).toBe(true);
+    undo();
+    expect(alt().frozen.bars).toEqual([]); expect(st.song.bars[2].frozen).toBeUndefined();
+    freezeSection(1); unfreezeSection(1);
+    expect(alt().frozen.bars).toEqual([]); expect(st.song.bars[2].frozen).toBeUndefined();
   });
 });
 
