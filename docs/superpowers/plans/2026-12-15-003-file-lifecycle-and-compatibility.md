@@ -337,17 +337,18 @@ pub fn changed_on_disk(path: &Path, known: Fingerprint) -> io::Result<bool>;
 
 ### Task 17: Recovery-mode opening (second handling level)
 **Spec sections:** Imperfect and damaged inputs. Delivered part: refused level and unsupported-construct reporting (Task 1, 2, `Song::validate`).
+**Evidence:** commit 5ea1dae
 **Files:** Modify `crates/formats/src/model.rs` (`Opened.level`, `Opened.damaged`), `crates/formats/src/gpif.rs`, `crates/formats/src/gp5.rs`, `app/src/open.ts`; Test `crates/formats/tests/recovery_open.rs`
 **Interfaces:** Produces
 ```rust
 pub enum Level { Normal, Recovery, Refused }
 // Opened { ..., level: Level, damaged: Vec<[usize; 2]> /* [track, bar] */ }
 ```
-- [ ] **Step 1: Write the failing tests**: `bounded_damage_opens_in_recovery_level` (inline gpif XML with one bar referencing a missing voice: `level == Recovery`, `damaged == [[0, 1]]`); `recovery_never_invents_notes` (damaged bar has zero beats, other bars equal the undamaged parse); `unsafe_timing_is_refused` (invalid time signature stays `Err`); `recovery_document_plans_save_as_only` (TS, with Task 8).
-- [ ] **Step 2: Run test to verify it fails** (`cargo test --test recovery_open`)
-- [ ] **Step 3: Implement the level plumbing**: parsers report a damaged region instead of aborting only when the bar count and timing remain established; `load` sets `recoveryLevel` and shows the damaged bars in the review pane.
-- [ ] **Step 4: Run test to verify it passes** (`cargo test`, `robustness.rs` still never panics)
-- [ ] **Step 5: Commit** (`feat: open locally damaged files in recovery mode`)
+- [x] **Step 1: Write the failing tests**: `bounded_damage_opens_in_recovery_level` (inline gpif XML with one bar referencing a missing voice: `level == Recovery`, `damaged == [[0, 1]]`); `recovery_never_invents_notes` (damaged bar has zero beats, other bars equal the undamaged parse); `unsafe_timing_is_refused` (invalid time signature stays `Err`); `recovery_document_plans_save_as_only` (TS, with Task 8).
+- [x] **Step 2: Run test to verify it fails** (`cargo test --test recovery_open`)
+- [x] **Step 3: Implement the level plumbing**: parsers report a damaged region instead of aborting only when the bar count and timing remain established; `load` sets `recoveryLevel` and shows the damaged bars in the review pane.
+- [x] **Step 4: Run test to verify it passes** (`cargo test`, `robustness.rs` still never panics)
+- [x] **Step 5: Commit** (`feat: open locally damaged files in recovery mode`)
 
 ### Task 18: Revision policy (pure rules)
 **Spec sections:** Optional versioning.
