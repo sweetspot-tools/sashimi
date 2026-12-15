@@ -22,7 +22,7 @@ const clone = <T>(x: T): T => structuredClone(x);
 type Rec = Record<string, unknown>;
 
 /** Uguaglianza profonda; un campo `undefined` vale quanto uno assente. L'identità degli oggetti salta il confronto. */
-function eq(a: unknown, b: unknown): boolean {
+export function eq(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
@@ -44,8 +44,8 @@ function propsPatch(a: Rec, b: Rec, skip: string[]): Rec | null {
 
 const needIds = (s: Song, what: string) => { if (s.bars.some(b => !b.id) || s.tracks.some(t => !t.id)) bad(`${what}: battute o tracce senza identità`); };
 
-/** Le modifiche che portano `base` a `result` dentro l'ambito. Ordine fisso: inserimenti, proprietà di battuta, proprietà di traccia, celle, cancellazioni. */
-export function diff(base: Song, result: Song, scope: Scope): ChangeSet {
+/** Le modifiche che portano `base` a `result` dentro l'ambito. Con `whole` anche le battute inserite prima della prima e dopo l'ultima: serve a confrontare due brani interi.  Ordine fisso: inserimenti, proprietà di battuta, proprietà di traccia, celle, cancellazioni. */
+export function diff(base: Song, result: Song, scope: Scope, whole = false): ChangeSet {
   needIds(base, "base"); needIds(result, "risultato");
   const from = base.bars.findIndex(b => b.id === scope.fromBar), to = base.bars.findIndex(b => b.id === scope.toBar);
   if (from < 0 || to < 0 || to < from) bad("ambito fuori dalla base");
@@ -62,7 +62,7 @@ export function diff(base: Song, result: Song, scope: Scope): ChangeSet {
     if (baseIdx.has(b.id!)) return;
     const prev = i === 0 ? null : result.bars[i - 1].id!;
     const prevIdx = prev === null ? -1 : baseIdx.get(prev);
-    const inside = prev !== null && (added.has(prev) || (prevIdx !== undefined && prevIdx >= from && prevIdx < to));
+    const inside = prev === null ? whole && from === 0 : added.has(prev) || (prevIdx !== undefined && prevIdx >= from && (prevIdx < to || (whole && prevIdx === to && to === base.bars.length - 1)));
     if (!inside) return;
     added.add(b.id!);
     const cells: Record<TrackId, Beat[][]> = {};

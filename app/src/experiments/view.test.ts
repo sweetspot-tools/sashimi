@@ -128,6 +128,33 @@ describe("workingView", () => {
   });
 });
 
+describe("linked sections", () => {
+  const linked = (): Song => {
+    const s = make();
+    for (const i of [0, 4]) { s.bars[i].section = "A"; s.bars[i].link = "k"; }
+    s.bars[2].section = "B"; s.bars[6].section = "C";
+    return s;
+  };
+  it("an alternative over a linked definition shows its result in every linked occurrence", () => {
+    const s = linked(), sc: Scope = { kind: "section", fromBar: s.bars[0].id!, toBar: s.bars[1].id!, tracks: "all" };
+    const { exp } = add(none, s, sc, [cellOp(s, 1, 0, 5)]);
+    const v = workingView(s, exp);
+    expect(fret(v, s.bars[1].id!)).toBe(5); expect(fret(v, s.bars[5].id!)).toBe(5);
+    expect(fret(s, s.bars[5].id!)).toBe(0);
+    expect(v.bars.map(b => b.id)).toEqual(s.bars.map(b => b.id)); // le battute restano le stesse
+    expect(v.bars.map(b => b.link)).toEqual(s.bars.map(b => b.link));
+  });
+  it("a plain measures scope inside a linked section does the same: the link is never broken silently", () => {
+    const s = linked(), { exp } = add(none, s, rng(s, 0, 1), [cellOp(s, 0, 1, 8)]);
+    const v = workingView(s, exp);
+    expect(fret(v, s.bars[4].id!, 1)).toBe(8);
+  });
+  it("without links nothing changes", () => {
+    const s = make(), { exp } = add(none, s, rng(s, 0, 1), [cellOp(s, 0, 1, 8)]);
+    expect(fret(workingView(s, exp), s.bars[4].id!, 1)).toBe(0);
+  });
+});
+
 describe("touchedIds", () => {
   it("lists cells, bars, tracks and whether the alternative is structural", () => {
     const s = make();

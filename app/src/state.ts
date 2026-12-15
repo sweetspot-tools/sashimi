@@ -8,6 +8,8 @@ import type { SourceProfile } from "./score";
 import { isDirty } from "./save";
 import type { Experiments } from "./experiments/types";
 import { workingView } from "./experiments/view";
+import { route } from "./experiments/route";
+import { summary } from "./experiments/scope";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
@@ -106,12 +108,18 @@ export const onAsk = (f: typeof ask) => (ask = f);
 
 /** Il motivo per cui l'ultima modifica è stata rifiutata, se lo è stata: lo legge chi deve dire se è riuscita. */
 let rejected: string | null = null;
+/** Vero mentre si ripete una modifica dopo che l'utente ha accettato di estendere l'esperimento. */
+let expanding = false;
 export function edit(label: string, fn: () => void): void {
   rejected = null;
   if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
+  const experimenting = ex.exp.groups.length > 0;
+  if (experimenting) ensureIds(st.song); // con esperimenti ogni battuta si cita per identità
   const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp };
+  const there = experimenting ? new Set<object>([...st.song.bars, ...st.song.tracks]) : null;
   fn();
   tidyLinks(st.song);
+  if (there) ensureIds(st.song, there); // una copia non ruba l'identità dell'originale
   const after = sync();
   if (after === before) return refresh();
   const frozen = frozenViolation(before, after);
@@ -131,6 +139,23 @@ export function edit(label: string, fn: () => void): void {
   if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
   tidyLinks(st.song);
   revalidate(st.song); sync();
+  if (anyActive()) {
+    // la modifica è fatta sulla vista di lavoro: ciò che cade in un ambito attivo è dell'alternativa, il resto dell'Originale
+    const routed = route(ex.original, ex.exp, before, snap, expanding ? () => true : undefined);
+    if ("error" in routed || "needs" in routed) {
+      st.song = restore(before, st.song); st.cur = cur; st.anchor = anchor; st.structural = structural; sync(); clamp(); refresh(true);
+      if ("error" in routed) { st.hint = rejected = routed.error; return refresh(); }
+      const g = ex.exp.groups.find(x => x.id === routed.groupId)!, where = summary(before, routed.scope);
+      return ask("Estendi l'esperimento", `La modifica cambia la durata o la sincronia: l'esperimento «${g.name}» va esteso a ${where.text}. Annullando, nulla cambia.`, "Estendi e applica", () => {
+        expanding = true;
+        try { edit(label, fn); } finally { expanding = false; }
+      });
+    }
+    ex.original = routed.original === ex.original ? ex.original : snapshot(routed.original, ex.original);
+    ex.exp = routed.exp;
+    snap = snapshot(workingView(ex.original, ex.exp), snap);
+    st.song = restore(snap, st.song);
+  }
   st.undo.push({ song: before, cur, anchor, structural, label, ...was });
   st.rev++;
   if (st.undo.length > 1000) st.undo.shift();

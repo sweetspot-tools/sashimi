@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Song } from "./model";
+import { ensureIds, type Song } from "./model";
+import { snapshot } from "./snapshot";
 import { bt, songOf } from "./fixtures";
 import { blocks, carve, frozenViolation, isFrozen, linkedImpact, propagate, sections, tidyLinks } from "./sections";
 
@@ -138,5 +139,27 @@ describe("apart tracks", () => {
     delete s.bars[0].link; delete s.bars[4].link;
     tidyLinks(s);
     expect(s.bars[2].apart).toBeUndefined();
+  });
+});
+
+describe("bar identities and linked sections", () => {
+  const linkedTwo = () => {
+    const bars = () => [[bt(4, "1/0"), bt(4), bt(4), bt(4)]];
+    const s = songOf([[bars(), bars(), bars(), bars()]]);
+    s.bars[0].section = "A"; s.bars[0].link = "k"; s.bars[2].section = "A"; s.bars[2].link = "k";
+    ensureIds(s);
+    return s;
+  };
+  it("identities do not make two equal occurrences differ, so nothing propagates", () => {
+    const s = linkedTwo(), snap = snapshot(s, null);
+    expect(propagate(s, snap, snapshot(s, snap), [{ bar: 0 }])).toBeNull();
+  });
+  it("propagating a bar-level change keeps the identities of the occurrence it rewrites", () => {
+    const s = linkedTwo(), before = snapshot(s, null), ids = s.bars.map(b => b.id);
+    s.bars[1].key = 2; // seconda battuta della prima occorrenza: cambia la struttura
+    const after = snapshot(s, before);
+    expect(propagate(s, before, after, [{ bar: 1 }])).not.toBeNull();
+    expect(s.bars[3].key).toBe(2);
+    expect(s.bars.map(b => b.id)).toEqual(ids);
   });
 });

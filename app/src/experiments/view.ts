@@ -1,6 +1,7 @@
 // La vista di lavoro: l'Originale con sopra le alternative attive, e la compatibilità tra gruppi (Spec 004, Multiple experiment groups).
 // Una sovrapposizione visiva non è un conflitto. Lo è toccare la stessa identità o fatti strutturali incompatibili, e allora non si sceglie un vincitore.
 import type { Song } from "../model";
+import { propagate } from "../sections";
 import { apply } from "./changes";
 import type { BarId, Experiments, Group, TrackId } from "./types";
 
@@ -79,6 +80,14 @@ export function workingView(original: Song, exp: Experiments): Song {
     if (why) throw new ViewError(`i gruppi «${on[i].g.name}» e «${on[j].g.name}» non possono essere attivi insieme: ${why}`);
   }
   let song = original;
-  for (const { g, alt } of on) song = apply(song, g.alternatives.find(a => a.id === alt)!.changes, true);
+  for (const { g, alt } of on) {
+    const before = song, changes = g.alternatives.find(a => a.id === alt)!.changes;
+    song = apply(before, changes, true);
+    // come nella modifica ordinaria, ciò che cambia in una sezione collegata si vede in tutte le sue occorrenze
+    if (before.bars.some(b => b.link)) {
+      const first = touchedIds(g, alt), at = [...first.bars, ...first.cells.map(c => (JSON.parse(c) as string[])[0])].map(id => song.bars.findIndex(b => b.id === id)).filter(i => i >= 0);
+      propagate(song, before, song, [{ bar: at.length ? Math.min(...at) : 0 }]);
+    }
+  }
   return song;
 }

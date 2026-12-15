@@ -4,7 +4,7 @@ import { Song, Track, newId } from "../model";
 import { snapshot } from "../snapshot";
 import { apply, diff } from "./changes";
 import { labelIndex, nextLabel } from "./parse";
-import { suggestName } from "./scope";
+import { extend, suggestName } from "./scope";
 import type { Alternative, BarId, Experiments, Group, Scope, TrackId } from "./types";
 
 export class LifecycleError extends Error {}
@@ -95,4 +95,27 @@ export function renameGroup(exp: Experiments, groupId: string, name: string): Ex
 export function renameAlternative(exp: Experiments, groupId: string, altId: string, name: string): Experiments {
   const n = name.trim();
   return withGroup(exp, groupId, g => withAlt(g, altId, a => { const { name: _n, ...rest } = a; return n ? { ...rest, name: n } : rest; }));
+}
+
+/**
+ * Allarga l'ambito di un gruppo. Le battute nuove, e le tracce nuove sulle battute già in base, hanno come base lo stato che l'Originale
+ * ha adesso: mai quello di un'altra alternativa attiva. `view` è il brano in cui l'ambito si legge (di norma la vista di lavoro).
+ */
+export function extendGroup(exp: Experiments, original: Song, groupId: string, to: Scope, view: Song): Experiments {
+  const g = find(exp, groupId);
+  const { scope, added } = extend(view, g.scope, to);
+  const snap = snapshot(original, null), at = new Map(snap.bars.map((b, i) => [b.id!, i]));
+  for (const id of added.bars) if (!at.has(id)) bad(`la battuta ${id} non è nell'Originale: appartiene a un altro esperimento`);
+  for (const t of added.tracks) if (!g.base.trackOrder.includes(t) || !snap.tracks.some(x => x.id === t)) bad(`la traccia ${t} non è nella base del gruppo`);
+  const bars = [...g.base.bars], cells = { ...g.base.cells };
+  for (const id of snap.bars.map(b => b.id!).filter(id => added.bars.includes(id))) { // nell'ordine dell'Originale
+    const i = at.get(id)!, prev = i > 0 ? snap.bars[i - 1].id : null;
+    bars.splice(prev === null ? 0 : bars.findIndex(b => b.id === prev) + 1, 0, snap.bars[i]);
+    cells[id] = Object.fromEntries(snap.tracks.map(t => [t.id, t.bars[i]]));
+  }
+  for (const b of g.base.bars) {
+    if (!added.tracks.length || !at.has(b.id!)) continue;
+    cells[b.id!] = { ...cells[b.id!], ...Object.fromEntries(added.tracks.map(t => [t, snap.tracks.find(x => x.id === t)!.bars[at.get(b.id!)!]])) };
+  }
+  return withGroup(exp, groupId, x => ({ ...x, scope, base: { ...x.base, bars, cells } }));
 }

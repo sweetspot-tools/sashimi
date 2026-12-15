@@ -3,7 +3,7 @@ import { bt, songOf } from "../fixtures";
 import { Beat, Song } from "../model";
 import { diff } from "./changes";
 import { ensureIds } from "./ids";
-import { LifecycleError, baseSong, createAlternative, createGroup, removeAlternative, removeAlternativeWithRecord, renameAlternative, renameGroup, resultOf, setActive } from "./lifecycle";
+import { LifecycleError, baseSong, createAlternative, createGroup, extendGroup, removeAlternative, removeAlternativeWithRecord, renameAlternative, renameGroup, resultOf, setActive } from "./lifecycle";
 import { parseExperiments } from "./parse";
 import type { Experiments, Op, Scope } from "./types";
 
@@ -204,5 +204,34 @@ describe("naming and results", () => {
     exp.groups[0].alternatives[0].changes = diff(baseSong(s, g), target, g.scope);
     expect(resultOf(s, exp.groups[0], a)).toEqual(target);
     expect(parseExperiments(JSON.parse(JSON.stringify(createAlternative(exp, s, gid).exp)), s).ok).toBe(true);
+  });
+});
+
+describe("extendGroup", () => {
+  it("newly included bars enter the base with the Original's state at extension time, in order", () => {
+    const s = make(), { exp, gid } = withA(s, rng(s, 4, 6));
+    s.tracks[0].bars[7][0][0].notes[0].f = 4; // l'Originale cambia prima dell'estensione
+    const out = extendGroup(exp, s, gid, rng(s, 3, 8), s);
+    const g = out.groups[0];
+    expect(g.scope).toMatchObject({ fromBar: s.bars[3].id, toBar: s.bars[8].id });
+    expect(g.base.bars.map(b => b.id)).toEqual([3, 4, 5, 6, 7, 8].map(i => s.bars[i].id));
+    expect(g.base.cells[s.bars[7].id!][s.tracks[0].id][0][0].notes[0].f).toBe(4);
+    expect(g.alternatives).toEqual(exp.groups[0].alternatives);
+  });
+  it("newly included tracks take the Original's current cells over the bars already in the base", () => {
+    const s = make(), tr = (t: number): Scope => ({ kind: "tracks-range", fromBar: s.bars[4].id!, toBar: s.bars[6].id!, tracks: [s.tracks[t].id] });
+    const { exp, gid } = withA(s, tr(0));
+    s.tracks[1].bars[5][0][0].notes[0].f = 6;
+    const g = extendGroup(exp, s, gid, { ...tr(0), tracks: "all" }, s).groups[0];
+    expect(g.base.cells[s.bars[5].id!][s.tracks[1].id][0][0].notes[0].f).toBe(6);
+    expect(g.scope.tracks).toBe("all");
+  });
+  it("refuses a shrink, a bar the Original does not have and leaves the input alone", () => {
+    const s = make(), { exp, gid } = withA(s, rng(s, 4, 6)), before = JSON.stringify(exp);
+    expect(() => extendGroup(exp, s, gid, rng(s, 5, 6), s)).toThrow();
+    const view: Song = JSON.parse(JSON.stringify(s)); // la vista di lavoro ha una battuta che l'Originale non ha
+    view.bars.splice(3, 0, { id: "dentro", ts: [4, 4], key: 0 }); view.tracks.forEach(t => t.bars.splice(3, 0, cell()));
+    expect(() => extendGroup(exp, s, gid, { ...rng(s, 4, 6), fromBar: "dentro" }, view)).toThrow(LifecycleError);
+    expect(JSON.stringify(exp)).toBe(before);
   });
 });

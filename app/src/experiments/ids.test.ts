@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { bt, songOf } from "../fixtures";
 import { demoSong } from "../model";
 import { snapshot } from "../snapshot";
 import { ensureIds, barIndex, trackIndex } from "./ids";
@@ -42,5 +43,14 @@ describe("ids", () => {
     expect(a.bars[3].id).toBe(s.bars[3].id);
     const b = snapshot(s, a);
     expect(b.bars[3]).toBe(a.bars[3]);
+  });
+  it("when a copy is placed before its original the object that was already there keeps the identity", () => {
+    const song = songOf([[[[bt(4)]], [[bt(4)]]]]); ensureIds(song);
+    const original = song.bars[1], id = original.id, known = new Set<object>(song.bars);
+    song.bars.splice(1, 0, { ...original }); // la copia precede l'originale
+    ensureIds(song, known);
+    expect(original.id).toBe(id);
+    expect(song.bars[1].id).not.toBe(id);
+    expect(new Set(song.bars.map(b => b.id)).size).toBe(3);
   });
 });

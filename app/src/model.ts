@@ -150,13 +150,21 @@ export function shapeError(song: unknown): string | null {
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, "0");
-/** Dà un'identità a ogni battuta e traccia che non ne ha. Una copia che porta l'identità di un'altra ne riceve una nuova: la prima in ordine la tiene. */
-export function ensureIds(song: Song) {
+/**
+ * Dà un'identità a ogni battuta e traccia che non ne ha. Chi ripete l'identità di un altro ne riceve una nuova.
+ * Di norma la tiene il primo in ordine; `keep` indica gli oggetti che c'erano già prima della modifica, e quelli hanno la precedenza:
+ * una copia messa prima dell'originale non gli ruba l'identità.
+ */
+export function ensureIds(song: Song, keep?: Set<object>) {
   for (const list of [song.bars, song.tracks] as { id?: string }[][]) {
-    const seen = new Set<string>();
+    const owner = new Map<string, object>();
+    if (keep) for (const x of list) if (x.id && keep.has(x) && !owner.has(x.id)) owner.set(x.id, x);
+    for (const x of list) if (x.id && !owner.has(x.id)) owner.set(x.id, x);
+    const used = new Set(owner.keys());
     for (const x of list) {
-      while (!x.id || seen.has(x.id)) x.id = newId();
-      seen.add(x.id);
+      if (x.id && owner.get(x.id) === x) continue;
+      do x.id = newId(); while (used.has(x.id));
+      used.add(x.id);
     }
   }
 }

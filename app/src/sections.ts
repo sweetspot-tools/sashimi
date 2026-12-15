@@ -20,9 +20,10 @@ export function blocks(song: Song): Block[] {
 }
 
 /* Impronte: battute e celle fotografate non cambiano, quindi ognuna si legge una volta sola. */
+// L'identità di una battuta (`id`) non fa parte del suo contenuto: due occorrenze uguali restano uguali.
 const prints = new WeakMap<object, number>(), known = new Map<string, number>();
 const canon = (v: unknown): string => Array.isArray(v) ? `[${v.map(canon).join()}]` : v && typeof v === "object"
-  ? `{${Object.keys(v).sort().filter(k => (v as Record<string, unknown>)[k] !== undefined).map(k => `${k}:${canon((v as Record<string, unknown>)[k])}`).join()}}` : JSON.stringify(v);
+  ? `{${Object.keys(v).sort().filter(k => k !== "id" && (v as Record<string, unknown>)[k] !== undefined).map(k => `${k}:${canon((v as Record<string, unknown>)[k])}`).join()}}` : JSON.stringify(v);
 function print(o: object): number {
   let n = prints.get(o);
   if (!n) { const s = canon(o); n = known.get(s); if (!n) known.set(s, (n = known.size + 1)); prints.set(o, n); }
@@ -129,6 +130,8 @@ export function propagate(song: Song, before: Song, after: Song, marks: { bar: n
       while (cells[i].length < len) cells[i].push([[]]);
       cells[i].length = len;
     });
+    // le battute riscritte restano le stesse battute: tengono la loro identità, quelle in più ne avranno una nuova
+    bars.forEach((b, k) => { const was = k < n ? song.bars[at.from + k].id : undefined; if (was) b.id = was; else delete b.id; });
     if (tempo) bars[0].tempo = tempo; else delete bars[0].tempo;
     if (apart) bars[0].apart = apart; else delete bars[0].apart;
     if (frozen) bars[0].frozen = frozen; else delete bars[0].frozen;

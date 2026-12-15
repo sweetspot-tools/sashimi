@@ -108,6 +108,14 @@ describe("change sets", () => {
     expect(two.tracks[1].bars[1]).toEqual([[]]);
     expect(() => apply(base, ghost)).toThrow(ChangeError);
   });
+  it("with `whole` bars inserted at the very start or end of the scope are recorded, otherwise they are outside it", () => {
+    const base = make(2, 4), r = clone(base);
+    for (const [i, id] of [[0, "p"], [5, "q"]] as const) { r.bars.splice(i, 0, { id, ts: [4, 4], key: 0 }); r.tracks.forEach(t => t.bars.splice(i, 0, cell())); }
+    expect(diff(base, r, whole(base))).toEqual([]);
+    const c = diff(base, r, whole(base), true);
+    expect(c.map(o => o.op)).toEqual(["insertBar", "insertBar"]);
+    expect(apply(base, c)).toEqual(r);
+  });
   it("diff refuses a scope whose bars are not in the base", () => {
     const base = make();
     expect(() => diff(base, clone(base), { kind: "range", fromBar: "zz", toBar: base.bars[1].id!, tracks: "all" })).toThrow(ChangeError);

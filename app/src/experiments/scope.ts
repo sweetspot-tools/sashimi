@@ -19,8 +19,8 @@ function tickAt(song: Song, track: number, bar: number, voice: number, beat: num
   return end && beat < v.length ? t + beatTicks(v[beat]) : t;
 }
 
-/** Estremi della sezione, o del blocco di ripetizione con i suoi finali, che contiene la battuta. */
-function segmentAt(song: Song, bar: number): [number, number] {
+/** Il blocco di ripetizione, con i suoi finali, che contiene la battuta; null se non è in un blocco. */
+function repeatBlockAt(song: Song, bar: number): [number, number] | null {
   const b = song.bars;
   let h = bar;
   while (h > 0 && b[h].ending?.length && b[h - 1].ending?.length) h--; // da un finale si torna al primo
@@ -37,8 +37,12 @@ function segmentAt(song: Song, bar: number): [number, number] {
       return [start, end];
     }
   }
-  const block = blocks(song).find(x => bar >= x.from && bar <= x.to);
-  return block ? [block.from, block.to] : [0, b.length - 1];
+  return null;
+}
+/** Estremi del blocco di ripetizione che contiene la battuta, altrimenti della sezione. */
+function segmentAt(song: Song, bar: number): [number, number] {
+  const block = repeatBlockAt(song, bar) ?? blocks(song).find(x => bar >= x.from && bar <= x.to);
+  return block ? (Array.isArray(block) ? block : [block.from, block.to]) : [0, song.bars.length - 1];
 }
 
 /** La prima occorrenza di una sezione collegata la rappresenta tutta: l'ambito copre la definizione, non una sola occorrenza. */
@@ -123,6 +127,7 @@ export function extend(song: Song, s: Scope, to: Scope): { scope: Scope; added: 
 /** Una modifica a durata o sincronia non può restare su una traccia: l'ambito diventa tutto il segmento toccato, su ogni traccia, senza perdere ciò che già copriva. */
 export function expandForStructural(song: Song, s: Scope, change: { bars: BarId[]; tracks: TrackId[] }): Scope {
   let from = indexOf(song, s.fromBar), to = indexOf(song, s.toBar);
-  for (const id of change.bars) { const [a, b] = segmentAt(song, indexOf(song, id)); from = Math.min(from, a); to = Math.max(to, b); }
+  // il segmento di una struttura è il blocco di ripetizione; fuori da un blocco la modifica tocca solo la sua battuta, ma su ogni traccia
+  for (const id of change.bars) { const i = indexOf(song, id), [a, b] = repeatBlockAt(song, i) ?? [i, i]; from = Math.min(from, a); to = Math.max(to, b); }
   return { kind: "segment", fromBar: idAt(song, from), toBar: idAt(song, to), tracks: "all" };
 }

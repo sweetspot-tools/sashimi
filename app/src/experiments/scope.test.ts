@@ -142,9 +142,9 @@ describe("expandForStructural", () => {
     const wide = { ...scopeFromSelection(s, cur(5), null, "measures"), fromBar: id(s, 2), toBar: id(s, 9) };
     expect(expandForStructural(s, wide, { bars: [id(s, 5)], tracks: [] })).toMatchObject({ fromBar: id(s, 2), toBar: id(s, 9), tracks: "all" });
   });
-  it("with no repeat it expands to the section", () => {
+  it("with no repeat it keeps the scope's bars and widens to every track", () => {
     const s = make(); s.bars[4].section = "B"; s.bars[8].section = "C";
-    expect(expandForStructural(s, scopeFromSelection(s, cur(5), null), { bars: [id(s, 5)], tracks: [] })).toMatchObject({ fromBar: id(s, 4), toBar: id(s, 7), tracks: "all" });
+    expect(expandForStructural(s, scopeFromSelection(s, cur(5), null), { bars: [id(s, 5)], tracks: [] })).toEqual({ kind: "segment", fromBar: id(s, 5), toBar: id(s, 5), tracks: "all" });
   });
   it("a change in a bar the song does not have is an error", () => {
     const s = make();
