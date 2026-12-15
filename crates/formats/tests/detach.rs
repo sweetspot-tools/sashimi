@@ -1,4 +1,5 @@
-use sashimi_formats::detach::{OWNER_DELETE_WARNING, Remote, detach_local, owner_delete};
+use sashimi_formats::detach::{OWNER_DELETE_WARNING, detach_local, owner_delete};
+use sashimi_formats::remote::{Incoming, Remote};
 use sashimi_formats::history::{History, Kind};
 use sashimi_formats::native::{NativeDoc, OpaqueEntry, pack, unpack};
 use std::cell::RefCell;
@@ -44,6 +45,13 @@ impl Mock {
     }
 }
 impl Remote for Mock {
+    fn fetch(&mut self) -> std::io::Result<Incoming> {
+        self.log.borrow_mut().calls.push("fetch".into());
+        Ok(Incoming::default())
+    }
+    fn resolve_ref(&self, _name: &str) -> std::io::Result<Option<String>> {
+        Ok(None)
+    }
     fn revoke_access(&mut self) -> Result<(), String> {
         self.step("revoke_access")
     }

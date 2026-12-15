@@ -10,13 +10,7 @@ use std::path::Path;
 pub const OWNER_DELETE_WARNING: &str = "Il repository privato verrà eliminato e l'accesso di chi l'aveva verrà revocato. \
 Le copie già scaricate non si possono richiamare: chi le ha le conserva. La tua copia diventa un documento senza cronologia.";
 
-/// The two calls the owner's operation makes on the remote. Task 22 extends this with the rest of the remote policy.
-pub trait Remote {
-    /// Takes access away from everyone invited. Can be done again by inviting them anew.
-    fn revoke_access(&mut self) -> Result<()>;
-    /// Deletes the private repository. Cannot be undone.
-    fn delete_repository(&mut self) -> Result<()>;
-}
+pub use crate::remote::Remote;
 
 /// A backup is the whole document with its history. An existing file of that name is never replaced.
 fn write_backup(doc: &NativeDoc, backup: &Path) -> Result<()> {

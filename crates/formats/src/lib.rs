@@ -14,6 +14,7 @@ pub mod native;
 pub mod workcopy;
 pub mod profile;
 pub mod quota;
+pub mod remote;
 pub mod recovery;
 
 use model::Opened;
