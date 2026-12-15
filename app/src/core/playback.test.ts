@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { Q, barTicks, demoSong, newTrack, type Song } from "../model";
+import { compile } from "./compile";
+import { build } from "./fixtures";
+import type { Id } from "./ids";
+import { playbackRange, toOccurrences } from "./playback";
+import { rat } from "./rational";
+
+const A = "g:A" as Id, B = "g:B" as Id;
+/** L'algoritmo del lettore prima del compilatore, per confronto. */
+function legacy(song: Song) {
+  const order: number[] = [];
+  let start = 0, pass = 1;
+  for (let i = 0; i < song.bars.length && order.length < 5000; ) {
+    const b = song.bars[i];
+    if (b.repeatStart && i !== start) { start = i; pass = 1; }
+    if (b.ending && !b.ending.includes(pass)) { i++; continue; }
+    order.push(i);
+    if (b.repeatEnd && pass < b.repeatEnd) { pass++; i = start; continue; }
+    if (b.repeatEnd && !song.bars[i + 1]?.ending) { start = i + 1; pass = 1; }
+    i++;
+  }
+  let t = 0;
+  return order.map(bar => {
+    let bpm = 120;
+    for (let j = bar; j >= 0; j--) if (song.bars[j].tempo) { bpm = song.bars[j].tempo!; break; }
+    const spq = 60 / bpm, dur = (barTicks(song.bars[bar]) / Q) * spq, o = { bar, start: t, dur, spq };
+    t += dur;
+    return o;
+  });
+}
+/** Due gruppi: A resta in accordo con B fino al punto `p`, poi la seconda ancora `x` cade in posti diversi. */
+const split = () => build([{
+  [A]: { bars: [[4, 4], [4, 4], [4, 4], [4, 4], [4, 4], [4, 4]], anchors: [["p", 4, rat(0)], ["x", 5, rat(0)]] },
+  [B]: { bars: [[4, 4], [4, 4], [4, 4], [4, 4], [3, 4], [4, 4]], anchors: [["p", 4, rat(0)], ["x", 5, rat(0)]] },
+}]);
+
+describe("playback range", () => {
+  it("combined playback stops at the first incompatible sync point with SYNC_MISMATCH", () => {
+    const r = playbackRange(compile(split()), "combined");
+    expect(r.stoppedAt).toEqual(rat(4));
+    expect(r.diagnostic!.code).toBe("SYNC_MISMATCH");
+    expect(r.occurrences.filter(o => o.groupId === A)).toHaveLength(4);
+    expect(r.occurrences.filter(o => o.groupId === B)).toHaveLength(4);
+  });
+
+  it("solo playback of either group plays to its own end", () => {
+    const plan = compile(split());
+    for (const g of [A, B]) {
+      const r = playbackRange(plan, { solo: g });
+      expect(r.stoppedAt).toBeNull();
+      expect(r.diagnostic).toBeNull();
+      expect(r.occurrences).toHaveLength(6);
+    }
+  });
+
+  it("compatible groups play together without a limit", () => {
+    const r = playbackRange(compile(build([{ [A]: { bars: [[4, 4], [4, 4]] }, [B]: { bars: [[4, 4], [4, 4]] } }])), "combined");
+    expect(r.stoppedAt).toBeNull();
+    expect(r.occurrences).toHaveLength(4);
+  });
+});
+
+describe("toOccurrences", () => {
+  it("equals the previous player expansion for the demo song", () => {
+    expect(toOccurrences(demoSong())).toEqual(legacy(demoSong()));
+  });
+
+  it("tempo from Bar.tempo is preserved: bar 8 of the demo starts at 116 bpm", () => {
+    const o = toOccurrences(demoSong()).find(x => x.bar === 8)!;
+    expect(o.spq).toBeCloseTo(60 / 116, 9);
+  });
+
+  it("repeats, endings and a tempo inside a repeated passage match the previous expansion", () => {
+    const s = demoSong();
+    s.bars[2].repeatStart = true; s.bars[4].repeatEnd = 3; s.bars[3].tempo = 90;
+    expect(toOccurrences(s)).toEqual(legacy(s));
+  });
+
+  it("a very long song is not cut at 5000 bars", () => {
+    const s = demoSong();
+    s.bars[0].repeatStart = true; s.bars[s.bars.length - 1].repeatEnd = 2000;
+    expect(toOccurrences(s).length).toBeGreaterThan(5000);
+  });
+
+  it("does not need any note: a song without tracks expands the same", () => {
+    const s = demoSong(), bare = { ...s, tracks: [newTrack("electric", "", s.bars.length, "#000")] };
+    expect(toOccurrences(bare).map(o => o.bar)).toEqual(legacy(s).map(o => o.bar));
+  });
+});

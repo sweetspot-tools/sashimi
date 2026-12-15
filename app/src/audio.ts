@@ -1,30 +1,11 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { toOccurrences } from "./core/playback";
 import { DRUM_KIT, Note, Q, Song, Track, barTicks, beatTicks } from "./model";
 
 export interface Occurrence { bar: number; start: number; dur: number; spq: number }
 
 /** Espande ritornelli e finali in una sequenza lineare di battute con tempi assoluti. */
-export function performance_(song: Song): Occurrence[] {
-  const order: number[] = [];
-  let start = 0, pass = 1;
-  for (let i = 0; i < song.bars.length && order.length < 5000; ) {
-    const b = song.bars[i];
-    if (b.repeatStart && i !== start) { start = i; pass = 1; }
-    if (b.ending && !b.ending.includes(pass)) { i++; continue; }
-    order.push(i);
-    if (b.repeatEnd && pass < b.repeatEnd) { pass++; i = start; continue; }
-    if (b.repeatEnd && !song.bars[i + 1]?.ending) { start = i + 1; pass = 1; }
-    i++;
-  }
-  let t = 0;
-  return order.map(bar => {
-    let bpm = 120;
-    for (let j = bar; j >= 0; j--) if (song.bars[j].tempo) { bpm = song.bars[j].tempo!; break; }
-    const spq = 60 / bpm, dur = (barTicks(song.bars[bar]) / Q) * spq, o = { bar, start: t, dur, spq };
-    t += dur;
-    return o;
-  });
-}
+export const performance_ = (song: Song): Occurrence[] => toOccurrences(song);
 
 /** Semitoni sopra la nota tastata: i naturali seguono i nodi della corda, gli altri l'ottava. */
 const harmonicShift = (n: Note) => (!n.harmonic ? 0 : n.harmonic !== "natural" ? 12 : (({ 3: 31, 4: 28, 5: 24, 7: 19, 9: 28, 12: 12, 16: 28, 19: 19, 24: 24 } as Record<number, number>)[n.f] ?? n.f + 12) - n.f);
