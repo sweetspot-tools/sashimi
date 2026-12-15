@@ -213,9 +213,10 @@ it("a track is in exactly one group", () => { /* after moveTrackToGroup count of
 - [x] **Step 5: Commit** commits 327e746, e48157f
 
 ### Task 9: Arrangement operations on shared definitions
+**Evidence:** commit 0e8984c
 **Files:** Create `app/src/core/arrangement.ts`; Test `app/src/core/arrangement.test.ts`
 **Interfaces:** Consumes `Score`, `Result`, `makeIdGen`. Produces `moveInstance(s, instanceId, toIndex): Result<Score>`, `swapInstances(s, a, b): Result<Score>`, `linkedDuplicate(s, instanceId, toIndex): Result<Score>`, `duplicateAsVariation(s, instanceId, toIndex): Result<Score>`, `deleteInstance(s, instanceId): Result<Score>` (a definition left with no occurrence is kept and listed by `unusedSections(s)`), `detachFully(s, instanceId): Result<Score>`, `detachTracks(s, instanceId, trackIds): Result<Score>` (moves content for those tracks into `SectionInstance.trackOverrides`), `instancePath(s, instanceId): Id[]`, `assertNoNesting(def: SectionDef): Diagnostic[]`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("move, swap, linked duplicate and delete never copy measure content", () => {
   for (const op of [moveInstance(s, i1, 2), swapInstances(s, i0, i2), linkedDuplicate(s, i1, 3), deleteInstance(s, i1)])
@@ -235,10 +236,10 @@ it("section markers move with the instance, global markers stay at their global 
 it("an op on an unknown instance returns an error and the same score reference", () => { expect(moveInstance(s, "x" as Id, 0)).toMatchObject({ ok: false }); });
 it("a definition that contains a section instance is diagnosed as nesting", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/arrangement`
-- [ ] **Step 3: Implement** each signature in `app/src/core/arrangement.ts`; every function validates ids first and returns a new `Score` or an error, so atomicity is by construction; variation names follow the prototype rule of `sections.ts:nextName` ("Chorus" then "Chorus 2").
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/arrangement.ts app/src/core/arrangement.test.ts && git commit -m "feat(core): arrangement operations on shared section definitions"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/arrangement`
+- [x] **Step 3: Implement** each signature in `app/src/core/arrangement.ts`; every function validates ids first and returns a new `Score` or an error, so atomicity is by construction; variation names follow the prototype rule of `sections.ts:nextName` ("Chorus" then "Chorus 2").
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/arrangement.ts app/src/core/arrangement.test.ts && git commit -m "feat(core): arrangement operations on shared section definitions"`
 
 ### Task 10: Frozen sections and the edit guard
 **Files:** Create `app/src/core/edit.ts`; Test `app/src/core/edit.test.ts`
