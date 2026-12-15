@@ -252,13 +252,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** (327e746)
 
 ### Task 21: Swap sections
+**Evidence:** commit 9a90cce
 **Files:** Modify `app/src/state.ts`, `app/src/commands.ts`, `app/src/arrange.ts`. Test `app/src/state.test.ts`. Spec: Global section operations (`Swap sections`).
 **Interfaces:** Consumes `sections(snap)`, `arrange(label, pieces, focus)`. Produces `swapSections(i: number, j: number): void` and command `swapSection` ("Scambia sezione con la successiva", plus a dialog choosing the other occurrence).
-- [ ] **Step 1: Write the failing tests**: `swapping sections 0 and 2 exchanges their bars in every track` (names `[Intro, Strofa, Ritornello]` become `[Ritornello, Strofa, Intro]`, each track's cells follow); `swap of two occurrences of one linked section is a no-op without an undo record`; `swap keeps each section's entry tempo` (as `assemble` does); `one undo record` (`st.undo.length` +1; `undo()` restores the original order).
-- [ ] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `swapSections is not a function`.
-- [ ] **Step 3: Implement `swapSections(i: number, j: number): void` in `state.ts`** by building the piece list with the two entries exchanged and calling `arrange("Scambia sezioni", list, j)`; add the button to `arrange.ts` (`data-do="swap"`).
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts app/src/commands.ts app/src/arrange.ts`; `feat: swap song sections`.
+- [x] **Step 1: Write the failing tests**: `swapping sections 0 and 2 exchanges their bars in every track` (names `[Intro, Strofa, Ritornello]` become `[Ritornello, Strofa, Intro]`, each track's cells follow); `swap of two occurrences of one linked section is a no-op without an undo record`; `swap keeps each section's entry tempo` (as `assemble` does); `one undo record` (`st.undo.length` +1; `undo()` restores the original order).
+- [x] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `swapSections is not a function`.
+- [x] **Step 3: Implement `swapSections(i: number, j: number): void` in `state.ts`** by building the piece list with the two entries exchanged and calling `arrange("Scambia sezioni", list, j)`; add the button to `arrange.ts` (`data-do="swap"`).
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts app/src/commands.ts app/src/arrange.ts`; `feat: swap song sections`.
 
 ### Task 22: Freeze and unfreeze a shared section definition
 **Files:** Modify `app/src/model.ts` (`Bar.frozen?: true` on the first bar of the section), `app/src/sections.ts`, `app/src/state.ts` (`edit`), `app/src/commands.ts`, `app/src/render.ts` (lock mark), `app/src/arrange.ts`. Tests `app/src/sections.test.ts`, `app/src/state.test.ts`. `snapshot.ts` needs no change: bars are copied generically. Spec: Global section operations (freeze and unfreeze); Safety and preview policy.
