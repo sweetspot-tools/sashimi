@@ -1,0 +1,179 @@
+// Lettura di dati sperimentali provenienti dal disco o da un collaboratore: tutto è non fidato.
+// Si valida l'intero documento prima di restituirlo. Un solo difetto lo respinge per intero e non si tocca nulla.
+import { Bar, Song, barTicks } from "../model";
+import type { Alternative, Experiments, Group, Op, Scope } from "./types";
+
+/** 0 -> "A", 25 -> "Z", 26 -> "AA": numerazione biiettiva in base 26. */
+export function labelAt(i: number): string {
+  let s = "";
+  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
+const indexOfLabel = (l: string) => [...l].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+
+/** L'etichetta che segue la più alta mai usata nel gruppo: toglierne una non fa riusare le sue lettere. */
+export const nextLabel = (g: Group): string => labelAt(g.alternatives.reduce((m, a) => Math.max(m, indexOfLabel(a.label)), -1) + 1);
+
+// Soglie di difesa contro dati ostili, non limiti del prodotto: un documento onesto non le raggiunge mai.
+// Il numero di alternative non ha un massimo di prodotto (Spec 004); questa è solo la cintura contro un file costruito per esaurire la memoria.
+export const MAX_ALTERNATIVES = 50_000;
+export const MAX_GROUPS = 10_000;
+const MAX_VOICES = 8, MAX_BEATS = 4096, MAX_NOTES = 64, MAX_LABEL = 6;
+
+class Bad extends Error {}
+const fail = (where: string, why: string): never => { throw new Bad(`${where}: ${why}`); };
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const isInt = (x: unknown, min = -Infinity, max = Infinity): x is number => typeof x === "number" && Number.isInteger(x) && x >= min && x <= max;
+const isStr = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 200;
+const POISON = new Set(["__proto__", "constructor", "prototype"]);
+const DURATIONS = new Set([1, 2, 4, 8, 16, 32, 64]);
+const SCOPE_KINDS = new Set(["range", "tracks-range", "measures", "segment", "section", "arrangement", "song"]);
+
+function checkKeys(where: string, o: Record<string, unknown>) {
+  for (const k of Object.keys(o)) if (POISON.has(k)) fail(where, `chiave vietata ${k}`);
+}
+function checkMeter(where: string, ts: unknown) {
+  if (!Array.isArray(ts) || ts.length !== 2 || !isInt(ts[0], 1, 64) || !isInt(ts[1], 1, 64)) fail(where, "tempo in chiave non valido");
+}
+function checkCell(where: string, cell: unknown) {
+  if (!Array.isArray(cell) || cell.length > MAX_VOICES) return fail(where, "cella non valida");
+  for (const voice of cell) {
+    if (!Array.isArray(voice) || voice.length > MAX_BEATS) return fail(where, "voce non valida");
+    for (const b of voice) {
+      if (!isObj(b) || !DURATIONS.has(b.d as number) || !Array.isArray(b.notes) || b.notes.length > MAX_NOTES) return fail(where, "movimento non valido");
+      checkKeys(where, b);
+      for (const n of b.notes) if (!isObj(n) || !isInt(n.s, 0, 63) || !isInt(n.f, 0, 127)) return fail(where, "nota non valida");
+    }
+  }
+}
+function checkBar(where: string, bar: unknown): Bar {
+  if (!isObj(bar) || !isStr(bar.id)) return fail(where, "battuta senza identità");
+  checkKeys(where, bar); checkMeter(where, bar.ts);
+  return bar as unknown as Bar;
+}
+function checkCells(where: string, cells: unknown, tracks: string[]) {
+  if (!isObj(cells)) return fail(where, "celle mancanti");
+  const keys = Object.keys(cells);
+  for (const t of tracks) if (!(t in cells) || !Object.prototype.hasOwnProperty.call(cells, t)) fail(where, `manca la traccia ${t}`);
+  for (const k of keys) { if (!tracks.includes(k)) fail(where, `traccia sconosciuta ${k}`); checkCell(`${where} traccia ${k}`, cells[k]); }
+}
+function checkPatch(where: string, patch: unknown, forbidden: string[]) {
+  if (!isObj(patch)) return fail(where, "modifica non valida");
+  checkKeys(where, patch);
+  for (const k of Object.keys(patch)) if (forbidden.includes(k)) fail(where, `campo non modificabile ${k}`);
+  if ("ts" in patch) checkMeter(where, patch.ts);
+}
+
+function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
+  if (!isObj(g)) return fail(`gruppo ${gi}`, "non è un oggetto");
+  if (!isStr(g.id)) return fail(`gruppo ${gi}`, "senza identità");
+  const where = `gruppo ${g.id}`;
+  if (seenGroups.has(g.id)) fail(where, "identità duplicata");
+  seenGroups.add(g.id);
+  if (typeof g.name !== "string") fail(where, "senza nome");
+
+  // base: la fotografia a cui tutto è riferito
+  const base = g.base;
+  if (!isObj(base) || !isStr(base.revision) || !Array.isArray(base.bars) || !Array.isArray(base.trackOrder) || !isObj(base.cells)) return fail(where, "base non valida");
+  const trackOrder = base.trackOrder as unknown[];
+  const tracks = new Set<string>();
+  for (const t of trackOrder) { if (!isStr(t) || tracks.has(t)) fail(where, "tracce della base non valide"); tracks.add(t as string); }
+  const baseBars = new Map<string, Bar>(), baseIdx = new Map<string, number>();
+  (base.bars as unknown[]).forEach((b, i) => {
+    const bar = checkBar(`${where} base battuta ${i}`, b);
+    if (baseBars.has(bar.id!)) fail(where, `battuta duplicata ${bar.id}`);
+    baseBars.set(bar.id!, bar); baseIdx.set(bar.id!, i);
+  });
+  checkKeys(where, base.cells);
+  for (const id of baseBars.keys()) {
+    if (!Object.prototype.hasOwnProperty.call(base.cells, id)) fail(where, `la base non ha le celle della battuta ${id}`);
+    checkCells(`${where} base battuta ${id}`, (base.cells as Record<string, unknown>)[id], trackOrder as string[]);
+  }
+  for (const id of Object.keys(base.cells)) if (!baseBars.has(id)) fail(where, `celle di una battuta assente dalla base: ${id}`);
+
+  // ambito
+  const sc = g.scope as Scope | undefined;
+  if (!isObj(sc) || !SCOPE_KINDS.has(sc.kind)) return fail(where, "ambito non valido");
+  if (!isStr(sc.fromBar) || !baseIdx.has(sc.fromBar) || !isStr(sc.toBar) || !baseIdx.has(sc.toBar)) return fail(where, "ambito su battute assenti dalla base");
+  const from = baseIdx.get(sc.fromBar)!, to = baseIdx.get(sc.toBar)!;
+  if (to < from) fail(where, "la fine dell'ambito precede l'inizio");
+  for (const [k, id] of [["fromTick", sc.fromBar], ["toTick", sc.toBar]] as const) {
+    const t = sc[k];
+    if (t === undefined) continue;
+    if (!isInt(t, 0, barTicks(baseBars.get(id)!))) fail(where, `${k} fuori dalla battuta o non finito`);
+  }
+  if (from === to && sc.fromTick !== undefined && sc.toTick !== undefined && sc.toTick < sc.fromTick) fail(where, "la fine dell'ambito precede l'inizio");
+  if (sc.tracks !== "all") {
+    if (!Array.isArray(sc.tracks)) fail(where, "tracce dell'ambito non valide");
+    const seen = new Set<string>();
+    for (const t of sc.tracks as unknown[]) { if (!isStr(t) || !tracks.has(t) || seen.has(t)) fail(where, "tracce dell'ambito assenti dalla base o duplicate"); seen.add(t as string); }
+  }
+
+  // alternative
+  if (!Array.isArray(g.alternatives)) return fail(where, "alternative mancanti");
+  if (g.alternatives.length > MAX_ALTERNATIVES) fail(where, `troppe alternative: ${g.alternatives.length}`);
+  const alts = g.alternatives as unknown[];
+  const ids = new Set<string>(), labels = new Set<string>(), source = new Map<string, string>();
+  for (const [ai, a] of alts.entries()) {
+    if (!isObj(a) || !isStr(a.id)) return fail(where, `alternativa ${ai} senza identità`);
+    if (ids.has(a.id)) fail(where, `alternativa ${a.id} duplicata`);
+    ids.add(a.id);
+    if (typeof a.label !== "string" || !/^[A-Z]+$/.test(a.label) || a.label.length > MAX_LABEL) fail(`${where} alternativa ${a.id}`, "etichetta non valida");
+    if (labels.has(a.label as string)) fail(`${where} alternativa ${a.label}`, "etichetta duplicata");
+    labels.add(a.label as string);
+    if (!isStr(a.source)) fail(`${where} alternativa ${a.label}`, "origine non valida");
+    source.set(a.id, a.source as string);
+  }
+  for (const [id, s] of source) if (s !== "original" && !ids.has(s)) fail(where, `alternativa ${id} derivata da una assente: ${s}`);
+  for (const id of source.keys()) { // ogni catena deve arrivare all'Originale
+    let cur = id, steps = 0;
+    while (cur !== "original") { if (++steps > source.size) fail(where, `catena di derivazione ciclica da ${id}`); cur = source.get(cur)!; }
+  }
+  for (const a of alts as Alternative[]) checkAlternative(where, a, baseBars, [...tracks]);
+  if (g.active !== "original" && !(typeof g.active === "string" && ids.has(g.active))) fail(where, "alternativa attiva assente dal gruppo");
+  if (g.olderOriginal !== undefined && typeof g.olderOriginal !== "boolean") fail(where, "olderOriginal non valido");
+}
+
+function checkAlternative(gw: string, a: Alternative, baseBars: Map<string, Bar>, tracks: string[]) {
+  const w = `${gw} alternativa ${a.label}`;
+  if (!isStr(a.baseRevision)) fail(w, "revisione di base non valida");
+  if (a.name !== undefined && typeof a.name !== "string") fail(w, "nome non valido");
+  if (!Array.isArray(a.changes)) return fail(w, "modifiche mancanti");
+  const live = new Set(baseBars.keys()), everSeen = new Set(baseBars.keys());
+  const bar = (op: number, id: unknown) => { if (typeof id !== "string" || !live.has(id)) fail(`${w} op ${op}`, `battuta sconosciuta o già cancellata ${String(id)}`); };
+  a.changes.forEach((o: Op, i) => {
+    const ow = `${w} op ${i}`;
+    if (!isObj(o)) return fail(ow, "non è un oggetto");
+    switch (o.op) {
+      case "cell": bar(i, o.bar); if (typeof o.track !== "string" || !tracks.includes(o.track)) fail(ow, "traccia sconosciuta"); checkCell(ow, o.cell); break;
+      case "barProps": bar(i, o.bar); checkPatch(ow, o.patch, ["id"]); break;
+      case "trackProps": if (typeof o.track !== "string" || !tracks.includes(o.track)) fail(ow, "traccia sconosciuta"); checkPatch(ow, o.patch, ["id", "bars"]); break;
+      case "insertBar": {
+        if (o.after !== null) bar(i, o.after);
+        const nb = checkBar(ow, o.bar);
+        if (everSeen.has(nb.id!)) fail(ow, `identità di battuta già usata ${nb.id}`);
+        checkCells(ow, o.cells, tracks);
+        live.add(nb.id!); everSeen.add(nb.id!); break;
+      }
+      case "deleteBar": bar(i, o.bar); live.delete(o.bar); break;
+      default: fail(ow, `operazione sconosciuta ${String((o as { op?: unknown }).op)}`);
+    }
+  });
+  const f = a.frozen;
+  if (!isObj(f) || !Array.isArray(f.bars) || !Array.isArray(f.sections)) return fail(w, "stato bloccato non valido");
+  for (const b of f.bars as unknown[]) if (typeof b !== "string" || !everSeen.has(b)) fail(w, `battuta bloccata assente: ${String(b)}`);
+  for (const s of f.sections as unknown[]) if (typeof s !== "string") fail(w, "sezione bloccata non valida");
+}
+
+/** `original` è il brano aperto: la base di ogni gruppo ne è una copia più vecchia e porta da sé la propria verità, quindi qui non serve a convalidare. */
+export function parseExperiments(raw: unknown, _original: Song): { ok: true; value: Experiments } | { ok: false; error: string } {
+  try {
+    if (!isObj(raw) || !Array.isArray(raw.groups)) return { ok: false, error: "documento esperimenti non valido" };
+    if (raw.groups.length > MAX_GROUPS) return { ok: false, error: `troppi gruppi: ${raw.groups.length}` };
+    const seen = new Set<string>();
+    raw.groups.forEach((g, i) => checkGroup(g, i, seen));
+    return { ok: true, value: structuredClone({ groups: raw.groups }) as Experiments };
+  } catch (e) {
+    return { ok: false, error: e instanceof Bad ? e.message : `documento esperimenti illeggibile: ${(e as Error).message}` };
+  }
+}
