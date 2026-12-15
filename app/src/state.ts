@@ -9,6 +9,7 @@ import { isDirty } from "./save";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
+import { detectLocale, type Locale } from "./i18n";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][] }
@@ -22,6 +23,7 @@ export const prefs = {
   entryStep: "stay" as "stay" | "next",
   // strumenti: preferiti, nascosti, gruppi chiusi, righe di gruppi e pulsanti spostati dall'utente
   pinned: [] as string[], hidden: [] as string[], closed: [] as string[], rows: [] as string[][], tools: {} as Record<string, string[]>,
+  locale: detectLocale() as Locale,
 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}")); } catch { /* preferenze illeggibili: valori iniziali */ }
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
@@ -55,7 +57,7 @@ export const st = {
   play: null as { bar: number; tick: number } | null,
 };
 
-let listener: (docChanged: boolean) => void = () => {}, sound: (() => void) | null = null;
+let listener: (docChanged: boolean) => void = () => { }, sound: (() => void) | null = null;
 export const onChange = (f: typeof listener) => (listener = f);
 const ring = () => { const f = sound; sound = null; f?.(); };
 /** Prima il suono, poi lo schermo. */
@@ -79,7 +81,7 @@ export const note = (): Note | undefined => beat()?.notes.find(n => n.s === st.c
 const full = (bar: number) => voiceTicks(voice(bar)) >= barTicks(st.song.bars[bar]);
 
 /** Domanda all'utente, collegata dall'interfaccia: titolo, testo, pulsante, cosa fare se accetta. */
-export let ask = (_t: string, _x: string, _ok: string, _yes: () => void) => {};
+export let ask = (_t: string, _x: string, _ok: string, _yes: () => void) => { };
 export const onAsk = (f: typeof ask) => (ask = f);
 
 /** Il motivo per cui l'ultima modifica è stata rifiutata, se lo è stata: lo legge chi deve dire se è riuscita. */
@@ -633,7 +635,8 @@ export function moveBar(dir: number) { st.anchor = null; st.cur.bar += dir; st.c
 export function moveString(d: number) {
   const ns = track().kind === "keys" ? [...(beat()?.notes ?? [])].sort((a, c) => c.f - a.f) : [];
   if (ns.length) st.cur.s = ns[Math.max(0, Math.min(ns.length - 1, ns.findIndex(n => n.s === st.cur.s) + d))].s; else st.cur.s += d;
-  clamp(); refresh(); }
+  clamp(); refresh();
+}
 export function moveTrack(d: number) { st.cur.track += d; st.anchor = null; st.cur.beat = 0; clamp(); refresh(true); }
 export function setVoice(v: number) { st.cur.voice = v; st.anchor = null; clamp(); refresh(true); }
 /** Porta il cursore su una battuta di una traccia, senza selezione. Fuori dai limiti si ferma all'ultima. */
