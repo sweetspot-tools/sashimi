@@ -30,7 +30,7 @@ function print(o: object): number {
 }
 /** Contenuto di una sezione in una fotografia. La velocità d'ingresso appartiene all'occorrenza, non alla sezione. */
 function content(snap: Song, b: Block): string {
-  const { tempo: _t, link: _l, ...first } = snap.bars[b.from];
+  const { tempo: _t, link: _l, frozen: _f, ...first } = snap.bars[b.from];
   let s = canon(first);
   for (let i = b.from; i <= b.to; i++) { if (i > b.from) s += "," + print(snap.bars[i]); for (const t of snap.tracks) s += "." + print(t.bars[i]); }
   return s;
@@ -110,7 +110,7 @@ export function assemble(song: Song, pieces: Piece[]) {
     const b = take(song.bars), start = speed[p.from];
     if (!p.variation) used.add(p.from);
     if (p.variation) {
-      delete b[0].link;
+      delete b[0].link; delete b[0].frozen;
       const stem = (b[0].section ?? "Inizio").replace(/ \d+$/, "");
       let n = 2; while (names.has(`${stem} ${n}`)) n++;
       names.add((b[0].section = `${stem} ${n}`));
@@ -173,5 +173,46 @@ export function linkTwins(song: Song, snap: Song): number {
   let n = 0;
   for (const b of blocks(snap)) if (b.name) { const c = content(snap, b); by.set(c, [...(by.get(c) ?? []), b]); }
   for (const list of by.values()) if (list.length > 1) { n += list.length; const l = list.find(b => b.link)?.link ?? newLink(); for (const b of list) song.bars[b.from].link = l; }
+  return n;
+}
+
+/** Una definizione è bloccata se lo è la prima battuta di una sua occorrenza: una qualunque delle occorrenze collegate basta. */
+function frozenBlocks(song: Song, list = blocks(song)): Block[] {
+  const links = new Set(list.filter(b => song.bars[b.from].frozen && b.link).map(b => b.link!));
+  return list.filter(b => song.bars[b.from].frozen || (b.link && links.has(b.link)));
+}
+/** Il blocco della sezione bloccata che contiene `bar`, se c'è. */
+export function isFrozen(song: Song, bar: number): Block | null {
+  return frozenBlocks(song).find(b => bar >= b.from && bar <= b.to) ?? null;
+}
+/**
+ * Una sezione bloccata il cui contenuto è cambiato. Il numero e la posizione delle occorrenze possono cambiare, il contenuto no:
+ * il confronto è tra i contenuti che le definizioni bloccate avevano prima e quelli che hanno dopo.
+ */
+export function frozenViolation(before: Song, after: Song): { name: string; from: number } | null {
+  const was = frozenBlocks(before);
+  if (!was.length) return null;
+  const byLink = new Map<string, string>(), all = new Set<string>();
+  for (const b of was) { const c = content(before, b); all.add(c); if (b.link) byLink.set(b.link, c); }
+  const now = blocks(after), still = new Set(frozenBlocks(after, now));
+  for (const b of now) {
+    const c = content(after, b), expected = b.link ? byLink.get(b.link) : undefined;
+    if (expected !== undefined) { if (c !== expected) return { name: b.name ?? "", from: b.from }; }
+    else if (still.has(b) && !all.has(c)) return { name: b.name ?? "", from: b.from };
+  }
+  // una definizione bloccata che sparisce lo fa per intero: se resta qualche sezione che prima non c'era, qualcuno ne ha tolto un pezzo
+  const present = new Set(now.map(b => content(after, b))), known = new Set(blocks(before).map(b => content(before, b)));
+  for (const b of was) {
+    if (present.has(content(before, b))) continue;
+    if (now.some(x => !known.has(content(after, x)))) return { name: b.name ?? "", from: b.from };
+  }
+  return null;
+}
+/** Imposta o toglie il blocco su tutte le occorrenze collegate della sezione che contiene `bar`. Rende quante sezioni sono cambiate. */
+export function setFrozen(song: Song, bar: number, on: boolean): number {
+  const list = blocks(song), b = list.find(x => bar >= x.from && bar <= x.to);
+  if (!b) return 0;
+  let n = 0;
+  for (const x of list) if (x === b || (b.link && x.link === b.link)) { if (!!song.bars[x.from].frozen !== on) n++; if (on) song.bars[x.from].frozen = true; else delete song.bars[x.from].frozen; }
   return n;
 }

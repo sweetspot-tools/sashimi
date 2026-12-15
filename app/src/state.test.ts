@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat, demoSong } from "./model";
-import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections } from "./state";
+import { sections, isFrozen } from "./sections";
+import { onAsk, prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -398,5 +398,97 @@ describe("swap sections", () => {
     swapSections(0, 9); swapSections(1, 1);
     expect(st.undo.length).toBe(n);
     expect(names()).toEqual(["A", "B", "C"]);
+  });
+});
+
+describe("frozen sections", () => {
+  const rev = () => [JSON.stringify(st.song), st.undo.length, st.rev];
+  beforeEach(() => { reset(three()); freezeSection(1); st.hint = ""; });
+  const at = (bar: number) => Object.assign(st.cur, { bar, beat: 0, voice: 0 });
+  it("direct entry in a frozen section is rejected and names the way out", () => {
+    at(2);
+    const before = rev();
+    setFret(7, 5);
+    expect(rev()).toEqual(before);
+    expect(st.hint).toContain("B");
+    expect(st.hint).toContain("Sblocca");
+  });
+  it("clear, delete beat, paste, marker edit and structural delete are rejected", () => {
+    at(0); copy();
+    at(2);
+    const before = rev();
+    const steps: [string, () => void][] = [["clearSelection", clearSelection], ["removeNote", removeNote], ["deleteBeats", deleteBeats], ["paste", paste], ["deleteBar", deleteBar]];
+    for (const [name, run] of steps) { run(); expect([name, ...rev()]).toEqual([name, ...before]); }
+    st.anchor = { bar: 2, beat: 0 }; st.cur.bar = 3; clearSelection(); st.anchor = null;
+    st.anchor = { bar: 2, beat: 0 }; st.cur.bar = 3; repeatSelection(2); st.anchor = null;
+    expect(rev()).toEqual(before);
+  });
+  it("an edit through a linked twin of a frozen section is rejected for every occurrence", () => {
+    addSection(1, 2); addSection(1, 3);
+    freezeSection(1);
+    const list = sections(snap).filter(x => x.name === "B");
+    expect(list).toHaveLength(3);
+    at(list[1].from);
+    const before = rev();
+    setFret(9, 5);
+    expect(rev()).toEqual(before);
+    expect(st.hint).toContain("Sblocca");
+  });
+  it("move, swap, linked duplicate and delete occurrence still work", () => {
+    moveSection(1, 0);
+    expect(sections(snap).map(x => x.name)).toEqual(["B", "A", "C"]);
+    swapSections(0, 2);
+    expect(sections(snap).map(x => x.name)).toEqual(["C", "A", "B"]);
+    addSection(2);
+    expect(sections(snap).map(x => x.name)).toEqual(["C", "A", "B", "B"]);
+    removeSection(3);
+    expect(sections(snap).map(x => x.name)).toEqual(["C", "A", "B"]);
+    expect(st.hint).not.toContain("Sblocca");
+  });
+  it("duplicate as variation gives an editable copy and the source stays frozen", () => {
+    addSection(1, 2, true);
+    const v = sections(snap)[2];
+    expect(v.name).not.toBe("B");
+    expect(st.song.bars[v.from].frozen).toBeUndefined();
+    at(v.from); setFret(8, 5);
+    expect(st.song.tracks[0].bars[v.from][0][0].notes.find(n => n.s === 5)?.f).toBe(8);
+    at(2); const before = rev(); setFret(8, 5);
+    expect(rev()).toEqual(before);
+  });
+  it("detach gives an editable definition, the source stays frozen", () => {
+    addSection(1, 2);
+    freezeSection(1);
+    detachSection(2);
+    const list = sections(snap), d = list[2];
+    expect(st.song.bars[d.from].frozen).toBeUndefined();
+    at(d.from); setFret(6, 5);
+    expect(st.song.tracks[0].bars[d.from][0][0].notes.find(n => n.s === 5)?.f).toBe(6);
+    expect(isFrozen(st.song, 2)).not.toBeNull();
+  });
+  it("freeze and unfreeze are one undo record each, and unfreeze works through another occurrence", () => {
+    unfreezeSection(1);
+    addSection(1, 2); addSection(1, 3);
+    const n = st.undo.length;
+    freezeSection(1);
+    expect(st.undo.length).toBe(n + 1);
+    expect(st.song.bars.filter(b => b.frozen)).toHaveLength(3);
+    unfreezeSection(3);
+    expect(st.undo.length).toBe(n + 2);
+    expect(st.song.bars.some(b => b.frozen)).toBe(false);
+    undo();
+    expect(st.song.bars.filter(b => b.frozen)).toHaveLength(3);
+  });
+  it("editing only this occurrence is rejected before any question is asked", () => {
+    addSection(1, 2); freezeSection(1);
+    let asked = 0; onAsk(() => { asked++; });
+    at(sections(snap)[2].from);
+    setFret(9, 5);
+    expect(asked).toBe(0);
+    expect(st.hint).toContain("Sblocca");
+  });
+  it("unfreezing makes the section editable again", () => {
+    unfreezeSection(1);
+    at(2); setFret(4, 5);
+    expect(st.song.tracks[0].bars[2][0][0].notes.find(n => n.s === 5)?.f).toBe(4);
   });
 });

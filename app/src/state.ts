@@ -2,7 +2,7 @@ import { OpResult, Prepared, execute } from "./engine";
 import { clearBeat as opClearBeat, clearMeasureContent, clearRange, crossesSection, deleteNote, duplicateBlock, expandConstruct, insertBlock, insertPayload, replaceWithPayload } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, copyPayload } from "./clipboard";
-import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
+import { Piece, assemble, blocks, carve, frozenViolation, isRepeat, setFrozen, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
@@ -69,6 +69,13 @@ export function edit(label: string, fn: () => void) {
   tidyLinks(st.song);
   const after = sync();
   if (after === before) return refresh();
+  const frozen = frozenViolation(before, after);
+  if (frozen) {
+    // una definizione bloccata non cambia, da nessuna occorrenza: si torna indietro prima di ogni altra regola e si indica come sbloccarla
+    st.song = restore(before, st.song); st.cur = cur; sync(); clamp(); refresh(true);
+    st.hint = `${frozen.name ? `«${frozen.name}»` : "La sezione"} è bloccata: Sblocca la sezione per modificarla`;
+    return refresh();
+  }
   const locked = lockedChange(before, after);
   if (locked) {
     // una ripetizione non si cambia da sola: si torna indietro e si propone di sganciarla
@@ -489,6 +496,10 @@ export function moveSection(i: number, to: number) {
   const list: Piece[] = [...sections(snap)], [x] = list.splice(i, 1), at = to > i ? to - 1 : to;
   if (at !== i) { list.splice(at, 0, x); arrange("Sposta sezione", list, at); }
 }
+/** Blocca la definizione della sezione `i`, con tutte le sue occorrenze collegate. */
+export const freezeSection = (i = sectionIndex()) => { const b = sections(snap)[i]; if (b) edit("Blocca sezione", () => { setFrozen(st.song, b.from, true); }); };
+/** Sblocca la definizione della sezione `i`, anche da un'occorrenza diversa da quella bloccata per prima. */
+export const unfreezeSection = (i = sectionIndex()) => { const b = sections(snap)[i]; if (b) edit("Sblocca sezione", () => { setFrozen(st.song, b.from, false); }); };
 /** Scambia di posto due occorrenze. Ogni sezione tiene la velocità d'ingresso che aveva; due occorrenze uguali non cambiano nulla. */
 export function swapSections(i: number, j: number) {
   const list: Piece[] = [...sections(snap)];
@@ -506,7 +517,7 @@ export function addSection(i = sectionIndex(), to = i + 1, variation = false) {
   arrange(variation ? "Duplica come variazione" : "Duplica sezione", list, to);
 }
 export function removeSection(i = sectionIndex()) { const list = sections(snap).filter((_, k) => k !== i); arrange("Elimina sezione", list, Math.max(0, Math.min(i, list.length - 1))); }
-function unhook(from: number, name = nextName(st.song, st.song.bars[from].section)) { const b = st.song.bars[from]; delete b.link; b.section = name; }
+function unhook(from: number, name = nextName(st.song, st.song.bars[from].section)) { const b = st.song.bars[from]; delete b.link; delete b.frozen; b.section = name; }
 /** Sgancia un'occorrenza dalle altre: diventa una nuova versione, con un nome suo. */
 export function detachSection(i = sectionIndex()) { const b = sections(snap)[i]; edit("Sgancia sezione", () => unhook(b.from)); }
 /** Ripetizione in cui si trova il cursore, se c'è: si legge ma si modifica dall'originale. */

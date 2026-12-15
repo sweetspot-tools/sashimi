@@ -8,7 +8,7 @@ import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
 import { openArrange } from "./arrange";
-import { sections } from "./sections";
+import { isFrozen, sections } from "./sections";
 import { customizing, toggleCustomize } from "./customize";
 
 export interface Command {
@@ -144,6 +144,8 @@ add("Sezione",
   { id: "varSection", label: "Duplica come variazione", run: () => S.addSection(undefined, undefined, true), words: "copia indipendente" },
   { id: "detachSection", label: "Sgancia sezione (nuova versione)", off: () => !section().link, run: () => S.detachSection() },
   { id: "swapSection", label: "Scambia sezione con la successiva", off: () => sections(S.snap).length < 2 || S.sectionIndex() >= sections(S.snap).length - 1, run: () => S.swapSections(S.sectionIndex(), S.sectionIndex() + 1), words: "sposta ordine inverti sezioni montaggio" },
+  { id: "freeze", label: "Blocca sezione", off: () => !!isFrozen(st.song, st.cur.bar), run: () => S.freezeSection(), words: "proteggi definizione condivisa non modificare lucchetto" },
+  { id: "unfreeze", label: "Sblocca sezione", off: () => !isFrozen(st.song, st.cur.bar), run: () => S.unfreezeSection(), words: "modifica definizione condivisa lucchetto" },
   { id: "delSection", label: "Elimina sezione", off: () => sections(S.snap).length < 2, run: () => S.removeSection() },
   { id: "renSection", label: "Rinomina sezione…", off: () => !section().name, run: () => form("Sezione", [{ id: "t", label: "Nome", value: section().name ?? "" }], v => S.renameSection(v.t)) },
   { id: "rmSection", label: "Togli il nome della sezione", off: () => !section().name, run: () => S.edit("Togli sezione", () => { delete st.song.bars[section().from].section; }) },

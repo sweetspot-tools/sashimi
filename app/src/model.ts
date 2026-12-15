@@ -48,6 +48,7 @@ export interface Bar {
   key: number; // quinte, -7..7
   section?: string;
   link?: string; // le sezioni con lo stesso valore sono occorrenze collegate
+  frozen?: true; // sulla prima battuta di una sezione: la sua definizione non si modifica finché non si sblocca
   tempo?: number;
   repeatStart?: boolean;
   repeatEnd?: number;
