@@ -6,6 +6,8 @@ import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen,
 import { restore, snapshot } from "./snapshot";
 import type { SourceProfile } from "./score";
 import { isDirty } from "./save";
+import type { Experiments } from "./experiments/types";
+import { workingView } from "./experiments/view";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
@@ -31,7 +33,8 @@ export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.string
 /** Le battute strutturali scelte e la selezione esatta che le mostra: se la selezione cambia, il livello strutturale decade. */
 export interface Structural { from: number; to: number; anchor: { bar: number; beat: number }; at: { bar: number; beat: number } }
 /** Un passo annullabile: il brano di prima, dov'era il cursore e quale selezione c'era. */
-export interface Entry { song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: Structural | null; label: string }
+/** `original` e `exp` sono il documento com'era: con esperimenti attivi `song` è la vista di lavoro, l'Originale è `original`. */
+export interface Entry { song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: Structural | null; label: string; original: Song; exp: Experiments }
 export const st = {
   song: demoSong(),
   cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 5 } as Cursor,
@@ -45,7 +48,7 @@ export const st = {
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
   /** Fotografia del brano com'era all'ultimo salvataggio (o all'apertura): il confronto per "modifiche non salvate". */
   saved: null as Song | null,
-  get dirty(): boolean { return isDirty(snap, this.saved); },
+  get dirty(): boolean { return isDirty(ex.original, this.saved) || expChanged(); },
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
   rev: 0,
   file: null as { name: string; format: string; issues: Issue[]; source: SourceProfile | null } | null,
@@ -67,9 +70,26 @@ export function sounding(hear: () => void, change: () => void) { sound = hear; c
 /** Fotografia del brano disegnata a schermo: si aggiorna a ogni modifica. */
 export let snap: Song = snapshot(st.song, null);
 st.saved = snap;
-const sync = () => (snap = snapshot(st.song, snap));
-/** Segna come salvato lo stato dato, di norma quello appena fotografato. */
-export const markSaved = (s: Song = snap) => { st.saved = s; };
+/**
+ * Esperimenti del documento. `original` è ciò che si salva e si esporta; `exp` sono i gruppi; `st.song` resta la vista di lavoro,
+ * quindi disegno, cursore e riproduzione non cambiano. Senza alternative attive la vista è l'Originale e `original` è `snap`.
+ */
+export const ex: { original: Song; exp: Experiments; history: unknown[] } = { original: snap, exp: { groups: [] }, history: [] };
+const anyActive = () => ex.exp.groups.some(g => g.active !== "original");
+const sync = () => {
+  snap = snapshot(st.song, snap);
+  if (!anyActive()) ex.original = snap;
+  return snap;
+};
+/** I gruppi dell'ultimo salvataggio: cambiare solo quale alternativa è attiva non rende il documento da salvare. */
+let savedExp: Experiments = ex.exp;
+const groupsKey = new WeakMap<Experiments, string>();
+const keyOf = (e: Experiments) => { let k = groupsKey.get(e); if (k === undefined) { k = JSON.stringify(e.groups.map(g => ({ ...g, active: null }))); groupsKey.set(e, k); } return k; };
+const expChanged = () => ex.exp !== savedExp && !(ex.exp.groups.length === 0 && savedExp.groups.length === 0) && keyOf(ex.exp) !== keyOf(savedExp);
+/** Segna come salvato lo stato dato, di norma l'Originale appena fotografato. */
+export const markSaved = (s: Song = ex.original) => { st.saved = s; savedExp = ex.exp; };
+/** Un documento nuovo o appena aperto non ha esperimenti: li toglie, prima del refresh che fotografa il brano. */
+export const resetExperiments = () => { ex.exp = { groups: [] }; ex.history = []; savedExp = ex.exp; ex.original = snap; };
 /** Il documento non ha un punto salvato: ogni stato è diverso da ciò che c'è su disco (nessuno). */
 export const markUnsaved = () => { st.saved = { title: "", artist: "", bars: [], tracks: [] }; };
 export const refresh = (doc = false) => { if (doc) sync(); if (!st.anchor) st.structural = null; notify(doc); };
@@ -89,7 +109,7 @@ let rejected: string | null = null;
 export function edit(label: string, fn: () => void): void {
   rejected = null;
   if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
-  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural };
+  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp };
   fn();
   tidyLinks(st.song);
   const after = sync();
@@ -111,17 +131,59 @@ export function edit(label: string, fn: () => void): void {
   if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
   tidyLinks(st.song);
   revalidate(st.song); sync();
-  st.undo.push({ song: before, cur, anchor, structural, label });
+  st.undo.push({ song: before, cur, anchor, structural, label, ...was });
   st.rev++;
   if (st.undo.length > 1000) st.undo.shift();
   st.redo = [];
   clamp();
   notify(true);
 }
+
+/** La vista di lavoro calcolata da `ex`, la stessa referenza finché Originale e gruppi non cambiano. */
+let cached: { o: Song; e: Experiments; v: Song } | null = null;
+export function workingSong(): Song {
+  if (cached && cached.o === ex.original && cached.e === ex.exp) return cached.v;
+  const v = workingView(ex.original, ex.exp);
+  cached = { o: ex.original, e: ex.exp, v };
+  return v;
+}
+/**
+ * Una modifica agli esperimenti (creare, attivare, togliere, consolidare) come un solo passo annullabile.
+ * `fn` riceve Originale e gruppi e restituisce i nuovi; se lancia, o se la combinazione non è compatibile, non cambia nulla.
+ */
+export function runExperiment(label: string, fn: (o: Song, e: Experiments) => { original: Song; exp: Experiments }): boolean {
+  rejected = null;
+  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp };
+  let original: Song, exp: Experiments, working: Song;
+  try {
+    const next = fn(was.original, was.exp);
+    exp = next.exp;
+    original = next.original === was.original ? was.original : snapshot(next.original, was.original);
+    working = workingView(original, exp);
+  } catch (e) {
+    st.hint = rejected = e instanceof Error ? e.message : "Operazione sugli esperimenti non riuscita";
+    refresh();
+    return false;
+  }
+  if (original === was.original && exp === was.exp) return true;
+  ex.original = original; ex.exp = exp;
+  snap = anyActive() ? snapshot(working, snap) : original; // senza attive la vista è l'Originale: `original` è già una fotografia
+  st.song = restore(snap, st.song);
+  if (!anyActive()) ex.original = snap;
+  st.undo.push({ song: before, cur, anchor, structural, label, ...was });
+  st.rev++;
+  if (st.undo.length > 1000) st.undo.shift();
+  st.redo = [];
+  clamp();
+  notify(true);
+  return true;
+}
 function swap(from: typeof st.undo, to: typeof st.undo) {
   const e = from.pop();
   if (!e) return;
-  to.push({ song: sync(), cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label });
+  const now = sync();
+  to.push({ song: now, cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label, original: ex.original, exp: ex.exp });
+  ex.original = e.original; ex.exp = e.exp;
   st.song = restore(e.song, st.song);
   st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.rev++;
   clamp();

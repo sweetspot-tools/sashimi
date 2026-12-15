@@ -72,6 +72,7 @@ export async function newScoreDialog() {
     resetSession();
     Object.assign(st, { file: null, song: s, undo: [], redo: [], anchor: null, play: null, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: s.tracks[0].strings.length - 1 } });
     (document.getElementById("dialog") as HTMLDialogElement).close();
+    S.resetExperiments();
     S.refresh(true);
     S.markSaved();
   });

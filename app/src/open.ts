@@ -35,6 +35,7 @@ export function load(o: Opened) {
   if (o.opaque?.length) o.song.opaque = o.opaque;
   Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
+  S.resetExperiments();
   S.refresh(true);
   if (session.recoveryLevel) st.hint = `File danneggiato: ${o.damaged?.length ?? 0} battute lasciate vuote. Si può salvare solo in un file nuovo.`;
   const n = linkTwins(st.song, S.snap);
