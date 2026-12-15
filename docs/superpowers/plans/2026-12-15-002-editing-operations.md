@@ -190,13 +190,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts`; `feat: multi-measure paste maps onto existing measures or fails`.
 
 ### Task 14: Replace paste into a content selection
+**Evidence:** commit d3cd9e2
 **Files:** Modify `app/src/ops.ts`, `app/src/state.ts` (`paste` with anchor), `app/src/clipboard.ts` (remove `putSlice`, `overlay`, `takeSlice` after the callers move). Test `app/src/ops.test.ts`. Spec: Paste into a content selection: replace content.
 **Interfaces:** Consumes `clearRange`, `insertPayload`, `Selection`. Produces `replaceWithPayload(song: Song, p: Payload, sel: Selection): OpResult`; a `block` payload into a content selection fails with code `incompatible`.
-- [ ] **Step 1: Write the failing tests**: `shorter payload leaves empty time, not rests` (`[q q q q]`, select beats 1..2, payload one eighth P: bar is `[q, e(P), empty time of 30240 ticks, q]`: the last quarter still starts at tick 60480, `ticks === 80640`, the empty beats have `rest` undefined); `longer payload keeps the excess in the bar and diagnoses it` (select beats 1..2, payload 3 quarters: bar `[q P P P q]`, `overflow` diagnostic bar 0, `bars.length` unchanged); `unselected content keeps its order`; `replacement never deletes bars or section markers` (`song.bars` deep-equal apart from content); `a block payload into a content selection fails and changes nothing`; `caret after the payload`.
-- [ ] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `replaceWithPayload is not a function`.
-- [ ] **Step 3: Implement `replaceWithPayload(song: Song, p: Payload, sel: Selection): OpResult` in `ops.ts`** as clear exactly the selection, then insert at the selection start; `paste()` calls it when `st.anchor` is set.
-- [ ] **Step 4: Run** the same command; expected PASS, then `pnpm --dir app exec tsc --noEmit` (confirms `putSlice` users are gone).
-- [ ] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts app/src/clipboard.ts`; `feat: replace paste clears the selection and keeps overflow`.
+- [x] **Step 1: Write the failing tests**: `shorter payload leaves empty time, not rests` (`[q q q q]`, select beats 1..2, payload one eighth P: bar is `[q, e(P), empty time of 30240 ticks, q]`: the last quarter still starts at tick 60480, `ticks === 80640`, the empty beats have `rest` undefined); `longer payload keeps the excess in the bar and diagnoses it` (select beats 1..2, payload 3 quarters: bar `[q P P P q]`, `overflow` diagnostic bar 0, `bars.length` unchanged); `unselected content keeps its order`; `replacement never deletes bars or section markers` (`song.bars` deep-equal apart from content); `a block payload into a content selection fails and changes nothing`; `caret after the payload`.
+- [x] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `replaceWithPayload is not a function`.
+- [x] **Step 3: Implement `replaceWithPayload(song: Song, p: Payload, sel: Selection): OpResult` in `ops.ts`** as clear exactly the selection, then insert at the selection start; `paste()` calls it when `st.anchor` is set.
+- [x] **Step 4: Run** the same command; expected PASS, then `pnpm --dir app exec tsc --noEmit` (confirms `putSlice` users are gone).
+- [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts app/src/clipboard.ts`; `feat: replace paste clears the selection and keeps overflow`.
 
 ### Task 15: Transform the selection into a section
 **Evidence:** `app/src/sections.ts:carve`, `app/src/state.ts:makeSection`, command `mkSection` in `app/src/commands.ts` and context menus; tests `app/src/sections.test.ts` (`describe("carve")`, 5 cases), commit e48157f. Supports Spec 002 "global song section" selections; not a spec command itself.
