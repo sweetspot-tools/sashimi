@@ -354,9 +354,10 @@ it("a group that is silent in a section still has timed occurrences", () => {});
 - [x] **Step 5: Commit** `git add app/src/core/compile.ts app/src/core/compile.test.ts && git commit -m "feat(core): deterministic compiler to a performance plan"`
 
 ### Task 15: Derived clock time and occurrence-specific markers
+**Evidence:** commit 8b6ba1b
 **Files:** Modify `app/src/core/compile.ts`; Create `app/src/core/clock.ts`; Test `app/src/core/clock.test.ts`
 **Interfaces:** Consumes `PerformancePlan`, `resolveTempo`, `SectionMarker`, `GlobalMarker`. Produces `interface Timed<T> { t0: number; t1: number; ref: T }`, `interface MarkerOccurrence { markerId: Id; clock: number; pass: number; instancePath: Id[] }`, `withClock(plan: PerformancePlan, tempo: TempoEvent[]): { occurrences: Timed<Occurrence>[]; total: number; anchors: { syncId: string; clock: number }[]; markers: MarkerOccurrence[]; diagnostics: Diagnostic[] }`, `markerTime(c, markerId, selected: { pass: number; instancePath: Id[] }): number | null`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("marker in a section repeated twice has two occurrences with different clock times and one written reference", () => {
   const m = c.markers.filter(x => x.markerId === mk); expect(m).toHaveLength(2); expect(m[1].clock).toBeGreaterThan(m[0].clock);
@@ -368,10 +369,10 @@ it("deleting a repeat shortens total and drops the second occurrence", () => {})
 it("total equals the sum of occurrence durations at 120 bpm: 4 bars of 4/4 = 8 s", () => expect(c.total).toBeCloseTo(8, 9));
 it("parity: demo song bar starts equal performance_ starts", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/clock`
-- [ ] **Step 3: Implement** `withClock` and `markerTime` in `app/src/core/clock.ts`; clock never stored in the `Score`.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/clock.ts app/src/core/clock.test.ts app/src/core/compile.ts && git commit -m "feat(core): derived clock time and per-pass marker occurrences"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/clock`
+- [x] **Step 3: Implement** `withClock` and `markerTime` in `app/src/core/clock.ts`; clock never stored in the `Score`.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/clock.ts app/src/core/clock.test.ts app/src/core/compile.ts && git commit -m "feat(core): derived clock time and per-pass marker occurrences"`
 
 ### Task 16: Combined vs solo playback range and player wiring
 **Files:** Create `app/src/core/playback.ts`; Modify `app/src/audio.ts` (replace `performance_` body by an adapter), `app/src/track.ts` (`remap` keeps unplayable notes); Test `app/src/core/playback.test.ts`
