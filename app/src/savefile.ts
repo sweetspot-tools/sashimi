@@ -7,6 +7,7 @@ import { Capabilities, EXTERNAL_CHOICES, ExternalChoice, SaveOp, SessionFlags, a
 import type { OpaqueBlock } from "./opaque";
 import { SourceProfile, serializeScore } from "./score";
 import { docKey, recovery } from "./recoverysession";
+import { exportSource } from "./experiments/exportSource";
 import * as S from "./state";
 import { st } from "./state";
 
@@ -99,7 +100,7 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
   const file = st.file?.source ?? null;
   if (op === "save") await checkExternal(sys);
   const target = op === "save" ? (sys.target ?? targetFor)(file) : null;
-  const loss = target ? analyzeLoss(st.song, target) : null;
+  const source = exportSource(), loss = target ? analyzeLoss(source, target) : null;
   let plan = planSave(op, file, capsOf(file), loss?.lossy ?? false, session);
   if (plan.kind === "suspended") {
     if (plan.reason !== "externalChange" || !sys.chooseExternal) return sys.report("Salvataggio sospeso", WHY[plan.reason]);
@@ -118,12 +119,12 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
     plan = { kind: "write", target: "source" };
   }
   // ciò che si scrive e il punto che si segnerà come salvato sono presi ora: le modifiche fatte durante la scrittura restano non salvate
-  const seen = S.snap, current = serializeScore(st.song), before = docKey();
+  const seen = source, current = serializeScore(source), before = docKey();
   try {
     let path: string, expected: string | null, identity: string | null;
     if (plan.kind === "write") ({ path, expected, identity } = { path: file!.path, expected: file!.fingerprint, identity: file!.identity });
     else {
-      const chosen = await sys.choosePath(ensureExtension(st.song.title));
+      const chosen = await sys.choosePath(ensureExtension(source.title));
       if (!chosen) return;
       path = ensureExtension(chosen);
       if (op === "saveAs" && file?.format === "score" && path === file.path) {
@@ -135,18 +136,18 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
         identity = null; // un nuovo file è un nuovo documento: ha un'identità sua
       }
     }
-    const saved = await sys.save({ path, identity, current, expected, opaque: st.song.opaque ?? [] });
+    const saved = await sys.save({ path, identity, current, expected, opaque: source.opaque ?? [] });
     if (op === "saveCopy") { st.hint = `Copia salvata in «${base(saved.path)}»`; return S.refresh(); }
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };
-    S.markSaved(seen);
+    S.markSaved(seen, false); // gli esperimenti non stanno ancora nel file: restano da salvare
     session.externalChanged = false; // il cambiamento esterno riguardava il file di prima: questo è appena scritto
     session.recoveryLevel = false; // il nuovo file è un documento a pieno titolo: quello che c'era di rovinato è già vuoto
     if (written.path !== file?.path) await holdLock(written, sys);
     // gli stati di recupero seguono il documento: un salvataggio verificato li libera alla chiusura; un nuovo file chiude il vecchio documento
     await recovery.saved(before);
     if (docKey() !== before) await recovery.closed(before);
-    st.hint = `Salvato in «${base(saved.path)}»`;
+    st.hint = `Salvato in «${base(saved.path)}»${S.ex.exp.groups.length ? ". Gli esperimenti non sono ancora nel file" : ""}`;
     S.refresh();
   } catch (e) {
     sys.report("Il salvataggio non è riuscito", String(e));

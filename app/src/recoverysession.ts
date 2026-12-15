@@ -3,6 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { OpaqueBlock } from "./opaque";
 import { Tracker, captured, newTracker, noteChange, shouldCapture } from "./recovery";
 import { serializeScore } from "./score";
+import { exportSource } from "./experiments/exportSource";
 import { st } from "./state";
 
 export interface RecoveryIo {
@@ -33,7 +34,8 @@ export async function tick(now: number, io: RecoveryIo = defaultIo()): Promise<v
   noteChange(tracker, now);
   if (!shouldCapture(tracker.changedSince, tracker.lastCapture, now)) return;
   try {
-    await io.capture(docKey(), serializeScore(st.song), st.song.opaque ?? []);
+    const source = exportSource(); // il recupero riporta l'Originale: un'alternativa attiva non diventa mai il documento
+    await io.capture(docKey(), serializeScore(source), source.opaque ?? []);
     captured(tracker, now);
   } catch (e) { console.warn("recupero automatico non riuscito", e); }
 }

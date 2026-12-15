@@ -89,7 +89,10 @@ const groupsKey = new WeakMap<Experiments, string>();
 const keyOf = (e: Experiments) => { let k = groupsKey.get(e); if (k === undefined) { k = JSON.stringify(e.groups.map(g => ({ ...g, active: null }))); groupsKey.set(e, k); } return k; };
 const expChanged = () => ex.exp !== savedExp && !(ex.exp.groups.length === 0 && savedExp.groups.length === 0) && keyOf(ex.exp) !== keyOf(savedExp);
 /** Segna come salvato lo stato dato, di norma l'Originale appena fotografato. */
-export const markSaved = (s: Song = ex.original) => { st.saved = s; savedExp = ex.exp; };
+/** `withExp` falso: il file non può ancora contenere gli esperimenti (Spec 003), quindi non si segnano come salvati. */
+export const markSaved = (s: Song = ex.original, withExp = true) => { st.saved = s; if (withExp) savedExp = ex.exp; };
+/** L'Originale com'è adesso, comprese le modifiche appena fatte al brano che non sono ancora passate dalla fotografia. */
+export const originalNow = (): Song => { sync(); return ex.original; };
 /** Un documento nuovo o appena aperto non ha esperimenti: li toglie, prima del refresh che fotografa il brano. */
 export const resetExperiments = () => { ex.exp = { groups: [] }; ex.history = []; savedExp = ex.exp; ex.original = snap; };
 /** Il documento non ha un punto salvato: ogni stato è diverso da ciò che c'è su disco (nessuno). */
