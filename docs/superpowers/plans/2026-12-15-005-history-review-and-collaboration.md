@@ -48,7 +48,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Review tab container | partial | `TABS` entry "review" in `app/src/main.ts`; shows only file issues and the placeholder "Commenti e proposte ricevute non sono ancora disponibili" |
 | Stable identities for notes, beats, bars, tracks | done | `Bar.id`, `Track.id`, `Beat.id`, `Note.id`: `ensureIds` in `app/src/model.ts` (called by `sync`, `edit`, `open.ts`, `runExperiment`), `stripIds` and `findNote` in `app/src/history/ids.ts` |
 | Revisions, authors, named milestones, filters | partial | Rust side delivered by plan 003 (`crates/formats/src/history.rs`: `History`, `Kind`, `Window`, `retained`, `safety_required`); no TypeScript revision type in `app/src` |
-| Semantic diff, compare, playback comparison | not started | none |
+| Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts`; compare view model and playback comparison not started |
 | Revert and dependency expansion | not started | only linear undo (`undo`, `redo` in `state.ts`) |
 | Comments and discussion audit | not started | none |
 | Permissions, modes, remote, Keep my version | not started | none; the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
@@ -125,7 +125,7 @@ export interface ChangeGroup { key: string; section?: string; track?: number; ba
 export function diffSongs(a: Song, b: Song): Change[];
 export function groupChanges(cs: Change[]): ChangeGroup[];
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `identical snapshots yield no changes` (`diffSongs(s, s)` is `[]` without visiting cells: spy that a reference-equal bar is skipped).
   - `changing one fret yields one replace on scope note with field "f"`: before 5, after 7.
   - `inserting a measure yields kind add scope bar and moves later bars without reporting them as edited`.
@@ -133,10 +133,10 @@ export function groupChanges(cs: Change[]): ChangeGroup[];
   - `moving a section yields one move on scope meta, not per-bar changes`.
   - `edit in a linked section reports one group` (Review Focus 1): song with `link` shared by two occurrences, edit via `propagate`, `groupChanges(diffSongs(a, b))` has one group whose `changes` cover both occurrences and `link` set.
   - `changing tempo, time signature or repeat count yields scope bar fields "tempo", "ts", "repeatEnd"`.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- diff` fails: module `./diff` not found.
-- [ ] **Step 3: Implement `diffSongs` and `groupChanges` in `app/src/history/diff.ts`.** Skip any bar or cell whose snapshot reference is equal; match entities by `id`, fall back to position only for entities without id. Group by section, then track, then contiguous bars.
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- diff`.
-- [ ] **Step 5: Commit**: `git add app/src/history/diff.ts app/src/history/diff.test.ts && git commit -m "feat: semantic diff over stable identities"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- diff` fails: module `./diff` not found.
+- [x] **Step 3: Implement `diffSongs` and `groupChanges` in `app/src/history/diff.ts`.** Skip any bar or cell whose snapshot reference is equal; match entities by `id`, fall back to position only for entities without id. Group by section, then track, then contiguous bars.
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- diff`.
+- [x] **Step 5: Commit**: `git add app/src/history/diff.ts app/src/history/diff.test.ts && git commit -m "feat: semantic diff over stable identities"`
 
 ### Task 5: Revisions, authors, milestones, filters (Spec 005 "Revision history")
 **Files:** Create `app/src/history/revisions.ts`, `app/src/history/revisions.test.ts`; Modify `app/src/state.ts` (author profile in `prefs`)

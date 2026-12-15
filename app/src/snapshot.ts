@@ -6,7 +6,8 @@ import { Beat, Note, Song, Track } from "./model";
 type Cell = Beat[][];
 const twin = new WeakMap<object, object>(); // oggetto vivo -> sua ultima copia
 
-function same(a: unknown, b: unknown): boolean {
+/** Uguaglianza profonda; un campo `undefined` vale quanto uno assente. */
+export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
   if (Array.isArray(a)) {
