@@ -34,6 +34,8 @@
 5. A frozen section edited through a linked twin, or one frozen block changed by a propagated edit, slips past the check; pinned by Task 22.
 
 ## Status
+This table is the state when the plan was written. All 27 tasks are now done; see the commits and the Evidence lines.
+
 Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there is exactly one structure group; track scope "group" equals "all". Selection is `st.anchor` plus `st.cur` (a beat range in the current track and voice).
 
 | Spec area | State | Evidence |
