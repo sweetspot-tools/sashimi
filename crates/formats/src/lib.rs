@@ -7,6 +7,7 @@ mod gpif;
 mod gpx;
 pub mod model;
 pub mod native;
+pub mod workcopy;
 pub mod profile;
 
 use model::Opened;
