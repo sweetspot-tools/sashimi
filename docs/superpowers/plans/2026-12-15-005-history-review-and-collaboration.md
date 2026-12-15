@@ -49,7 +49,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Stable identities for notes, beats, bars, tracks | done | `Bar.id`, `Track.id`, `Beat.id`, `Note.id`: `ensureIds` in `app/src/model.ts` (called by `sync`, `edit`, `open.ts`, `runExperiment`), `stripIds` and `findNote` in `app/src/history/ids.ts` |
 | Revisions, authors, named milestones, filters | done | `RevisionLog`, `summarize` in `app/src/history/revisions.ts` over the Rust window of plan 003 (`crates/formats/src/history.rs`); clean-close hook is wired in Task 14 |
 | Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts` (changes carry their payload, place and identities so that `applyChanges` in `app/src/history/apply.ts` can replay them atomically); compare view model delivered: `app/src/history/compare.ts` (`chooseLayout`, `marksFor`, `compareOpen`, `playbackPlan`) and the Compare window `app/src/history/compareView.ts`; the buttons that play the comparison are not wired to the Player yet |
-| Revert and dependency expansion | not started | only linear undo (`undo`, `redo` in `state.ts`) |
+| Revert and dependency expansion | done | `planRevert`, `commitRevert` in `app/src/history/revert.ts` (new revision after a safety revision, visible expansion, atomic refusal); the History panel that calls them is Task 14 and 15; linear undo stays in `state.ts` |
 | Comments and discussion audit | not started | none |
 | Permissions, modes, remote, Keep my version | not started | none; the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
 | `.scorec` packages, validation, trust, reply | not started | none; `crates/formats` reads gp5/gpx/gpif only |
@@ -222,16 +222,16 @@ export type RevertPlan = { ok: true; changes: Change[]; added: Change[]; song: S
 export function planRevert(current: Song, earlier: Song, sel: Selection): RevertPlan;
 export function commitRevert(log: RevisionLog, plan: RevertPlan & { ok: true }, author: Author, at: number): Revision;
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `reverting a measure range restores earlier notes and adds a new revision; the earlier revisions still exist` (log length +1, no entry removed).
   - `restoring a note whose measure was later deleted expands to re-adding the measure and reports it in added` (visible expansion).
   - `restoring a change that would leave a voice with the wrong duration is rejected atomically` (`ok: false`, current song untouched, Review Focus 2).
   - `reverting one occurrence of a linked section reverts all linked occurrences or is refused, never one only` (Review Focus 1).
   - `a safety revision of kind "safety" is committed before the revert revision`.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- revert` fails: module not found.
-- [ ] **Step 3: Implement `planRevert`, `commitRevert` in `app/src/history/revert.ts`.** Dependency expansion algorithm to be fixed by the dependency-expansion prototype named in the spec; this task implements the rule "add changes until `validateSong` is empty, bounded by the diff, else reject".
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- revert`.
-- [ ] **Step 5: Commit**: `git add app/src/history/revert.ts app/src/history/revert.test.ts && git commit -m "feat: revert as a new revision with dependency expansion"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- revert` fails: module not found.
+- [x] **Step 3: Implement `planRevert`, `commitRevert` in `app/src/history/revert.ts`.** Dependency expansion algorithm to be fixed by the dependency-expansion prototype named in the spec; this task implements the rule "add changes until `validateSong` is empty, bounded by the diff, else reject".
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- revert`.
+- [x] **Step 5: Commit**: `git add app/src/history/revert.ts app/src/history/revert.test.ts && git commit -m "feat: revert as a new revision with dependency expansion"`
 
 ### Task 9: Comments and discussion threads (Spec 005 "Comments and discussions")
 **Files:** Create `app/src/history/comments.ts`, `app/src/history/comments.test.ts`; Modify `app/src/model.ts` (add `comments?: ThreadStore` to `Song`), `app/src/snapshot.ts` (copy comments), the export paths (`app/src/audio.ts` and any print or MIDI writer must ignore it)

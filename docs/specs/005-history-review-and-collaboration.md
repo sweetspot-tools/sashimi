@@ -290,7 +290,16 @@ asynchronous remotes remain functional without a live service.
   The overlay draws the marks of both sides on the new score, because the structure is the same. Side-by-side scrolls the two
   scores in proportion, which is enough while the two sides have similar length; aligning by bar is future work.
 - Define compact History and Changes received information architecture.
-- Specify dependency expansion for partial acceptance and revert.
+- Specify dependency expansion for partial acceptance and revert. **Prototype for revert done (2026-12-15)**, partial acceptance
+  reuses it in Task 11. Rule: take the semantic differences between the current and the earlier state, pick the ones the selection
+  names, apply them to a copy and validate. If the result introduces an invalid rhythm, a dangling identity or an unsynchronized
+  linked section that the current state did not have, add the unselected differences closest to the failing one and try again:
+  first those in the same measure, then those of the same linked section, then the structural ones (measures and tracks added,
+  removed or moved). The added differences are reported to the user as "also restored". If nothing is left to add and the result is
+  still invalid, the whole restore is refused and names the differences that block it. Measures and tracks of a selection are those of
+  the earlier state; a measure that exists only now is addressed by its present position. Evidence: `app/src/history/revert.ts`,
+  `revert.test.ts`. Open: the structural ring can pull in more than the user expects (a re-added measure brings the earlier content of
+  every track), so the interface must show the expansion before confirming.
 - Define signing-key lifecycle and trust presentation.
 - Measure .scorec size across realistic histories.
 - Design real-time collaboration after asynchronous collaboration is proven.
