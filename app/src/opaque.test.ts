@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
-import { Song } from "./model";
+import { Song, ensureIds } from "./model";
 import { attachOpaque, emit, revalidate } from "./opaque";
 import { restore, snapshot } from "./snapshot";
 import * as S from "./state";
@@ -25,6 +25,12 @@ describe("opaque round-trip data", () => {
     expect(s.opaque).toHaveLength(3);
     expect(s.opaque!.every(b => b.valid && b.barHash.length > 0)).toBe(true);
     expect(s.opaque![0].barHash).not.toBe(s.opaque![1].barHash);
+  });
+  it("giving notes and beats an identity does not invalidate a block bound before", () => {
+    const s = song();
+    ensureIds(s);
+    expect(revalidate(s)).toBe(0);
+    expect(s.opaque!.every(b => b.valid)).toBe(true);
   });
   it("unchanged_bar_keeps_block_valid", () => {
     const s = song();

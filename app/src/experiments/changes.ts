@@ -32,6 +32,20 @@ export function eq(a: unknown, b: unknown): boolean {
   return true;
 }
 
+/** Come `eq`, ma le identità di movimenti e note non contano: un brano le riceve a ogni modifica, e un'alternativa scritta senza non per questo è diversa. Quelle di battute e tracce contano. */
+export function eqContent(a: Track[], b: Track[]): boolean {
+  const loose = (x: unknown, y: unknown): boolean => {
+    if (x === y) return true;
+    if (typeof x !== "object" || typeof y !== "object" || !x || !y) return false;
+    if (Array.isArray(x) !== Array.isArray(y)) return false;
+    if (Array.isArray(x)) { const z = y as unknown[]; return x.length === z.length && x.every((v, i) => loose(v, z[i])); }
+    const p = x as Rec, q = y as Rec;
+    for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) if (k !== "id" && !loose(p[k], q[k])) return false;
+    return true;
+  };
+  return a.length === b.length && a.every((t, i) => { const { bars: x, ...hx } = t, { bars: y, ...hy } = b[i]; return eq(hx, hy) && loose(x, y); });
+}
+
 /** Differenze di proprietà: il valore nuovo, o null dove il campo è sparito. */
 function propsPatch(a: Rec, b: Rec, skip: string[]): Rec | null {
   const patch: Rec = {};

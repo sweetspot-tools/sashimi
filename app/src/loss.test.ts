@@ -105,6 +105,12 @@ describe("classification tables", () => {
     s.bars.forEach((b, i) => { b.id = "b" + i; });
     expect(analyzeLoss(s, without(fullSupport("t"), "id")).entries.filter(e => e.feature === "id")).toEqual([]);
   });
+  it("note and beat identities are internal and never reported as a loss", () => {
+    const s = songOf([bars(), bars()]);
+    s.tracks[0].bars[0] = [[{ id: "e1", d: 4, notes: [{ id: "n1", s: 0, f: 3 }] }]];
+    const r = analyzeLoss(s, without(fullSupport("t"), "id"));
+    expect(r.entries.filter(e => e.feature === "id")).toEqual([]);
+  });
   it("every bar field is classified", () => {
     const sample: Bar = { id: "b1", ts: [4, 4], key: 0, section: "s", link: "l", apart: [], frozen: true, tempo: 1, repeatStart: true, repeatEnd: 2, ending: [1], double: true, sign: "coda" };
     for (const k of Object.keys(sample)) expect(BAR_LOSS[k as keyof Bar], `bar field ${k}`).toBeTruthy();

@@ -2,6 +2,7 @@
 import type { Diagnostic } from "./engine";
 import { Bar, Beat, Duration, Note, Song, Track, barTicks, beatTicks, midiOf, placeMidi } from "./model";
 import type { Selection } from "./selection";
+import { stripIds } from "./history/ids";
 
 const EPS = 2;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -58,7 +59,7 @@ export function copyPayload(song: Song, sel: Selection, tracks: number[], voice?
         voices[vi] ??= [];
         let at = base;
         for (const b of v) {
-          if (at >= start - EPS && at < to - EPS) voices[vi].push({ at: at - start, beat: clone(b) });
+          if (at >= start - EPS && at < to - EPS) voices[vi].push({ at: at - start, beat: stripIds([clone(b)])[0] });
           at += beatTicks(b);
         }
       });

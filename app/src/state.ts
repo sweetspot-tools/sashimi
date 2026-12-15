@@ -12,7 +12,7 @@ import { route } from "./experiments/route";
 import { summary } from "./experiments/scope";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
-import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
+import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 import { detectLocale, type Locale } from "./i18n";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
@@ -79,6 +79,7 @@ st.saved = snap;
 export const ex: { original: Song; exp: Experiments; history: RevisionRecord[] } = { original: snap, exp: { groups: [] }, history: [] };
 const anyActive = () => ex.exp.groups.some(g => g.active !== "original");
 const sync = () => {
+  if (unidentified(st.song)) ensureIds(st.song); // ogni stato fotografato ha le sue identità: lo stato salvato e quello a cui si torna con l'annulla coincidono
   snap = snapshot(st.song, snap);
   if (!anyActive()) ex.original = snap;
   return snap;
@@ -127,13 +128,12 @@ let expanding = false;
 export function edit(label: string, fn: () => void): void {
   rejected = null;
   if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
-  const experimenting = ex.exp.groups.length > 0;
-  if (experimenting) ensureIds(st.song); // con esperimenti ogni battuta si cita per identità
   const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp, history: ex.history };
-  const there = experimenting ? new Set<object>([...st.song.bars, ...st.song.tracks]) : null;
+  const there = new Set<object>();
+  eachIdentified(st.song, x => there.add(x));
   fn();
   tidyLinks(st.song);
-  if (there) ensureIds(st.song, there); // una copia non ruba l'identità dell'originale
+  ensureIds(st.song, there); // una copia non ruba l'identità dell'originale
   const after = sync();
   if (after === before) return refresh();
   const frozen = frozenViolation(before, after);

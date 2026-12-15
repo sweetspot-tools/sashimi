@@ -2,7 +2,7 @@
 // il resto diventa modifica dell'Originale. Le funzioni sono pure: o restituiscono il nuovo stato, o dicono perché non si può, senza toccare nulla.
 import type { Song } from "../model";
 import { blocks } from "../sections";
-import { ChangeError, apply, diff, eq } from "./changes";
+import { ChangeError, apply, diff, eq, eqContent } from "./changes";
 import { absorbFrozen, isFrozen, projectFrozen } from "./freeze";
 import { LifecycleError, baseSong, extendGroup } from "./lifecycle";
 import { ScopeError, expandForStructural, liveScope } from "./scope";
@@ -164,7 +164,7 @@ function run(original: Song, exp0: Experiments, before: Song, after: Song, expan
 
     // la vista che ne risulta deve essere esattamente ciò che l'utente ha scritto: altrimenti la modifica si perderebbe in silenzio
     const seen = workingView(song, next);
-    if (!eq(seen.bars, after.bars) || !eq(seen.tracks, after.tracks)) fail("La modifica non si può attribuire con certezza a un esperimento o all'Originale");
+    if (!eq(seen.bars, after.bars) || !eqContent(seen.tracks, after.tracks)) fail("La modifica non si può attribuire con certezza a un esperimento o all'Originale");
     return { original: song, exp: next };
   }
   return fail("L'estensione dell'esperimento non si è stabilizzata");

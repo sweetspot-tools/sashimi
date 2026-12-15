@@ -124,6 +124,7 @@ describe("consolidate and undo", () => {
     let t = setup(ex.original, 2, 5, [cellOp(ex.original, 3, 7)]);
     t = { ...t, exp: freezeBars(renameAlternative(t.exp, t.gid, t.B, "Ponte"), t.gid, t.B, [ex.original.bars[3].id!], "owner") };
     runExperiment("Crea", o => ({ original: o, exp: setActive(t.exp, t.gid, t.B) }));
+    refresh(true); // le celle scritte a mano non hanno identità: la vista le riceve qui, prima di fotografarla
     const origBefore = ex.original, expBefore = clone(ex.exp), expRef = ex.exp, viewBefore = clone(st.song), n = st.undo.length;
     expect(runExperiment("Consolida", (o, e) => done(consolidate(o, e, t.gid, t.B, never, "me")))).toBe(true);
     expect(st.undo.length).toBe(n + 1);

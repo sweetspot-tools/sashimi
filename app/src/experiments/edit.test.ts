@@ -73,7 +73,7 @@ describe("edit with an active experiment", () => {
     runExperiment("Secondo", (o, e) => { const g = createGroup(e, o, rng(o, 2, 6)); return { original: o, exp: g }; });
     const second = ex.exp.groups[1].id;
     runExperiment("Alternativa", (o, e) => { const r = createAlternative(e, o, second); r.exp.groups[1].alternatives[0].changes = [{ op: "cell", bar: o.bars[3].id!, track: o.tracks[1].id, cell: cell() }]; return { original: o, exp: r.exp }; });
-    st.undo = [];
+    st.undo = []; refresh(true); // le celle scritte a mano non hanno identità: la vista le riceve qui
     const keep = JSON.stringify([st.song, ex.exp]);
     at(3); deleteBar();
     expect(st.hint).toMatch(/più esperimenti attivi/);

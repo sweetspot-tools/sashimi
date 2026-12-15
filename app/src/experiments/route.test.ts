@@ -12,7 +12,10 @@ const cell = (f = 0): Beat[][] => [[bt(4, `1/${f}`), bt(4), bt(4), bt(4)]];
 const make = (): Song => { const s = songOf(Array.from({ length: 2 }, () => Array.from({ length: 12 }, () => cell()))); ensureIds(s); return s; };
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const rng = (s: Song, a: number, b: number, tracks: Scope["tracks"] = "all", kind: Scope["kind"] = "measures"): Scope => ({ kind, fromBar: s.bars[a].id!, toBar: s.bars[b].id!, tracks });
-const cellOp = (s: Song, bar: number, track: number, f: number): Op => ({ op: "cell", bar: s.bars[bar].id!, track: s.tracks[track].id, cell: cell(f) });
+const cellOp = (s: Song, bar: number, track: number, f: number): Op => {
+  const c = clone(s.tracks[track].bars[bar]); c[0][0].notes[0].f = f; // la cella di un'alternativa nasce dalla cella che c'era, con le sue identità
+  return { op: "cell", bar: s.bars[bar].id!, track: s.tracks[track].id, cell: c };
+};
 function add(exp: Experiments, s: Song, scope: Scope, changes: Op[] = []) {
   const g = createGroup(exp, s, scope), gid = g.groups.at(-1)!.id, r = createAlternative(g, s, gid);
   r.exp.groups.at(-1)!.alternatives[0].changes = changes;

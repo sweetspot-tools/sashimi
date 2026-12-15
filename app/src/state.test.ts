@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { bt, songOf, ticks } from "./fixtures";
+import { bt, plain, songOf, ticks } from "./fixtures";
 import { Beat, demoSong, ensureIds } from "./model";
 import { sections, isFrozen, linkedImpact } from "./sections";
 import { edit, onAsk, prefs, redo, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection, editOnlyHere, detachTracks } from "./state";
@@ -21,7 +21,7 @@ describe("direct entry", () => {
   beforeEach(() => reset(songOf([[[[bt(4, "6/0"), bt(4), bt(4), bt(4)]]]])));
   it("setFret replaces the fret on the occupied string", () => {
     setFret(3, 5);
-    expect(st.song.tracks[0].bars[0][0][0].notes).toEqual([{ s: 5, f: 3 }]);
+    expect(plain(st.song.tracks[0].bars[0][0][0].notes)).toEqual([{ s: 5, f: 3 }]);
   });
   it("setFret on another string adds a simultaneous note", () => {
     setFret(2, 4);
@@ -191,7 +191,7 @@ describe("clear and delete", () => {
   it("Delete without a selection removes only the note on the cursor string", () => {
     st.cur.beat = 1; st.cur.s = 4;
     removeNote();
-    expect(st.song.tracks[0].bars[0][0][1].notes).toEqual([{ s: 5, f: 0 }]);
+    expect(plain(st.song.tracks[0].bars[0][0][1].notes)).toEqual([{ s: 5, f: 0 }]);
     expect(st.song.tracks[0].bars[0][0]).toHaveLength(4);
   });
   it("Delete on a string without a note does nothing", () => {
@@ -495,7 +495,7 @@ describe("frozen sections", () => {
 
 describe("editing through any linked occurrence", () => {
   const at = (bar: number) => Object.assign(st.cur, { bar, beat: 0, voice: 0 });
-  const content = (bar: number) => JSON.stringify([st.song.tracks[0].bars[bar], st.song.tracks[0].bars[bar + 1]]);
+  const content = (bar: number) => JSON.stringify(plain([st.song.tracks[0].bars[bar], st.song.tracks[0].bars[bar + 1]]));
   beforeEach(() => { reset(three()); addSection(0, 1); addSection(0, 2); st.hint = ""; });
   it("an edit made in the 2nd occurrence updates the 1st and the 3rd", () => {
     expect(sections(snap).map(x => x.name)).toEqual(["A", "A", "A", "B", "C"]);

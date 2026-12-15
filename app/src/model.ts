@@ -9,6 +9,7 @@ export type Slide = "shift" | "legato" | "in" | "out";
 import type { OpaqueBlock } from "./opaque";
 
 export interface Note {
+  id?: string; // identità stabile della nota: la cronologia e i commenti la citano al posto della posizione
   s: number; // corda, 0 = la più acuta
   f: number;
   tie?: boolean;
@@ -29,6 +30,7 @@ export interface Note {
 }
 
 export interface Beat {
+  id?: string; // identità stabile del movimento
   d: Duration;
   dots?: number;
   tup?: [number, number];
@@ -150,23 +152,41 @@ export function shapeError(song: unknown): string | null {
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+/** Visita tutto ciò che porta un'identità: battute, tracce, movimenti e note, nell'ordine del brano. */
+export function eachIdentified(song: Song, f: (x: { id?: string }) => void) {
+  for (const b of song.bars) f(b);
+  for (const t of song.tracks) f(t);
+  for (const t of song.tracks) for (const cell of t.bars) for (const voice of cell) for (const b of voice) { f(b); for (const n of b.notes) f(n); }
+}
+/** Vero se qualcosa non ha ancora identità: è il controllo economico che dice se serve `ensureIds`. */
+export function unidentified(song: Song): boolean {
+  let missing = false;
+  eachIdentified(song, x => { if (!x.id) missing = true; });
+  return missing;
+}
 /**
- * Dà un'identità a ogni battuta e traccia che non ne ha. Chi ripete l'identità di un altro ne riceve una nuova.
+ * Dà un'identità a ogni battuta, traccia, movimento e nota che non ne ha. Chi ripete l'identità di un altro ne riceve una nuova.
  * Di norma la tiene il primo in ordine; `keep` indica gli oggetti che c'erano già prima della modifica, e quelli hanno la precedenza:
- * una copia messa prima dell'originale non gli ruba l'identità.
+ * una copia messa prima dell'originale non gli ruba l'identità. Le identità sono uniche in tutto il brano, di qualunque genere.
  */
 export function ensureIds(song: Song, keep?: Set<object>) {
-  for (const list of [song.bars, song.tracks] as { id?: string }[][]) {
-    const owner = new Map<string, object>();
-    if (keep) for (const x of list) if (x.id && keep.has(x) && !owner.has(x.id)) owner.set(x.id, x);
-    for (const x of list) if (x.id && !owner.has(x.id)) owner.set(x.id, x);
-    const used = new Set(owner.keys());
-    for (const x of list) {
-      if (x.id && owner.get(x.id) === x) continue;
-      do x.id = newId(); while (used.has(x.id));
-      used.add(x.id);
-    }
+  // via rapida, quasi sempre: nessun duplicato, si dà solo un'identità a chi non l'ha
+  const used = new Set<string>(), missing: { id?: string }[] = [];
+  let repeated = false;
+  const see = (x: { id?: string }) => { const id = x.id; if (!id) missing.push(x); else if (used.has(id)) repeated = true; else used.add(id); };
+  for (const b of song.bars) see(b);
+  for (const t of song.tracks) { see(t); for (const cell of t.bars) for (const voice of cell) for (const b of voice) { see(b); for (const n of b.notes) see(n); } }
+  if (!repeated) {
+    for (const x of missing) { do x.id = newId(); while (used.has(x.id)); used.add(x.id); }
+    return;
   }
+  // via lenta: chi ripete l'identità di un altro la perde, e `keep` dice chi è l'altro
+  const owner = new Map<string, object>();
+  if (keep) eachIdentified(song, x => { if (x.id && keep.has(x) && !owner.has(x.id)) owner.set(x.id, x); });
+  eachIdentified(song, x => { if (x.id && !owner.has(x.id)) owner.set(x.id, x); });
+  const fix: { id?: string }[] = [];
+  eachIdentified(song, x => { if (!x.id || owner.get(x.id) !== x) fix.push(x); });
+  for (const x of fix) { do x.id = newId(); while (owner.has(x.id)); owner.set(x.id, x); }
 }
 
 export function newTrack(kind: Track["kind"], name: string, bars: number, color: string): Track {
@@ -214,9 +234,9 @@ export function demoSong(): Song {
     b(8, "6/0", { dyn }, pm), b(16, "6/0", {}, pm), b(16, "6/0", {}, pm), b(8, "5/2 4/2", {}, { accent: "accent" }), b(8, "6/0", {}, pm),
     ...tail,
   ];
-  const tailA = [b(8, "6/3", {}, { hopo: true }), b(8, "6/5"), b(4, "5/2 4/2", {}, { vibrato: "slight" })];
-  const tailB = [b(8, "5/5 4/5"), b(8, "5/3 4/3", {}, { slide: "shift" }), b(4, "5/5 4/5")];
-  for (let m = 0; m < 4; m++) rhythm.bars[m] = [riff(m % 2 ? tailB : tailA, m ? undefined : "f")];
+  const tailA = () => [b(8, "6/3", {}, { hopo: true }), b(8, "6/5"), b(4, "5/2 4/2", {}, { vibrato: "slight" })]; // ogni battuta ha i suoi oggetti: le identità non si dividono tra battute
+  const tailB = () => [b(8, "5/5 4/5"), b(8, "5/3 4/3", {}, { slide: "shift" }), b(4, "5/5 4/5")];
+  for (let m = 0; m < 4; m++) rhythm.bars[m] = [riff(m % 2 ? tailB() : tailA(), m ? undefined : "f")];
   const arp = (chord: string, n: string[]): Beat[] =>
     n.map((x, i) => b(8, x, i ? {} : { chord, ...(chord === "Em9" ? { dyn: "mp" } : {}) }, { letRing: true }));
   rhythm.bars[4] = [arp("Em9", ["6/0", "5/2", "4/4", "3/0", "2/0", "3/0", "4/4", "5/2"])];
@@ -231,7 +251,7 @@ export function demoSong(): Song {
   rhythm.bars[9] = [pow("C5", "5/3 4/5 3/5", "5/3")];
   rhythm.bars[10] = [pow("G5", "6/3 5/5 4/5", "6/3")];
   rhythm.bars[11] = [pow("D5", "5/5 4/7 3/7", "5/5")];
-  for (let m = 12; m < 15; m++) rhythm.bars[m] = [riff(m % 2 ? tailB : tailA)];
+  for (let m = 12; m < 15; m++) rhythm.bars[m] = [riff(m % 2 ? tailB() : tailA())];
   rhythm.bars[15] = [[b(1, "6/0 5/2 4/2", { chord: "E5", fermata: true })]];
 
   const lead = newTrack("electric", "Chitarra solista", N, TRACK_COLORS[1]);

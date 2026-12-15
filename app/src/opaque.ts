@@ -23,9 +23,10 @@ function fnv(text: string): string {
   for (let i = 0; i < text.length; i++) { a = Math.imul(a ^ text.charCodeAt(i), 0x01000193); b = Math.imul(b ^ text.charCodeAt(i), 0x85ebca6b); }
   return ((a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0"));
 }
+/** L'identità non è contenuto: l'impronta di un file già scritto non cambia. */
 function hashAt(song: Song, track: number, bar: number): string {
   const t = song.tracks[track], b = song.bars[bar];
-  return t && b && t.bars[bar] ? fnv(JSON.stringify(canonical({ ts: b.ts, key: b.key, cell: t.bars[bar] }))) : "";
+  return t && b && t.bars[bar] ? fnv(JSON.stringify(canonical({ ts: b.ts, key: b.key, cell: t.bars[bar] }), (k, v) => (k === "id" ? undefined : v))) : "";
 }
 
 /** Lega blocchi appena letti alle loro battute: restano validi finché la battuta non cambia. */

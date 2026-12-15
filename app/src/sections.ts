@@ -1,6 +1,6 @@
 // Sezioni della canzone. Le occorrenze collegate hanno lo stesso `link` sulla prima battuta e lo stesso contenuto:
 // nel brano sono scritte per esteso, e ogni modifica a una si riporta sulle altre nello stesso passo.
-import { Song } from "./model";
+import { Beat, Song } from "./model";
 
 export interface Block { from: number; to: number; name?: string; link?: string }
 export interface Section extends Block {
@@ -135,12 +135,23 @@ export function propagate(song: Song, before: Song, after: Song, marks: { bar: n
     if (tempo) bars[0].tempo = tempo; else delete bars[0].tempo;
     if (apart) bars[0].apart = apart; else delete bars[0].apart;
     if (frozen) bars[0].frozen = frozen; else delete bars[0].frozen;
+    // le note riscritte restano le stesse note: tengono la loro identità dove posizione e corda coincidono, le altre ne avranno una nuova
+    song.tracks.forEach((t, i) => cells[i].forEach((cell, k) => { if (k < n) carryIds(t.bars[at.from + k], cell); else carryIds([], cell); }));
     const d = len - n;
     song.bars.splice(at.from, n, ...bars);
     song.tracks.forEach((t, i) => t.bars.splice(at.from, n, ...cells[i]));
     for (const m of marks) if (m.bar > at.to) m.bar += d;
   }
   return jobs.size ? { count: jobs.size, name } : null;
+}
+
+/** `fresh` è una copia di un'altra occorrenza: le identità di quella non valgono qui. Dove `was` ha un movimento e una nota nello stesso posto, le riprende; altrove le toglie. */
+function carryIds(was: Beat[][], fresh: Beat[][]) {
+  fresh.forEach((voice, v) => voice.forEach((b, k) => {
+    const old = was[v]?.[k];
+    if (old?.id) b.id = old.id; else delete b.id;
+    for (const n of b.notes) { const o = old?.notes.find(x => x.s === n.s); if (o?.id) n.id = o.id; else delete n.id; }
+  }));
 }
 
 export interface Piece extends Block { /** Copia indipendente, con un nome suo. */ variation?: boolean }

@@ -19,11 +19,11 @@ export interface LossReport {
 // Il tipo obbliga a classificare ogni campo: aggiungerne uno al modello senza metterlo qui non compila.
 // La categoria è quella che vale quando il formato di arrivo NON porta il campo. `s` e `f` non si guardano mai: ogni formato porta corda e tasto.
 export const NOTE_LOSS: Record<keyof Note, Category> = {
-  s: "lost", f: "lost", tie: "approximated", dead: "approximated", ghost: "omitted", accent: "omitted", staccato: "omitted", letRing: "omitted", palmMute: "omitted",
+  id: "omitted", /* identità interna: analyzeLoss non la riporta mai */ s: "lost", f: "lost", tie: "approximated", dead: "approximated", ghost: "omitted", accent: "omitted", staccato: "omitted", letRing: "omitted", palmMute: "omitted",
   hopo: "approximated", slide: "approximated", bend: "omitted", vibrato: "omitted", harmonic: "approximated", trill: "omitted", flip: "reinterpreted", unassigned: "lost",
 };
 export const BEAT_LOSS: Record<Exclude<keyof Beat, "notes">, Category> = {
-  d: "lost", dots: "lost", tup: "approximated", rest: "omitted", dyn: "omitted", text: "omitted", chord: "omitted", stroke: "omitted", hand: "omitted",
+  id: "omitted", /* identità interna: analyzeLoss non la riporta mai */ d: "lost", dots: "lost", tup: "approximated", rest: "omitted", dyn: "omitted", text: "omitted", chord: "omitted", stroke: "omitted", hand: "omitted",
   tremolo: "omitted", grace: "omitted", fermata: "omitted", hairpin: "omitted",
 };
 export const BAR_LOSS: Record<keyof Bar, Category> = {
@@ -63,10 +63,10 @@ export function analyzeLoss(song: Song, target: TargetSupport): LossReport {
   song.tracks.forEach((t, ti) => {
     if (ti >= target.maxTracks) return add("lost", "track", ti, 0);
     t.bars.forEach((voices, bi) => voices.forEach(voice => voice.forEach(b => {
-      for (const k of Object.keys(b) as (keyof Beat)[]) if (k !== "notes" && k in BEAT_LOSS && present(b[k]) && !target.beats.has(k)) add(BEAT_LOSS[k as keyof typeof BEAT_LOSS], k, ti, bi);
+      for (const k of Object.keys(b) as (keyof Beat)[]) if (k !== "notes" && k !== "id" && k in BEAT_LOSS && present(b[k]) && !target.beats.has(k)) add(BEAT_LOSS[k as keyof typeof BEAT_LOSS], k, ti, bi);
       for (const n of b.notes) {
         if (n.s >= target.maxStrings) { add("lost", "string", ti, bi); continue; }
-        for (const k of Object.keys(n) as (keyof Note)[]) if (k in NOTE_LOSS && present(n[k]) && !target.notes.has(k)) add(NOTE_LOSS[k], k, ti, bi);
+        for (const k of Object.keys(n) as (keyof Note)[]) if (k !== "id" && k in NOTE_LOSS && present(n[k]) && !target.notes.has(k)) add(NOTE_LOSS[k], k, ti, bi);
       }
     })));
   });

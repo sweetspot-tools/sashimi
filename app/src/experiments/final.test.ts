@@ -40,6 +40,7 @@ function withAlt(a: number, b: number, touch: number) {
 describe("new experiment needs no prior ids (Critical 1)", () => {
   it("works on a song whose bars have no identity yet", () => {
     begin(make(10, false));
+    st.song.bars.forEach(b => { delete b.id; }); // un brano arrivato senza identità
     expect(st.song.bars[2].id).toBeUndefined();
     const ok = runExperiment("Nuovo", (o, e) => { const g = createGroup(e, o, rng(o, 2, 4)); return { original: o, exp: createAlternative(g, o, g.groups[0].id).exp }; });
     expect(ok).toBe(true);

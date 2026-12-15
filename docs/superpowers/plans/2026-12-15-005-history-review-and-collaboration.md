@@ -46,7 +46,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Session-local operation list | done | `st.undo` and `edit` in `app/src/state.ts`; "Cronologia di questa sessione" list in `app/src/main.ts` (review tab), commit 8d14eae |
 | Immutable snapshots with structural sharing (diff substrate) | done | `snapshot`, `restore` in `app/src/snapshot.ts`, commit 2dfa2de |
 | Review tab container | partial | `TABS` entry "review" in `app/src/main.ts`; shows only file issues and the placeholder "Commenti e proposte ricevute non sono ancora disponibili" |
-| Stable identities for notes, beats, bars, tracks | partial | `Bar.id` and `Track.id` exist (`ensureIds`, `newId` in `app/src/model.ts`, called from `edit`, `open.ts`, `runExperiment`); `Note` and `Beat` have no id |
+| Stable identities for notes, beats, bars, tracks | done | `Bar.id`, `Track.id`, `Beat.id`, `Note.id`: `ensureIds` in `app/src/model.ts` (called by `sync`, `edit`, `open.ts`, `runExperiment`), `stripIds` and `findNote` in `app/src/history/ids.ts` |
 | Revisions, authors, named milestones, filters | partial | Rust side delivered by plan 003 (`crates/formats/src/history.rs`: `History`, `Kind`, `Window`, `retained`, `safety_required`); no TypeScript revision type in `app/src` |
 | Semantic diff, compare, playback comparison | not started | none |
 | Revert and dependency expansion | not started | only linear undo (`undo`, `redo` in `state.ts`) |
@@ -95,7 +95,7 @@ Decided when plan 005 was started. These rules bind the tasks below and override
 **Scope after realignment:** bars and tracks already have ids. This task adds them to `Beat` and `Note` and the helpers history needs.
 **Files:** Create `app/src/history/ids.ts`, `app/src/history/ids.test.ts`; Modify `app/src/model.ts` (add `id?: string` to `Note` and `Beat`; `ensureIds` also covers every beat and note, with the same `keep` rule), `app/src/snapshot.ts` (add `id` to the `NOTE` and `BEAT` field tables, `noteDiffers`, `beatDiffers`), `app/src/state.ts` (`edit` builds the `keep` set from bars, tracks, beats and notes for every document), `app/src/sections.ts` (`propagate` keeps the ids of the occurrence it overwrites when beat and note positions match), `app/src/clipboard.ts` (paste calls `stripIds` on the copied beats)
 **Interfaces:** Produces in `ids.ts`: `export type Id = string`, `stripIds(beats: Beat[]): Beat[]`, `findNote(song: Song, id: Id): { track: number; bar: number; voice: number; beat: number; note: number } | null`, and re-exports `ensureIds`, `newId` from `../model`.
-- [ ] **Step 1: Write the failing test** in `ids.test.ts`:
+- [x] **Step 1: Write the failing test** in `ids.test.ts`:
   - `ensureIds assigns unique ids to every bar, track, beat and note and is idempotent`: call twice on `demoSong()`, collect all ids, assert `new Set(ids).size === ids.length` and second call changes nothing.
   - `a copy placed before the original does not take its identity` (beats and notes, with `keep`).
   - `ids survive snapshot and restore`: `ensureIds(s); const a = snapshot(s, null); const r = restore(a, s);` assert the first note id is equal.
@@ -104,10 +104,10 @@ Decided when plan 005 was started. These rules bind the tasks below and override
   - `an edit in a linked section keeps the ids of the other occurrences when the shape matches, and no id repeats in the song`.
   - `an alternative edit keeps the ids of the notes it does not touch` (route round trip over a working view).
   - `snapshot throws at load when a field is missing from the table` is already guaranteed by the `Record<keyof Note, 1>` type: assert `tsc --noEmit` passes.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- ids` fails.
-- [ ] **Step 3: Implement the items above.**
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test && pnpm --dir app exec tsc --noEmit`. Existing tests that compare whole songs with `toEqual` may need `id` stripped; fix those tests, not the model.
-- [ ] **Step 5: Commit**: `git add app/src && git commit -m "feat: stable identities for notes and beats"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- ids` fails.
+- [x] **Step 3: Implement the items above.**
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test && pnpm --dir app exec tsc --noEmit`. Existing tests that compare whole songs with `toEqual` may need `id` stripped; fix those tests, not the model.
+- [x] **Step 5: Commit**: `git add app/src && git commit -m "feat: stable identities for notes and beats"`
 
 ### Task 4: Semantic diff (Spec 005 "Comparing musical states")
 **Files:** Create `app/src/history/diff.ts`, `app/src/history/diff.test.ts`

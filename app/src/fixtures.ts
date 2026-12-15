@@ -25,3 +25,6 @@ export function songOf(tracks: Beat[][][][]): Song {
 /** Durata in tick di una voce. */
 export const ticks = (v: Beat[]): number => voiceTicks(v);
 export { barTicks };
+
+/** Il brano o il frammento senza identità: per confrontare contenuti che hanno la stessa musica e identità diverse. */
+export const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x, (k, v) => (k === "id" ? undefined : v))) as T;
