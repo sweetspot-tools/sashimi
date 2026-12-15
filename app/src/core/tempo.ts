@@ -59,14 +59,16 @@ export interface TempoMap { seconds: number[]; pieces: TempoPiece[][]; endBpm: n
  */
 export function resolveTempoMap(segments: { len: Rat }[], events: TempoEvent[], profile: ValidationProfile): TempoMap {
   const diagnostics: Diagnostic[] = [], seconds = segments.map(() => 0), pieces: TempoPiece[][] = segments.map(() => []);
-  const flag = (code: "TEMPO_UNREACHABLE" | "TEMPO_CONFLICT", e: TempoEvent) => diagnostics.push(diag(code, { offset: e.offset }, [e.id], profile));
+  const flag = (code: "TEMPO_UNREACHABLE" | "TEMPO_CONFLICT" | "TEMPO_INVALID", e: TempoEvent) => diagnostics.push(diag(code, { offset: e.offset }, [e.id], profile));
   let carried = 120;
   segments.forEach((seg, k) => {
     const mine = events.filter(e => e.segment === k).sort((a, b) => cmp(a.offset, b.offset)), valid: TempoEvent[] = [];
+    const sound = (x: number) => Number.isFinite(x) && x > 0;
     for (const e of mine) {
+      if (!sound(e.bpm) || (e.transition.kind === "ramp" && !sound(e.transition.toBpm))) { flag("TEMPO_INVALID", e); continue; }
       if (cmp(e.offset, ZERO) < 0 || cmp(e.offset, seg.len) >= 0) { flag("TEMPO_UNREACHABLE", e); continue; }
       const same = valid[valid.length - 1];
-      if (same && cmp(same.offset, e.offset) === 0) { if (same.bpm !== e.bpm) flag("TEMPO_CONFLICT", e); continue; }
+      if (same && cmp(same.offset, e.offset) === 0) { if (same.bpm !== e.bpm || JSON.stringify(same.transition) !== JSON.stringify(e.transition)) flag("TEMPO_CONFLICT", e); continue; }
       valid.push(e);
     }
     let from: Rat = ZERO, cur = { bpm: carried, to: undefined as number | undefined };

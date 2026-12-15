@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { score1 } from "./fixtures";
+import { build, score1 } from "./fixtures";
+const A = "g:A" as Id, B = "g:B" as Id;
 import { addTrack, detachTracks, groupOf, moveTrackToGroup } from "./groups";
 import type { Id, Result, Score, Track } from "./types";
 
@@ -65,5 +66,11 @@ describe("structure groups", () => {
     const { score, groupId } = ok(detachTracks(twoTracks(), [t2.id])), def = score.sections[0];
     def.segments[groupId].measures.pop();
     expect(moveTrackToGroup(score, t2.id, score.groups[0].id)).toMatchObject({ ok: false });
+  });
+  it("detach and move do not crash when a section has no segment for a group", () => {
+    const s = build([{ [A]: { bars: [[4, 4]] } }, { [A]: { bars: [[4, 4]] }, [B]: { bars: [[4, 4]] } }]);
+    expect(detachTracks(s, ["t:A" as Id]).ok).toBe(true);
+    expect(moveTrackToGroup(s, "t:B" as Id, A)).toMatchObject({ ok: true });
+    expect(moveTrackToGroup(s, "t:A" as Id, B)).toMatchObject({ ok: false, error: { code: "STRUCTURE_DIFFERS" } });
   });
 });

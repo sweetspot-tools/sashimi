@@ -62,4 +62,12 @@ describe("synchronization", () => {
     ]);
     expect(validateSync(s).firstIncompatible).toEqual(rat(2));
   });
+  it("a later mismatch of the same size is reported after the groups agreed in between", () => {
+    const seg = (a: [string, number, ReturnType<typeof rat>][]) => a;
+    const s = build([
+      { [A]: { bars: [[4, 4], [4, 4]], anchors: seg([["x", 1, rat(0)]]) }, [B]: { bars: [[3, 4], [5, 4]], anchors: seg([["x", 1, rat(0)]]) } },
+      { [A]: { bars: [[4, 4], [4, 4]], anchors: seg([["y", 1, rat(0)]]) }, [B]: { bars: [[3, 4], [5, 4]], anchors: seg([["y", 1, rat(0)]]) } },
+    ]);
+    expect(validateSync(s).mismatches.map(m => m.syncId)).toEqual(["x", "y"]);
+  });
 });

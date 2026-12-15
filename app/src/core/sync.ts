@@ -73,7 +73,7 @@ export function validateSync(s: Score): { mismatches: SyncMismatch[]; firstIncom
       continue;
     }
     const sorted = [...here].sort((a, b) => cmp(a.at, b.at)), lo = sorted[0], hi = sorted[sorted.length - 1];
-    if (cmp(lo.at, hi.at) === 0) { agreed.push(lo.at); continue; }
+    if (cmp(lo.at, hi.at) === 0) { agreed.push(lo.at); last = null; continue; }
     const by = sub(hi.at, lo.at);
     // lo stesso scarto che continua dopo un primo disaccordo non è un disaccordo nuovo
     if (last && !last.missing && last.early === lo.groupId && last.late === hi.groupId && cmp(last.by, by) === 0) continue;

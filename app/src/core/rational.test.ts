@@ -23,4 +23,9 @@ describe("rational musical time", () => {
     expect(eq(rat(3, 6), rat(1, 2))).toBe(true);
   });
   it("gives equal values the same key", () => expect(ratKey(rat(2, 4))).toBe(ratKey(rat(1, 2))));
+  it("an overflowing sum throws instead of losing precision", () => {
+    expect(() => add(rat(1, 2 ** 30), rat(1, 2 ** 30 + 1))).toThrow(RangeError);
+    expect(() => cmp(rat(2 ** 30 + 1, 1), rat(1, 2 ** 30 + 3))).toThrow(RangeError);
+    expect(add(rat(1, 1000), rat(1, 1001))).toEqual(rat(2001, 1001000));
+  });
 });

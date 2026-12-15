@@ -73,4 +73,11 @@ describe("interim snapshot", () => {
   it("rationals are written as pairs", () => {
     expect(toJson(messy())).toContain('"offset":{"$r":[1,3]}');
   });
+  it("infinite and not-a-number values round trip", () => {
+    const s = messy(), ms = s.sections[0].segments[s.groups[0].id].measures;
+    ms[0].repeatEnd = Infinity; ms[1].repeatEnd = -Infinity;
+    s.tempo.push({ id: "e:nan" as Id, segment: 0, offset: rat(0), bpm: NaN, transition: { kind: "step" } });
+    const r = fromJson(toJson(s));
+    expect(r).toEqual({ ok: true, value: s });
+  });
 });

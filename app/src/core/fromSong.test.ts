@@ -44,4 +44,10 @@ describe("fromSong", () => {
     expect(n.written).toBe(song.tracks[0].strings[5] + 2);
     expect(n.concert).toBe(n.written);
   });
+  it("an acciaccatura keeps its fret", () => {
+    const song = demoSong(), beat = song.tracks[0].bars[0][0][0];
+    beat.grace = 3;
+    const sc = fromSong(song), first = Object.values(sc.sections[0].content[sc.tracks[0].id])[0][0].beats[0];
+    expect(first.grace).toMatchObject({ fret: 3 });
+  });
 });

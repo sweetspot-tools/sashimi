@@ -7,7 +7,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: { code: str
 export interface ValidationProfile { strict: boolean }
 
 export interface Note { id: Id; written: number; concert: number; string?: number; fret?: number; tie?: boolean }
-export interface Beat { id: Id; len: Length; notes: Note[]; grace?: { notated: "before" | "on"; performed: Rat } }
+export interface Beat { id: Id; len: Length; notes: Note[]; grace?: { notated: "before" | "on"; performed: Rat; fret?: number } }
 export interface Voice { id: Id; beats: Beat[] }
 
 export type MeasureKind = "ordinary" | "pickup" | "complement" | "partial" | "free";

@@ -91,4 +91,12 @@ describe("compile", () => {
     const ok = compile(score1());
     expect(ok.segments).toEqual([{ start: rat(0), len: rat(2) }]);
   });
+  it("a section marker that no played measure holds, and a global marker on an unknown instance, are diagnosed", () => {
+    const s = score1();
+    s.sections[0].markers.push({ id: "k:far" as Id, offset: rat(9), name: "Lontano" });
+    s.markers.push({ id: "k:gone" as Id, name: "G", position: { segment: "i:gone" as Id, offset: rat(0) } });
+    const p = compile(s), d = p.diagnostics.filter(x => x.code === "MARKER_UNREACHABLE");
+    expect(d.flatMap(x => x.ids).sort()).toEqual(["k:far", "k:gone"]);
+    expect(p.markers).toHaveLength(0);
+  });
 });

@@ -47,7 +47,7 @@ export function fromSong(song: Song, ids = makeIdGen("c")): Score {
           beats: v.map((b): Beat => ({
             id: ids("b"), len: lengthOfBeat(b),
             notes: b.notes.map(n => { const p = midiOf(t, n); return { id: ids("n"), written: p, concert: p, string: n.s, fret: n.f, ...(n.tie ? { tie: true } : {}) }; }),
-            ...(b.grace !== undefined ? { grace: { notated: "before" as const, performed: ZERO } } : {}),
+            ...(b.grace !== undefined ? { grace: { notated: "before" as const, performed: ZERO, fret: b.grace } } : {}),
           })),
         }));
       });

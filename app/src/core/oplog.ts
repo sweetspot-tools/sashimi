@@ -37,20 +37,21 @@ function apply(s: Score, op: Op): Result<Score> {
 /** Entità toccate: gli id negli argomenti, le istanze che usano una sezione citata e gli id nuovi. */
 function touchedBy(op: Op, before: Score, after: Score): Id[] {
   const out = new Set<Id>();
-  for (const v of Object.values(op.args)) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === "string") out.add(x as Id);
+  const known = new Set<string>([...before.arrangement.flatMap(i => [i.id, i.defId]), ...before.sections.map(d => d.id), ...before.tracks.map(t => t.id), ...before.groups.map(g => g.id), ...before.markers.map(m => m.id)]);
+  for (const v of Object.values(op.args)) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === "string" && known.has(x)) out.add(x as Id);
   for (const i of before.arrangement) if (out.has(i.defId)) out.add(i.id);
-  const known = new Set<Id>([...before.arrangement.map(i => i.id), ...before.sections.map(d => d.id)]);
-  for (const x of [...after.arrangement.map(i => i.id), ...after.sections.map(d => d.id)]) if (!known.has(x)) out.add(x);
+  const had = new Set<Id>([...before.arrangement.map(i => i.id), ...before.sections.map(d => d.id)]);
+  for (const x of [...after.arrangement.map(i => i.id), ...after.sections.map(d => d.id)]) if (!had.has(x)) out.add(x);
   return [...out];
 }
 
-/** Esegue l'operazione. Un rifiuto non aggiunge nulla al registro. Una nuova operazione scarta le voci annullate. */
-export function run(s: Score, op: Op, author: string, log: LogEntry[]): Result<Logged> {
+/** Esegue l'operazione. Un rifiuto non aggiunge nulla al registro. Una nuova operazione scarta le voci annullate. Il registro tiene al più `limit` voci, le più vecchie escono per prime. */
+export function run(s: Score, op: Op, author: string, log: LogEntry[], limit = 1000): Result<Logged> {
   const r = apply(s, op);
   if (!r.ok) return r;
   const kept = log.filter(e => !e.undone);
   const entry: LogEntry = { id: `op:${r.value.revision}:${kept.length}` as Id, op, author, revision: r.value.revision, touched: touchedBy(op, s, r.value), before: s, after: r.value };
-  return { ok: true, value: { score: r.value, log: [...kept, entry] } };
+  return { ok: true, value: { score: r.value, log: [...kept, entry].slice(-limit) } };
 }
 
 /** Annulla l'ultima voce non annullata. `null` se non c'è niente da annullare. */

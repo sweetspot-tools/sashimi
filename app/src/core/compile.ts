@@ -1,6 +1,6 @@
 // Compilatore da partitura a piano di esecuzione lineare. Non ripara nulla e non scrive nella partitura.
 // Il tempo in secondi non c'è qui: lo calcola `withClock`.
-import type { Diagnostic } from "./diagnostics";
+import { diag, type Diagnostic } from "./diagnostics";
 import { extractEvents, type NoteEvent } from "./events";
 import { expandFlow } from "./flow";
 import { performed, validateMeasures } from "./measures";
@@ -58,6 +58,7 @@ export function compile(s: Score): PerformancePlan {
       seg.measures.reduce<Rat>((acc, m, k) => (writtenAt[k] = acc, add(acc, performed(m))), ZERO);
       const writtenEnd = seg.measures.reduce<Rat>((acc, m) => add(acc, performed(m)), ZERO);
       const owner = s.groups.find(g => def.segments[g.id])?.id === group.id;
+      const held = new Set<Id>();
       flow.order.forEach((o, i) => {
         const m = played[i], len = performed(m), trackEvents: Record<Id, NoteEvent[]> = {};
         for (const t of group.trackIds) trackEvents[t] = perTrack.get(t)![i];
@@ -66,16 +67,20 @@ export function compile(s: Score): PerformancePlan {
           const from = writtenAt[o.index], to = add(from, len), last = i === flow.order.length - 1;
           for (const mk of def.markers) {
             const inside = cmp(mk.offset, from) >= 0 && (cmp(mk.offset, to) < 0 || (last && cmp(mk.offset, writtenEnd) === 0));
+            if (inside) held.add(mk.id);
             if (inside) markers.push({ markerId: mk.id, start: add(pos, sub(mk.offset, from)), pass: o.pass, instancePath: [inst.id] });
           }
         }
         pos = add(pos, len);
       });
+      // un marcatore che nessuna misura suonata contiene non sparisce in silenzio
+      if (owner) for (const mk of def.markers) if (!held.has(mk.id)) report([diag("MARKER_UNREACHABLE", { offset: mk.offset, instancePath: [inst.id] }, [mk.id], s.profile)]);
     }
   }
   for (const mk of s.markers) {
     const at = instanceStart.get(mk.position.segment);
     if (at) markers.push({ markerId: mk.id, start: add(at, mk.position.offset), pass: 1, instancePath: [mk.position.segment] });
+    else report([diag("MARKER_UNREACHABLE", { instancePath: [mk.position.segment] }, [mk.id], s.profile)]);
   }
   const occ = anchorOccurrences(s), anchors: AnchorSite[] = [], placed = new Set<string>();
   for (const group of s.groups) for (const o of occ.get(group.id) ?? []) {

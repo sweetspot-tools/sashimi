@@ -66,4 +66,18 @@ describe("operation log", () => {
     const r = run(score1(), { kind: "nope" as never, args: {} }, "ana", []);
     expect(r.ok).toBe(false);
   });
+  it("touched holds only entity ids, not the edit kind", () => {
+    const s = score1(), id = s.sections[0].id;
+    const { log } = go(s, { kind: "edit", args: { sectionId: id, kind: "note", apply: (d: unknown) => d } });
+    expect(log[0].touched).toContain(id);
+    expect(log[0].touched).not.toContain("note");
+  });
+
+  it("the log keeps at most the given number of entries, dropping the oldest", () => {
+    const s = build([{ [A]: { bars: [[4, 4]] } }, { [A]: { bars: [[4, 4]] } }]);
+    let cur = s, log: LogEntry[] = [];
+    for (let k = 0; k < 3; k++) { const r = run(cur, { kind: "swap", args: { a: "i:0", b: "i:1" } }, "ana", log, 2); if (!r.ok) throw new Error("x"); cur = r.value.score; log = r.value.log; }
+    expect(log).toHaveLength(2);
+    expect(log[1].revision).toBe(cur.revision);
+  });
 });

@@ -42,6 +42,8 @@ export function detachTracks(s: Score, trackIds: Id[]): Result<{ score: Score; g
   const { score, ids } = forkScore(s), groupId = ids("g") as Id;
   for (const d of score.sections) {
     const from = d.segments[origin.id], map = new Map<Id, Id>();
+    // una sezione senza segmento per il gruppo di origine non ha niente da copiare
+    if (!from) continue;
     const measures = from.measures.map(m => { const id = ids("m") as Id; map.set(m.id, id); return { ...m, id }; });
     d.segments[groupId] = { measures, anchors: from.anchors.map(a => ({ ...a, id: ids("a") as Id, measureId: map.get(a.measureId) ?? a.measureId })) };
     for (const t of trackIds) d.content[t] = rekey(d.content[t], map);
@@ -59,12 +61,15 @@ export function moveTrackToGroup(s: Score, trackId: Id, groupId: Id): Result<Sco
   if (!s.groups.some(g => g.id === groupId)) return fail("GROUP_UNKNOWN", "the group does not exist");
   const origin = groupOf(s, trackId);
   if (origin.id === groupId) return { ok: true, value: s };
-  const clash = (d: SectionDef) => d.segments[origin.id].measures.length !== d.segments[groupId].measures.length;
+  const clash = (d: SectionDef) => {
+    const from = d.segments[origin.id], to = d.segments[groupId];
+    return from ? !to || from.measures.length !== to.measures.length : false;
+  };
   if (s.sections.some(clash)) return fail("STRUCTURE_DIFFERS", "the groups have a different number of measures in a section");
   const { score } = forkScore(s);
   for (const d of score.sections) {
-    const map = new Map<Id, Id>(), target = d.segments[groupId].measures;
-    d.segments[origin.id].measures.forEach((m, i) => map.set(m.id, target[i].id));
+    const map = new Map<Id, Id>(), target = d.segments[groupId]?.measures ?? [];
+    d.segments[origin.id]?.measures.forEach((m, i) => map.set(m.id, target[i].id));
     d.content[trackId] = rekey(d.content[trackId], map);
     score.arrangement.forEach(i => { if (i.defId === d.id && i.trackOverrides?.[trackId]) i.trackOverrides[trackId] = rekey(i.trackOverrides[trackId], map); });
   }

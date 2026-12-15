@@ -57,4 +57,13 @@ describe("tempo map", () => {
     expect(localToGlobal(s, A, s.sections[1].segments[A].measures[0].id, rat(1, 4))).toEqual({ segment: 1, offset: rat(1, 4) });
   });
   it("an unknown measure maps to null", () => expect(localToGlobal(build([{ [A]: { bars: [[4, 4]] }, [B]: { bars: [[4, 4]] } }]), A, "nope" as Id, rat(0))).toBeNull());
+  it("a bpm of zero, a negative bpm and a ramp to nothing are TEMPO_INVALID and never produce NaN seconds", () => {
+    const r = resolveTempo([{ len: rat(1) }], [e(0, rat(0), 0), e(0, rat(1, 4), -5), e(0, rat(1, 2), 100, -3)], profile);
+    expect(r.diagnostics.map(d => d.code)).toEqual(["TEMPO_INVALID", "TEMPO_INVALID", "TEMPO_INVALID"]);
+    expect(r.seconds[0]).toBeCloseTo(2, 9);
+  });
+  it("two events at one position with different transitions are a conflict", () => {
+    const r = resolveTempo([{ len: rat(1) }], [e(0, rat(0), 100), e(0, rat(0), 100, 140)], profile);
+    expect(r.diagnostics.map(d => d.code)).toEqual(["TEMPO_CONFLICT"]);
+  });
 });

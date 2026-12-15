@@ -1,6 +1,6 @@
 // Formato interinale per salvare e ripristinare una partitura anche con materiale provvisorio non valido.
 // Non è il formato di file definitivo. Non ripara e non scarta nulla: un campo sconosciuto va sotto `extra`
-// e torna al suo posto alla scrittura. Un razionale è scritto come {"$r":[n,d]}, i tipi non lo confondono con altri array.
+// e torna al suo posto alla scrittura. Un numero non finito è scritto come {"$n":"Infinity"}, e così per -Infinity e NaN. Un razionale è scritto come {"$r":[n,d]}, i tipi non lo confondono con altri array.
 import type { Result, Score } from "./types";
 
 type Spec = { keys: string[]; array?: Record<string, string>; record?: Record<string, string>; recordOfRecordOfArray?: Record<string, string> };
@@ -26,12 +26,19 @@ class Bad extends Error {}
 
 /** Valori generici: razionali etichettati e chiavi in ordine stabile. */
 function encode(v: unknown): unknown {
+  if (typeof v === "number" && !Number.isFinite(v)) return { $n: String(v) };
   if (isRat(v)) return { $r: [v.n, v.d] };
   if (Array.isArray(v)) return v.map(encode);
   if (plain(v)) return Object.fromEntries(Object.keys(v).sort().map(k => [k, encode(v[k])]));
   return v;
 }
 function decode(v: unknown): unknown {
+  if (plain(v) && Object.keys(v).length === 1 && "$n" in v) {
+    if (v.$n === "Infinity") return Infinity;
+    if (v.$n === "-Infinity") return -Infinity;
+    if (v.$n === "NaN") return NaN;
+    throw new Bad("bad number");
+  }
   if (plain(v) && Object.keys(v).length === 1 && "$r" in v) {
     const r = v.$r;
     if (!Array.isArray(r) || r.length !== 2 || typeof r[0] !== "number" || typeof r[1] !== "number" || !r[1]) throw new Bad("bad rational");
