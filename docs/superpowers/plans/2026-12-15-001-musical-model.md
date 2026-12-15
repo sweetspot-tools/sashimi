@@ -129,9 +129,10 @@ it("repeatEnd/ending/tempo carry over", () => { /* bar 7 repeatEnd 2 present as 
 - [x] **Step 5: Commit** commit 8d14eae
 
 ### Task 5: Measure validity, pickup pairing and event extraction
+**Evidence:** commit ba3d044
 **Files:** Create `app/src/core/measures.ts`, `app/src/core/events.ts`; Test `app/src/core/measures.test.ts`, `app/src/core/events.test.ts`
 **Interfaces:** Consumes `Measure`, `Voice`, `Rat`, `Diagnostic`, `diag`. Produces `nominal(m: Measure): Rat`, `performed(m: Measure): Rat` (declared for pickup/complement/partial, nominal otherwise), `voiceLength(v: Voice): Rat`, `validateMeasures(measures: Measure[], voices: Voice[][], profile: ValidationProfile): Diagnostic[]`, `interface NoteEvent { noteId: Id; start: Rat; len: Rat; concert: number }`, `extractEvents(measures: Measure[], voices: Voice[][]): { events: NoteEvent[][]; diagnostics: Diagnostic[] }` (one array per measure, ties resolved across measure boundaries, positions local to measure).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("underfilled 4/4 keeps nominal length and adds no rest", () => {
   const r = run([q, q, q]); expect(performed(m44)).toEqual(rat(1)); expect(r.diag.map(d => d.code)).toEqual(["MEASURE_UNDERFILLED"]); expect(voices[0].beats).toHaveLength(3);
@@ -147,10 +148,10 @@ it("pickup 1/4 plus complement 1/2 warns PICKUP_UNPAIRED; strict profile gives e
 it("partial measure 3/8 with three eighths is valid and not padded", () => { expect(performed(partial)).toEqual(rat(3, 8)); });
 it("free measure never produces length diagnostics", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/measures core/events`
-- [ ] **Step 3: Implement** the functions above in `measures.ts` and `events.ts`; events never mutate input; a tie links a note to the previous event on the same `string` or same `concert` pitch in the same voice index.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core && git commit -m "feat(core): measure validity, pickup pairing and tie-aware event extraction"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/measures core/events`
+- [x] **Step 3: Implement** the functions above in `measures.ts` and `events.ts`; events never mutate input; a tie links a note to the previous event on the same `string` or same `concert` pitch in the same voice index.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core && git commit -m "feat(core): measure validity, pickup pairing and tie-aware event extraction"`
 
 ### Task 6a: Pitch and fingering edits in the prototype
 **Evidence:** `app/src/model.ts:midiOf` (adds capo), `app/src/state.ts:setFret/place/repitch/shiftString`, `app/src/track.ts:remap` (modes "pitch" and "frets", counts `moved/changed/lost`, shown as preview in the track dialog), commits 8d14eae and ca054a5
