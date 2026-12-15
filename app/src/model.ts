@@ -23,6 +23,7 @@ export interface Note {
   harmonic?: "natural" | "artificial" | "pinch" | "tap" | "semi";
   trill?: boolean;
   flip?: boolean; // grafia enarmonica alternativa
+  unassigned?: number; // altezza MIDI senza corda né tasto sullo strumento di arrivo: resta visibile e diagnosticata
 }
 
 export interface Beat {
@@ -109,7 +110,13 @@ export const KEY_NAMES: [number, string][] = [
 ];
 
 export const fretted = (t: Track) => t.kind !== "drums" && t.kind !== "keys";
-export const midiOf = (t: Track, n: Note) => t.strings[n.s] + t.capo + n.f;
+export const midiOf = (t: Track, n: Note) => n.unassigned ?? t.strings[n.s] + t.capo + n.f;
+/** Corda e tasto per un'altezza, tra le corde non in `used`, col tasto più vicino a `near`. Nullo se nessuna corda la raggiunge. */
+export function placeMidi(midi: number, t: Track, used: number[], near: number): { s: number; f: number } | null {
+  const free = t.strings.map((_, s) => s).filter(s => !used.includes(s));
+  if (!fretted(t)) return free.length ? { s: free[0], f: midi } : null;
+  return free.map(s => ({ s, f: midi - t.strings[s] - t.capo })).filter(p => p.f >= 0 && p.f <= 24).sort((a, c) => Math.abs(a.f - near) - Math.abs(c.f - near))[0] ?? null;
+}
 /** Batteria: nota MIDI e nome, dall'alto in basso nel piano roll. */
 export const DRUM_KIT: [number, string][] = [
   [49, "Crash"], [57, "Crash 2"], [55, "Splash"], [52, "China"], [51, "Ride"], [53, "Campana ride"], [46, "Hi-hat aperto"], [42, "Hi-hat chiuso"], [44, "Hi-hat pedale"],

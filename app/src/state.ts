@@ -1,10 +1,10 @@
 import { OpResult, Prepared, execute } from "./engine";
 import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
-import { Payload, Slice, copyPayload, putSlice, takeSlice } from "./clipboard";
+import { Payload, Slice, copyPayload, putSlice, realizeBeats, takeSlice } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
-import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, setRepeat, voiceTicks } from "./model";
+import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 export interface Issue { level: "approx" | "missing"; what: string; count: number; at: [number, number][] }
@@ -224,9 +224,7 @@ export function toggleBeats<K extends keyof Beat>(label: string, key: K, value: 
 
 /** Corda e tasto per un'altezza: corda libera con la posizione più vicina alla mano. */
 export function place(midi: number, t = track(), used: number[] = beat()?.notes.map(n => n.s) ?? [], near = note()?.f ?? beat()?.notes[0]?.f ?? 3): { s: number; f: number } | null {
-  const free = t.strings.map((_, s) => s).filter(s => !used.includes(s));
-  if (!fretted(t)) return free.length ? { s: free[0], f: midi } : null;
-  return free.map(s => ({ s, f: midi - t.strings[s] - t.capo })).filter(p => p.f >= 0 && p.f <= 24).sort((a, c) => Math.abs(a.f - near) - Math.abs(c.f - near))[0] ?? null;
+  return placeMidi(midi, t, used, near);
 }
 export const noteName = (t: Track, midi: number) => (t.kind === "drums" ? drumName(midi) : `${pitchName(midi)}${Math.floor(midi / 12) - 1}`);
 /** Aggiunge al movimento attivo una nota scelta per altezza, o la toglie se c'è già. */
@@ -372,17 +370,10 @@ export function copyAll() {
   st.hint = `Copiat${n > 1 ? "e" : "a"} ${whole ? (n > 1 ? `${n} battute` : "1 battuta") : "la selezione"} di ${m > 1 ? `tutte le ${m} tracce` : "una traccia"}`;
   refresh();
 }
-/** Porta i movimenti su un'altra traccia; nullo se non ha senso. */
+/** Porta i movimenti su un'altra traccia; nullo se non ha senso. L'altezza vince sulla posizione scritta. */
 function adapt(beats: Beat[], from: Track, to: Track): Beat[] | null {
   if ((from.kind === "drums") !== (to.kind === "drums")) return null;
-  const convert = (from.kind === "keys") !== (to.kind === "keys"), n = to.strings.length;
-  for (const b of beats) {
-    if (convert) {
-      const used: number[] = [];
-      b.notes = b.notes.flatMap(x => { const p = place(midiOf(from, x), to, used, 3); if (!p) return []; used.push(p.s); return [{ ...x, ...p }]; }).sort((a, c) => c.s - a.s);
-    } else b.notes = b.notes.filter(x => x.s < n);
-  }
-  return beats;
+  return realizeBeats(beats, from, to);
 }
 function pasteAll(s: Slice) {
   edit("Incolla tutte le tracce", () => {

@@ -6,7 +6,7 @@ interface TextStyle { font: string; fill: string }
 const m = (size: number): TextStyle => ({ font: `${size}px Bravura`, fill: BLACK });
 export const TEXT = {
   m32: m(32), m28: m(28), m24: m(24), m22: m(22), m20: m(20), m19: m(19),
-  fret: { font: `600 11.5px ${SANS}`, fill: BLACK }, fret2: { font: `600 11.5px ${SANS}`, fill: "#5b4a8f" }, grace: { font: `600 8.5px ${SANS}`, fill: BLACK },
+  fret: { font: `600 11.5px ${SANS}`, fill: BLACK }, fret2: { font: `600 11.5px ${SANS}`, fill: "#5b4a8f" }, fretWarn: { font: `600 11px ${SANS}`, fill: "#a53c22" }, grace: { font: `600 8.5px ${SANS}`, fill: BLACK },
   tabclef: { font: `700 11px ${SANS}`, fill: BLACK }, num: { font: `9.5px ${SANS}`, fill: "#8a8092" },
   fx: { font: `10px ${SANS}`, fill: BLACK }, fxit: { font: `italic 10px ${SANS}`, fill: BLACK },
   tup: { font: `italic 600 11px ${SERIF}`, fill: BLACK }, paren: { font: `14px ${SERIF}`, fill: BLACK },

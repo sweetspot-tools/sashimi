@@ -1,5 +1,5 @@
 import { Ink, LineName, TextName } from "./ink";
-import { Bar, Beat, Song, Track, barTicks, beatTicks, voiceTicks, Q } from "./model";
+import { Bar, Beat, Song, Track, barTicks, beatTicks, pitchName, voiceTicks, Q } from "./model";
 
 // Glifi SMuFL del font Bravura
 export const G = {
@@ -331,7 +331,7 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
   for (const p of placed) {
     for (const n of p.beat.notes) {
       const y = n.s * TAB;
-      const txt = n.dead ? "X" : n.harmonic ? `<${n.f}>` : n.ghost || n.tie ? `(${n.f})` : String(n.f);
+      const txt = n.unassigned !== undefined ? `${pitchName(n.unassigned)}${Math.floor(n.unassigned / 12) - 1}` : n.dead ? "X" : n.harmonic ? `<${n.f}>` : n.ghost || n.tie ? `(${n.f})` : String(n.f);
       const w = txt.length * 6.8 + 3, lk = `${p.voice}:${n.s}`, pv = last.get(lk);
       if (pv?.n.hopo && !n.tie) {
         pen.p(arc(pv.x + 2, p.x - 2, y - 6, true), "fill");
@@ -345,7 +345,7 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
       if (n.slide === "out") pen.l(p.x + w / 2 + 1, y - 2, p.x + w / 2 + 10, y + 4);
       if (n.slide === "in") pen.l(p.x - w / 2 - 10, y + 4, p.x - w / 2 - 1, y - 2);
       pen.ink.rect("bg", r1(p.x - w / 2), y - 5, r1(w), 10);
-      pen.t(p.x, y + 4.2, txt, p.voice ? "fret2" : "fret");
+      pen.t(p.x, y + 4.2, txt, n.unassigned !== undefined ? "fretWarn" : p.voice ? "fret2" : "fret");
       if (p.beat.grace !== undefined && n === p.beat.notes[0]) pen.t(p.x - 14, y + 3, String(p.beat.grace), "grace");
       if (n.bend) {
         const tx = p.x + 17, ty = -9;

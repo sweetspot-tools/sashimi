@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { copyPayload } from "./clipboard";
+import { copyPayload, mapDestination, realize } from "./clipboard";
 import { bt, songOf } from "./fixtures";
+import { midiOf, newTrack } from "./model";
 import { Selection, selectStructuralMeasure } from "./selection";
 
 const bar = () => [[bt(4, "6/0"), bt(4, "5/2"), bt(4), bt(4)]];
@@ -57,5 +58,72 @@ describe("copyPayload", () => {
     const s = song(); s.bars[0].link = "L";
     const p = copyPayload(s, sel("section", 0, 0, [0, 2]), [0]);
     expect(p).toMatchObject({ kind: "section-ref", link: "L" });
+  });
+});
+
+describe("destination mapping", () => {
+  const part = (kind: "electric" | "bass" | "drums" = "electric", voices = 1) => {
+    const t = songOf([[[[bt(4, "1/0")]]]]).tracks[0];
+    t.kind = kind;
+    return { track: { ...t, bars: [] }, voices: Array.from({ length: voices }, () => [{ at: 0, beat: bt(4, "1/0") }]) };
+  };
+  const frag = (parts: ReturnType<typeof part>[]) => ({ kind: "fragment" as const, span: 20160, parts });
+  const four = () => songOf([[[[bt(4)]]], [[[bt(4)]]], [[[bt(4)]]], [[[bt(4)]]]]);
+
+  it("same score without destination keeps source tracks", () => {
+    expect(mapDestination(four(), frag([part(), part()]), {}, [0, 1])).toEqual({ ok: true, tracks: [0, 1], confirm: [] });
+  });
+  it("explicit destination maps in visible order", () => {
+    expect(mapDestination(four(), frag([part(), part()]), { tracks: [3, 2] }, [0, 1])).toMatchObject({ ok: true, tracks: [2, 3] });
+  });
+  it("differing track counts need an explicit mapping and never paste a subset", () => {
+    const r = mapDestination(four(), frag([part(), part()]), { tracks: [1, 2, 3] }, [0, 1]);
+    expect(r).toMatchObject({ ok: false });
+    expect(!r.ok && r.diagnostics[0].code).toBe("track-count-mismatch");
+  });
+  it("voices map by number and a missing voice needs confirmation, nothing is created", () => {
+    const s = four(), before = structuredClone(s);
+    const r = mapDestination(s, frag([part("electric", 2)]), { tracks: [0] }, [0]);
+    expect(r).toMatchObject({ ok: true, confirm: ["voice"] });
+    expect(mapDestination(s, frag([part("electric", 2)]), { tracks: [0], createVoices: true }, [0])).toMatchObject({ ok: true, confirm: [] });
+    expect(s).toEqual(before);
+  });
+  it("a voice map sends a source voice to another destination voice", () => {
+    const s = songOf([[[[bt(4)], [bt(4)]]]]);
+    expect(mapDestination(s, frag([part("electric", 2)]), { tracks: [0], voiceMap: [1, 0] }, [0])).toMatchObject({ ok: true, confirm: [] });
+    expect(mapDestination(s, frag([part("electric", 2)]), { tracks: [0], voiceMap: [0, 2] }, [0])).toMatchObject({ ok: true, confirm: ["voice"] });
+  });
+  it("drums to a fretted track is refused as incompatible", () => {
+    const r = mapDestination(four(), frag([part("drums")]), { tracks: [0] }, [0]);
+    expect(r).toMatchObject({ ok: false });
+    expect(!r.ok && r.diagnostics[0].code).toBe("incompatible");
+  });
+  it("pitch is preserved across tunings", () => {
+    const bass = newTrack("bass", "B", 1, "#000"), p = part();
+    const r = realize(p, bass);
+    const n = r.part.voices[0][0].beat.notes[0];
+    expect(midiOf(bass, n)).toBe(64);
+    expect([n.s, n.f]).toEqual([0, 21]);
+    expect(r.diagnostics).toEqual([]);
+  });
+  it("the same tuning keeps the written strings and frets", () => {
+    const guitar = newTrack("electric", "G", 1, "#000"), p = part();
+    p.voices[0][0].beat = bt(4, "3/7");
+    const n = realize(p, guitar).part.voices[0][0].beat.notes[0];
+    expect([n.s, n.f]).toEqual([2, 7]);
+  });
+  it("an unreachable pitch stays visible and diagnosed, nothing is discarded", () => {
+    const bass = newTrack("bass", "B", 1, "#000"), p = part();
+    p.voices[0][0].beat = bt(4, "1/16");
+    const r = realize(p, bass), n = r.part.voices[0][0].beat.notes[0];
+    expect(n.unassigned).toBe(80);
+    expect(midiOf(bass, n)).toBe(80);
+    expect(r.diagnostics.map(d => d.code)).toEqual(["unassigned"]);
+  });
+  it("two notes of a chord never take the same string", () => {
+    const bass = newTrack("bass", "B", 1, "#000"), p = part();
+    p.voices[0][0].beat = bt(4, "6/0 5/0");
+    const notes = realize(p, bass).part.voices[0][0].beat.notes;
+    expect(new Set(notes.map(n => n.s)).size).toBe(2);
   });
 });

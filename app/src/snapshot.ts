@@ -22,10 +22,10 @@ function same(a: unknown, b: unknown): boolean {
 }
 /* Confronto diretto dei campi: è il passo che si ripete su tutto il brano a ogni modifica.
    Il tipo obbliga a elencare ogni campo: aggiungerne uno a Note o Beat senza metterlo qui non compila. */
-const NOTE: Record<keyof Note, 1> = { s: 1, f: 1, tie: 1, dead: 1, ghost: 1, accent: 1, staccato: 1, letRing: 1, palmMute: 1, hopo: 1, slide: 1, bend: 1, vibrato: 1, harmonic: 1, trill: 1, flip: 1 };
+const NOTE: Record<keyof Note, 1> = { s: 1, f: 1, tie: 1, dead: 1, ghost: 1, accent: 1, staccato: 1, letRing: 1, palmMute: 1, hopo: 1, slide: 1, bend: 1, vibrato: 1, harmonic: 1, trill: 1, flip: 1, unassigned: 1 };
 const BEAT: Record<Exclude<keyof Beat, "notes" | "tup">, 1> = { d: 1, dots: 1, dyn: 1, text: 1, chord: 1, stroke: 1, hand: 1, tremolo: 1, grace: 1, fermata: 1, hairpin: 1, rest: 1 };
 const noteDiffers = (a: Note, b: Note) => a.s !== b.s || a.f !== b.f || a.tie !== b.tie || a.dead !== b.dead || a.ghost !== b.ghost || a.accent !== b.accent || a.staccato !== b.staccato || a.letRing !== b.letRing
-  || a.palmMute !== b.palmMute || a.hopo !== b.hopo || a.slide !== b.slide || a.bend !== b.bend || a.vibrato !== b.vibrato || a.harmonic !== b.harmonic || a.trill !== b.trill || a.flip !== b.flip;
+  || a.palmMute !== b.palmMute || a.hopo !== b.hopo || a.slide !== b.slide || a.bend !== b.bend || a.vibrato !== b.vibrato || a.harmonic !== b.harmonic || a.trill !== b.trill || a.flip !== b.flip || a.unassigned !== b.unassigned;
 const beatDiffers = (a: Beat, b: Beat) => a.d !== b.d || a.dots !== b.dots || a.dyn !== b.dyn || a.text !== b.text || a.chord !== b.chord || a.stroke !== b.stroke || a.hand !== b.hand || a.tremolo !== b.tremolo
   || a.grace !== b.grace || a.fermata !== b.fermata || a.hairpin !== b.hairpin || a.rest !== b.rest;
 for (const k in NOTE) if (!noteDiffers({ [k]: 1 } as unknown as Note, {} as Note)) throw new Error(`Confronto delle note senza «${k}»`);
