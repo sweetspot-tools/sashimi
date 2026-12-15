@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
-import { clearBeat, clearMeasureContent, clearRange, deleteNote } from "./ops";
+import { Payload } from "./clipboard";
+import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow } from "./ops";
+import { newTrack } from "./model";
 import { Selection, expandAtomic } from "./selection";
 
 const e3 = (notes = ""): Beat => bt(8, notes, { tup: [3, 2] });
@@ -131,5 +133,62 @@ describe("deletion hierarchy", () => {
     clearRange(s, [0], { bar: 0, tick: 0 }, { bar: 0, tick: 80640 }, 1);
     expect(s.tracks[0].bars[0][0][0].notes).toHaveLength(1);
     expect(s.tracks[0].bars[0][1][0].notes).toHaveLength(0);
+  });
+});
+
+describe("insert paste in one measure", () => {
+  const P = (...beats: Beat[]): Payload => {
+    let at = 0;
+    const placed = beats.map(b => { const x = { at, beat: b }; at += ticks([b]); return x; });
+    return { kind: "fragment", span: at, parts: [{ track: { ...newTrack("electric", "x", 1, "#000"), bars: [] }, voices: [placed] }] };
+  };
+  const four = () => [bt(4, "6/0"), bt(4, "5/0"), bt(4, "4/0"), bt(4, "3/0")];
+  const base = () => songOf([[[four()], [four()]]]);
+  it("insert after the caret pushes later content forward", () => {
+    const s = base(), before1 = JSON.stringify(s.tracks[0].bars[1]);
+    const r = insertPayload(s, P(bt(4, "1/5")), { bar: 0, voice: 0, beat: 1 }, [0]);
+    expect(r.ok).toBe(true);
+    const v = s.tracks[0].bars[0][0];
+    expect(v).toHaveLength(5);
+    expect(v[2].notes[0]).toMatchObject({ s: 0, f: 5 });
+    expect(v[3].notes[0].s).toBe(3);
+    expect(s.bars).toHaveLength(2);
+    expect(JSON.stringify(s.tracks[0].bars[1])).toBe(before1);
+  });
+  it("overflow stays in the measure and is diagnosed", () => {
+    const s = base();
+    const r = insertPayload(s, P(bt(4)), { bar: 0, voice: 0, beat: 1 }, [0]);
+    expect(r.ok && r.diagnostics).toContainEqual(expect.objectContaining({ code: "overflow", bar: 0, track: 0 }));
+    expect(ticks(s.tracks[0].bars[1][0])).toBe(80640);
+    expect(ticks(s.tracks[0].bars[0][0])).toBe(5 * Q4);
+  });
+  it("no structural measure and no other track shifted", () => {
+    const s = songOf([[[four()]], [[four()]]]), other = JSON.stringify(s.tracks[1]);
+    insertPayload(s, P(bt(4)), { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(s.bars).toHaveLength(1);
+    expect(JSON.stringify(s.tracks[1])).toBe(other);
+  });
+  it("caret lands immediately after the payload", () => {
+    const r = insertPayload(base(), P(bt(4), bt(4)), { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(r.ok && r.caret).toEqual({ bar: 0, voice: 0, beat: 3 });
+    const r1 = insertPayload(base(), P(bt(4)), { bar: 0, voice: 0, beat: 1 }, [0]);
+    expect(r1.ok && r1.caret?.beat).toBe(3);
+  });
+  it("a payload that fits leaves no diagnostic", () => {
+    const s = songOf([[[[bt(4), bt(4), bt(4)]]]]);
+    const r = insertPayload(s, P(bt(4)), { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(r.ok).toBe(true);
+    expect(r.diagnostics.filter(d => d.code === "overflow")).toEqual([]);
+    expect(overflow(s)).toEqual([]);
+  });
+  it("overflow() reports each track and bar that holds more than its time signature", () => {
+    const s = songOf([[[[...four(), bt(4)]], [four()]]]);
+    expect(overflow(s)).toEqual([expect.objectContaining({ code: "overflow", bar: 0, track: 0 })]);
+  });
+  it("a kind that is not content fails and leaves the song untouched", () => {
+    const s = base(), before = JSON.stringify(s);
+    const r = insertPayload(s, { kind: "section-ref", snapshot: true }, { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(s)).toBe(before);
   });
 });

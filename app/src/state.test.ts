@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, paste } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -212,5 +212,37 @@ describe("clear and delete", () => {
     st.cur.beat = 0;
     clearSelection();
     expect(st.song.tracks[0].bars[0][0][0].rest).toBeUndefined();
+  });
+});
+
+describe("paste without a selection inserts", () => {
+  const two = () => songOf([[[[bt(4, "6/0"), bt(4, "5/0"), bt(4, "4/0"), bt(4, "3/0")]], [[bt(4, "1/1"), bt(4), bt(4), bt(4)]]]]);
+  beforeEach(() => reset(two()));
+  it("pushes later content forward in the same measure and never adds a measure", () => {
+    copy();
+    st.cur.bar = 1; st.cur.beat = 0;
+    paste();
+    expect(st.song.bars).toHaveLength(2);
+    expect(ticks(st.song.tracks[0].bars[1][0])).toBe(5 * 20160);
+    expect(st.song.tracks[0].bars[1][0][1].notes[0].s).toBe(5);
+    expect(st.song.tracks[0].bars[1][0][2].notes).toEqual([]);
+  });
+  it("on the last measure it does not append bars", () => {
+    st.cur.bar = 1; st.cur.beat = 3; copy();
+    paste(); paste();
+    expect(st.song.bars).toHaveLength(2);
+    expect(st.song.tracks[0].bars[1][0]).toHaveLength(6);
+  });
+  it("one undo restores the measure", () => {
+    copy(); st.cur.bar = 1; st.cur.beat = 0;
+    paste(); undo();
+    expect(st.song.tracks[0].bars[1][0]).toHaveLength(4);
+  });
+  it("the caret lands after the pasted content and the hint names the overflow", () => {
+    st.cur.bar = 0; st.cur.beat = 0; copy();
+    st.cur.bar = 1; st.cur.beat = 1;
+    paste();
+    expect([st.cur.bar, st.cur.beat]).toEqual([1, 3]);
+    expect(st.hint).toMatch(/oltre/i);
   });
 });

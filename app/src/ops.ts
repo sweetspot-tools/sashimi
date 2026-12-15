@@ -1,7 +1,7 @@
 // Operazioni pure sul brano: modificano `song` sul posto e restituiscono l'esito. Chi le chiama le avvolge in `edit()`.
 import { Diagnostic, OpResult } from "./engine";
-import { figures } from "./clipboard";
-import { Beat, Song, barTicks, beatTicks } from "./model";
+import { Payload, figures, mapDestination, realize } from "./clipboard";
+import { Beat, Song, barTicks, beatTicks, voiceTicks } from "./model";
 import type { Pos } from "./engine";
 import type { Time } from "./selection";
 
@@ -89,4 +89,56 @@ export function clearMeasureContent(song: Song, tracks: number[], bar: number): 
   if (bar < 0 || bar >= song.bars.length) return fail("RANGE_INVALID", "La battuta non è nel brano");
   for (const t of tracks) { song.tracks[t].bars[bar] = [[]]; dropOrphanTies(song, t, bar, bar + 1); }
   return { ok: true, diagnostics: [] };
+}
+
+/** Le battute in cui una voce ha più tempo di quello nominale: il resto resta nella battuta e si segnala, mai si sposta. */
+export function overflow(song: Song): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  song.tracks.forEach((t, track) => t.bars.forEach((cell, bar) => {
+    const cap = song.bars[bar] ? barTicks(song.bars[bar]) : 0;
+    if (cell.some(v => voiceTicks(v) > cap + EPS)) out.push({ code: "overflow", bar, track, message: `La battuta ${bar + 1} contiene tempo oltre la sua durata: resta nella battuta` });
+  }));
+  return out;
+}
+
+/** Quanti movimenti iniziano prima di `t`: il punto in cui si inserisce senza spezzare nessun movimento. */
+const indexAt = (v: Beat[], t: number): number => { let at = 0, i = 0; for (const b of v) { if (at >= t - EPS) break; at += beatTicks(b); i++; } return i; };
+
+/**
+ * Inserisce il contenuto subito dopo il cursore, nella sola battuta di `at` e nelle tracce date. Ciò che segue scorre in avanti
+ * di quanto è inserito; nulla passa alla battuta successiva e nessuna battuta nasce. Il tempo in eccesso resta e si segnala.
+ * Le altre tracce dell'ambito si allineano sul tempo della traccia di riferimento (`ref`, di norma la prima).
+ */
+export function insertPayload(song: Song, p: Payload, at: Pos, tracks: number[], ref = tracks[0]): OpResult {
+  if (p.kind !== "fragment" && p.kind !== "track-measure") return fail("incompatible", "Questo contenuto non si inserisce: serve un comando strutturale");
+  if (at.bar < 0 || at.bar >= song.bars.length) return fail("RANGE_INVALID", "La battuta non esiste");
+  const map = mapDestination(song, p, { tracks }, tracks);
+  if (!map.ok) return map;
+  const refIndex = song.tracks[ref] ? ref : tracks[0], refTrack = song.tracks[refIndex];
+  const refVoice = refTrack.bars[at.bar][at.voice] ?? [];
+  const t0 = voiceTicks(refVoice.slice(0, Math.min(refVoice.length, at.beat + 1)));
+  // prima si prepara tutto su copie, poi si scrive: un errore non lascia metà lavoro
+  const diagnostics: Diagnostic[] = [];
+  const plans = map.tracks.map((ti, k) => {
+    const { part, diagnostics: d } = realize(p.parts[k], song.tracks[ti]);
+    diagnostics.push(...d);
+    return { ti, part };
+  });
+  let caret: Pos = { bar: at.bar, voice: at.voice, beat: Math.min(refVoice.length, at.beat + 1) };
+  for (const { ti, part } of plans) {
+    const cell = song.tracks[ti].bars[at.bar];
+    part.voices.forEach((placed, vi) => {
+      while (cell.length <= vi) cell.push([]);
+      const v = cell[vi];
+      const gap = t0 - voiceTicks(v);
+      if (gap > EPS) v.push(...figures(gap).map(f => ({ ...f, notes: [] })));
+      const idx = indexAt(v, t0);
+      v.splice(idx, 0, ...placed.map(x => x.beat));
+      if (ti === refIndex && vi === at.voice) caret = { bar: at.bar, voice: at.voice, beat: idx + placed.length };
+    });
+    dropOrphanTies(song, ti, at.bar, at.bar + 1);
+  }
+  const touched = new Set(map.tracks);
+  diagnostics.push(...overflow(song).filter(d => d.bar === at.bar && d.track !== undefined && touched.has(d.track)));
+  return { ok: true, caret, diagnostics };
 }

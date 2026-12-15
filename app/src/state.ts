@@ -2,6 +2,7 @@ import { OpResult, Prepared, execute } from "./engine";
 import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, Slice, copyPayload, putSlice, realizeBeats, takeSlice } from "./clipboard";
+import { insertPayload } from "./ops";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
@@ -384,7 +385,22 @@ function pasteAll(s: Slice) {
     st.cur.bar = end.bar; st.cur.beat = Math.max(0, i);
   });
 }
+/** Incolla senza selezione: inserisce subito dopo il cursore, nella sola battuta, senza spostare altre tracce né creare battute. */
+function insertPaste(p: Payload) {
+  const tracks = resolveScope(st.song, { kind: p.kind !== "section-ref" && p.parts.length > 1 ? "all" : "current" }, st.cur.track);
+  const at = { bar: st.cur.bar, voice: st.cur.voice, beat: st.cur.beat }, ref = st.cur.track;
+  const res = runPrepared({
+    rev: st.rev, label: "Incolla", fingerprint: JSON.stringify([p, at, tracks]),
+    impact: { tracks, occurrences: 1, globalEvents: false, syncAnchors: false, implicitDetach: false, discards: false, lossy: false },
+    run: song => insertPayload(song, p, at, tracks, ref),
+  });
+  const said = [...new Set(res.diagnostics.map(d => d.message))].join(". ");
+  if (said) st.hint = said;
+  refresh();
+}
 export function paste() {
+  const p = st.clipboard;
+  if (!st.anchor && p && (p.kind === "fragment" || p.kind === "track-measure")) return insertPaste(p);
   if (st.clipAll) return pasteAll(st.clipAll);
   if (!st.clip.length) return;
   const from = st.clipFrom!, to = track();
