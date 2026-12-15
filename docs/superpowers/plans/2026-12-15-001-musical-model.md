@@ -416,9 +416,10 @@ it("undo then redo returns a deep-equal score", () => {});
 - [x] **Step 5: Commit** `git add app/src/core/oplog.ts app/src/core/oplog.test.ts && git commit -m "feat(core): semantic operation log with atomic undo and redo"`
 
 ### Task 18: Lossless interim snapshot of invalid provisional material
+**Evidence:** commit a53b3dd
 **Files:** Create `app/src/core/snapshotJson.ts`; Test `app/src/core/snapshotJson.test.ts`
 **Interfaces:** Consumes `Score`, `compile`. Produces `toJson(s: Score): string` and `fromJson(text: string): Result<Score>` (interim recovery format only; the final file format is a deferred spec), preserving unknown fields under `extra`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("an overfilled measure, an unreachable tempo event, a frozen section and a lone pickup round trip deep-equal", () => { expect(fromJson(toJson(s))).toEqual({ ok: true, value: s }); });
 it("compile diagnostics are identical before and after the round trip", () => { expect(compile(back).diagnostics).toEqual(compile(s).diagnostics); });
@@ -426,7 +427,7 @@ it("a note with string/fret and concert pitch that disagree survives", () => {})
 it("unknown future fields are kept under extra", () => {});
 it("truncated JSON returns an error and never a partial score", () => { expect(fromJson(toJson(s).slice(0, 40))).toMatchObject({ ok: false }); });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/snapshotJson`
-- [ ] **Step 3: Implement** `toJson` (stable key order, rationals as `[n, d]`) and `fromJson` in `app/src/core/snapshotJson.ts`; no validation repairs.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/snapshotJson.ts app/src/core/snapshotJson.test.ts && git commit -m "feat(core): lossless interim snapshot for invalid provisional material"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/snapshotJson`
+- [x] **Step 3: Implement** `toJson` (stable key order, rationals as `[n, d]`) and `fromJson` in `app/src/core/snapshotJson.ts`; no validation repairs.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/snapshotJson.ts app/src/core/snapshotJson.test.ts && git commit -m "feat(core): lossless interim snapshot for invalid provisional material"`
