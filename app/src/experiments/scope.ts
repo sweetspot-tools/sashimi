@@ -3,7 +3,7 @@
 import { Song, barTicks, beatTicks } from "../model";
 import type { Cursor } from "../state";
 import { blocks } from "../sections";
-import type { BarId, Scope, TrackId } from "./types";
+import type { BarId, Group, Scope, TrackId } from "./types";
 
 export class ScopeError extends Error {}
 const bad = (why: string): never => { throw new ScopeError(why); };
@@ -130,4 +130,18 @@ export function expandForStructural(song: Song, s: Scope, change: { bars: BarId[
   // il segmento di una struttura è il blocco di ripetizione; fuori da un blocco la modifica tocca solo la sua battuta, ma su ogni traccia
   for (const id of change.bars) { const i = indexOf(song, id), [a, b] = repeatBlockAt(song, i) ?? [i, i]; from = Math.min(from, a); to = Math.max(to, b); }
   return { kind: "segment", fromBar: idAt(song, from), toBar: idAt(song, to), tracks: "all" };
+}
+
+/**
+ * L'ambito del gruppo letto sul brano che si vede. Se una battuta estrema è stata tolta (da un'alternativa o dall'Originale)
+ * l'estremo passa alla battuta più vicina che c'è ancora, nell'ordine della base del gruppo: il gruppo non si perde.
+ */
+export function liveScope(song: Song, g: Group): Scope {
+  const has = (id: BarId) => song.bars.some(b => b.id === id);
+  const order = g.base.bars.map(b => b.id!), a = order.indexOf(g.scope.fromBar), z = order.indexOf(g.scope.toBar);
+  if (a < 0 || z < a || (has(g.scope.fromBar) && has(g.scope.toBar))) return g.scope;
+  let from = g.scope.fromBar, to = g.scope.toBar;
+  if (!has(from)) { const k = order.slice(a, z + 1).find(has); if (k) from = k; }
+  if (!has(to)) { const k = order.slice(a, z + 1).reverse().find(has); if (k) to = k; }
+  return { ...g.scope, fromBar: from, toBar: to };
 }

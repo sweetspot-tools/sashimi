@@ -1,7 +1,7 @@
 // Modello del selettore e dell'indicatore quadrato (Spec 004, Contextual interface). Solo dati: il disegno sta in ui.ts.
 import type { Song } from "../model";
 import type { Cursor } from "../state";
-import { contains } from "./scope";
+import { contains, liveScope } from "./scope";
 import type { Experiments, Group } from "./types";
 
 export interface SelectorItem { kind: "original" | "alternative" | "action"; id: string; label: string; active: boolean; queued: boolean }
@@ -17,13 +17,13 @@ export const ACTIONS: { id: string; label: string }[] = [
   { id: "exp-originals", label: "Tutti gli Originali" },
 ];
 
-const width = (song: Song, g: Group) => Math.max(0, song.bars.findIndex(b => b.id === g.scope.toBar) - song.bars.findIndex(b => b.id === g.scope.fromBar));
+const width = (song: Song, g: Group) => { const s = liveScope(song, g); return Math.max(0, song.bars.findIndex(b => b.id === s.toBar) - song.bars.findIndex(b => b.id === s.fromBar)); };
 
 /** I gruppi il cui ambito comprende il cursore, il più stretto per primo. A parità vale l'ordine di creazione. */
 export function groupsAt(song: Song, exp: Experiments, cur: Pick<Cursor, "bar" | "track">): Group[] {
   const bar = song.bars[cur.bar]?.id, track = song.tracks[cur.track]?.id;
   if (!bar || !track) return [];
-  return exp.groups.filter(g => contains(song, g.scope, bar, track)).map((g, i) => ({ g, i })).sort((a, b) => width(song, a.g) - width(song, b.g) || a.i - b.i).map(x => x.g);
+  return exp.groups.filter(g => contains(song, liveScope(song, g), bar, track)).map((g, i) => ({ g, i })).sort((a, b) => width(song, a.g) - width(song, b.g) || a.i - b.i).map(x => x.g);
 }
 
 export const labelOf = (g: Group): string => (g.active === "original" ? "O" : g.alternatives.find(a => a.id === g.active)?.label ?? "O");
@@ -64,4 +64,12 @@ export function focusAfter(key: string, items: SelectorItem[], at: number): { at
     case "End": return { at: n - 1, close: false };
     default: return { at, close: false };
   }
+}
+
+/** La riga che dice che cosa è in coda e perché aspetta; vuota se non c'è nulla in coda. */
+export function queuedNote(exp: Experiments, queued: { groupId: string; altId: string; reason: string } | null): string {
+  if (!queued) return "";
+  const g = exp.groups.find(x => x.id === queued.groupId), a = g?.alternatives.find(x => x.id === queued.altId);
+  const what = queued.altId === "original" ? "Originale" : a ? a.label : "alternativa";
+  return `In coda: ${what}.${queued.reason ? ` ${queued.reason}` : ""}`;
 }

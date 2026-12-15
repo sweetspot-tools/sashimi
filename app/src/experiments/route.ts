@@ -5,7 +5,7 @@ import { blocks } from "../sections";
 import { ChangeError, apply, diff, eq } from "./changes";
 import { isFrozen } from "./freeze";
 import { LifecycleError, baseSong, extendGroup } from "./lifecycle";
-import { ScopeError, expandForStructural } from "./scope";
+import { ScopeError, expandForStructural, liveScope } from "./scope";
 import type { Experiments, Group, Op, Scope } from "./types";
 import { ViewError, touchedIds, workingView } from "./view";
 
@@ -37,7 +37,7 @@ function run(original: Song, exp0: Experiments, before: Song, after: Song, expan
 
   for (let round = 0; round < 8; round++) {
     const active = exp.groups.filter(liveAlt);
-    const ends = (g: Group) => [index.get(g.scope.fromBar) ?? -1, index.get(g.scope.toBar) ?? -1];
+    const ends = (g: Group) => { const s = liveScope(before, g); return [index.get(s.fromBar) ?? -1, index.get(s.toBar) ?? -1]; };
     /** Per una sezione collegata sotto esperimento, la battuta della definizione che corrisponde a questa; altrimenti la stessa. */
     const mapped = (g: Group, id: string): string => {
       if (g.scope.kind !== "section") return id;
@@ -82,7 +82,8 @@ function run(original: Song, exp0: Experiments, before: Song, after: Song, expan
           const g = pick(active.filter(x => inRange(x, op.bar)), x => touchedIds(x, x.active).bars.includes(mapped(x, op.bar)), "La modifica");
           if (!g) { orig.push(op); break; }
           if ("ts" in op.patch) { structural(g, op.bar, op); break; }
-          if (g.scope.tracks !== "all") { orig.push(op); break; } // una proprietà di battuta vale per ogni traccia: fuori da un ambito su certe tracce è dell'Originale
+          // il blocco è dell'alternativa, anche con un ambito su certe tracce; ogni altra proprietà di battuta vale per tutte le tracce e resta dell'Originale
+          if (g.scope.tracks !== "all" && !Object.keys(op.patch).every(k => k === "frozen")) { orig.push(op); break; } // una proprietà di battuta vale per ogni traccia: fuori da un ambito su certe tracce è dell'Originale
           const bar = mapped(g, op.bar);
           put(g, { ...op, bar }, `b|${bar}`, bar !== op.bar);
           break;

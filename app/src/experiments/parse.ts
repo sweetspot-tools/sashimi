@@ -18,6 +18,7 @@ export const nextLabel = (g: Group): string => labelAt(Math.max(g.issued ?? 0, g
 // Il numero di alternative non ha un massimo di prodotto (Spec 004); questa è solo la cintura contro un file costruito per esaurire la memoria.
 export const MAX_ALTERNATIVES = 50_000;
 export const MAX_GROUPS = 10_000;
+const MAX_NAME = 1000, MAX_OPS = 100_000;
 const MAX_VOICES = 8, MAX_BEATS = 4096, MAX_NOTES = 64, MAX_LABEL = 6;
 
 class Bad extends Error {}
@@ -72,6 +73,7 @@ function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
   if (seenGroups.has(g.id)) fail(where, "identità duplicata");
   seenGroups.add(g.id);
   if (typeof g.name !== "string") fail(where, "senza nome");
+  if ((g.name as string).length > MAX_NAME) fail(where, "nome troppo lungo");
 
   // base: la fotografia a cui tutto è riferito
   const base = g.base;
@@ -131,9 +133,15 @@ function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
     source.set(a.id, a.source as string);
   }
   // Un'origine che non è più nel gruppo è un'alternativa tolta: resta come testo di provenienza e non è un errore.
+  const checked = new Set<string>(); // le catene già percorse non si ripercorrono: il controllo resta lineare
   for (const id of source.keys()) { // la catena termina all'Originale o a un'alternativa tolta, mai in un giro
-    let cur = id, steps = 0;
-    while (cur !== "original" && source.has(cur)) { if (++steps > source.size) fail(where, `catena di derivazione ciclica da ${id}`); cur = source.get(cur)!; }
+    const path = new Set<string>();
+    let cur = id;
+    while (cur !== "original" && source.has(cur) && !checked.has(cur)) {
+      if (path.has(cur)) fail(where, `catena di derivazione ciclica da ${id}`);
+      path.add(cur); cur = source.get(cur)!;
+    }
+    for (const p of path) checked.add(p);
   }
   for (const a of alts as Alternative[]) checkAlternative(where, a, baseBars, [...tracks]);
   if (g.active !== "original" && !(typeof g.active === "string" && ids.has(g.active))) fail(where, "alternativa attiva assente dal gruppo");
@@ -144,8 +152,9 @@ function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
 function checkAlternative(gw: string, a: Alternative, baseBars: Map<string, Bar>, tracks: string[]) {
   const w = `${gw} alternativa ${a.label}`;
   if (!isStr(a.baseRevision)) fail(w, "revisione di base non valida");
-  if (a.name !== undefined && typeof a.name !== "string") fail(w, "nome non valido");
+  if (a.name !== undefined && (typeof a.name !== "string" || a.name.length > MAX_NAME)) fail(w, "nome non valido");
   if (!Array.isArray(a.changes)) return fail(w, "modifiche mancanti");
+  if (a.changes.length > MAX_OPS) fail(w, `troppe modifiche: ${a.changes.length}`);
   const live = new Set(baseBars.keys()), everSeen = new Set(baseBars.keys());
   const bar = (op: number, id: unknown) => { if (typeof id !== "string" || !live.has(id)) fail(`${w} op ${op}`, `battuta sconosciuta o già cancellata ${String(id)}`); };
   a.changes.forEach((o: Op, i) => {

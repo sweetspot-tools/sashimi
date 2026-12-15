@@ -5,7 +5,7 @@ import * as S from "../state";
 import { st } from "../state";
 import type { ScoreView } from "../view";
 import { switchTo } from "./actions";
-import { focusAfter, groupsAt, indicator, selectorItems, type SelectorItem } from "./selector";
+import { focusAfter, groupsAt, indicator, queuedNote, selectorItems, type SelectorItem } from "./selector";
 import { ex } from "./store";
 
 let square: HTMLButtonElement, list: HTMLElement | null = null, host: ScoreView, items: SelectorItem[] = [], groupId = "";
@@ -20,7 +20,9 @@ export function updateSquare(): void {
   const p = host.screen(b.x1 - 4, (b.staffTop ?? b.tabTop!) - 26);
   square.hidden = false; square.textContent = at.text;
   square.style.left = `${Math.round(p.x - 22)}px`; square.style.top = `${Math.round(p.y)}px`;
-  square.setAttribute("aria-label", `${label(at.text)}. Apri il selettore`);
+  const note = queuedNote(ex.exp, player.queued); // che cosa è in coda e perché aspetta
+  square.title = note; square.classList.toggle("queued", !!note);
+  square.setAttribute("aria-label", `${label(at.text)}. ${note ? `${note} ` : ""}Apri il selettore`);
   square.setAttribute("aria-expanded", String(!!list));
 }
 

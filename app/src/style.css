@@ -2146,3 +2146,4 @@ dialog.montage {
 .exp-list button.queued { font-style: italic; }
 .exp-list button:disabled { color: var(--muted); cursor: default; }
 .exp-list button.action.first { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; padding-top: 7px; }
+.exp-square.queued::after { content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--salmon); border: 1px solid var(--raise); }

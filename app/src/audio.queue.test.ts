@@ -121,4 +121,23 @@ describe("queued switching", () => {
     expect(switched.map(s => s.a)).toEqual(["a"]);
     expect(p.queued).toBeNull();
   });
+
+  it("a queued switch fires while a one-bar loop is playing", async () => {
+    p.loop = [3, 3];
+    await start(3);
+    await run(3);
+    p.queueSwitch("g", "a");
+    await run(6);
+    expect(switched.map(x => x.a)).toEqual(["a"]);
+    expect(p.queued).toBeNull();
+  });
+
+  it("a queued switch fires inside a longer loop, armed during its last bar", async () => {
+    p.loop = [3, 5];
+    await start(3);
+    await run(4.5); // si suona la terza battuta del ciclo, le altre due sono già in programma
+    p.queueSwitch("g", "a");
+    await run(8);
+    expect(switched.map(x => x.a)).toEqual(["a"]);
+  });
 });

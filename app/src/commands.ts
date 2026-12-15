@@ -214,7 +214,7 @@ add("Traccia",
   { id: "prevTrack", label: "Traccia precedente", key: "Ctrl+ArrowUp", run: () => S.moveTrack(-1) },
   { id: "nextTrack", label: "Traccia successiva", key: "Ctrl+ArrowDown", run: () => S.moveTrack(1) },
 );
-function mixFlag(k: "mute" | "solo" | "visible") { const t = S.track(); t[k] = !t[k]; player.mix(); S.refresh(true); }
+function mixFlag(k: "mute" | "solo" | "visible") { S.setTrackFlag(st.cur.track, k, !S.track()[k]); player.mix(); }
 function moveTrackTo(d: number) { S.edit("Sposta traccia", () => { const [t] = st.song.tracks.splice(st.cur.track, 1); st.cur.track += d; st.song.tracks.splice(st.cur.track, 0, t); }); }
 const pref = (fn: () => void) => () => { fn(); S.savePrefs(); S.refresh(true); };
 const showAs = (id: string, label: string, v: "both" | "staff" | "tab") => ({ id, label, run: pref(() => (S.track().show = v)), on: () => S.track().show === v, off: () => v !== "staff" && S.track().kind === "keys" });

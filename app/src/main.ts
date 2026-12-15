@@ -132,7 +132,7 @@ $("sidebar").addEventListener("change", e => {
 const live = (e: Event) => {
   const el = e.target as HTMLInputElement, k = el.dataset.live as "volume" | "pan" | undefined;
   if (!k) return;
-  st.song.tracks[+(el.dataset.t ?? st.cur.track)][k] = +el.value;
+  S.setTrackFlag(+(el.dataset.t ?? st.cur.track), k, +el.value, false);
   player.mix();
 };
 $("sidebar").addEventListener("click", e => {
@@ -451,7 +451,7 @@ $("overview").addEventListener("click", e => {
     const i = +(set?.dataset.set ?? tn!.dataset.tr!);
     if (i !== st.cur.track) { st.cur.track = i; st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
     trackDialog(i);
-  } else if (ms) { const tr = st.song.tracks[+ms.dataset.t!], k = ms.dataset.k as "mute" | "solo" | "visible"; tr[k] = !tr[k]; player.mix(); S.refresh(true); }
+  } else if (ms) { const i = +ms.dataset.t!, k = ms.dataset.k as "mute" | "solo" | "visible"; S.setTrackFlag(i, k, !st.song.tracks[i][k]); player.mix(); }
   else if (tn) { st.cur.track = +tn.dataset.tr!; st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
   else if (cell) {
     const tr = cell.dataset.t !== undefined && +cell.dataset.t !== st.cur.track;

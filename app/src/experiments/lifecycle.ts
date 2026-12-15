@@ -5,7 +5,7 @@ import { snapshot } from "../snapshot";
 import { apply, diff } from "./changes";
 import { labelIndex, nextLabel } from "./parse";
 import { extend, suggestName } from "./scope";
-import type { Alternative, BarId, Experiments, Group, Scope, TrackId } from "./types";
+import type { Alternative, BarId, ChangeSet, Experiments, Group, Scope, TrackId } from "./types";
 
 export class LifecycleError extends Error {}
 const bad = (why: string): never => { throw new LifecycleError(why); };
@@ -62,6 +62,15 @@ export function resultOf(original: Song, g: Group, altId: string | "original"): 
   return altId === "original" ? base : apply(base, findAlt(g, altId).changes);
 }
 
+/** Il blocco è di una sola alternativa: una nuova parte sempre modificabile, quindi non eredita i `frozen` delle modifiche che copia. */
+function unfrozen(changes: ChangeSet): ChangeSet {
+  return changes.flatMap((o): ChangeSet => {
+    if (o.op !== "barProps" || !("frozen" in o.patch)) return [o];
+    const { frozen: _f, ...patch } = o.patch;
+    return Object.keys(patch).length ? [{ ...o, patch }] : [];
+  });
+}
+
 /**
  * Una nuova alternativa nel gruppo, che diventa quella attiva. Copia ciò che si sta ascoltando: l'alternativa attiva,
  * oppure `base` se il comando ne sceglie un'altra, oppure l'Originale così com'è adesso dentro l'ambito.
@@ -70,7 +79,7 @@ export function resultOf(original: Song, g: Group, altId: string | "original"): 
 export function createAlternative(exp: Experiments, original: Song, groupId: string, base?: string | "original"): { exp: Experiments; id: string } {
   const g = find(exp, groupId), source = base ?? g.active;
   if (source !== "original") findAlt(g, source);
-  const changes = source === "original" ? diff(baseSong(original, g), original, g.scope) : clone(findAlt(g, source).changes);
+  const changes = unfrozen(source === "original" ? diff(baseSong(original, g), original, g.scope) : clone(findAlt(g, source).changes));
   const label = nextLabel(g), id = newId();
   const alt: Alternative = { id, label, source, baseRevision: g.base.revision, changes, frozen: { bars: [], sections: [] } };
   return { exp: withGroup(exp, groupId, x => ({ ...x, alternatives: [...x.alternatives, alt], active: id, issued: labelIndex(label) + 1 })), id };

@@ -57,6 +57,12 @@ export function threeWay(base: Song, result: Song, current: Song, scope: Scope, 
       continue;
     }
     if (o.bar === undefined) continue;
+    if (o.op.op === "insertBar" && o.op.after && theirByKey.has(`del|${o.op.after}`)) { // la battuta dopo cui l'alternativa inserisce non c'è più nell'Originale
+      const chain = [o]; // e con lei ciò che l'alternativa inserisce dopo di lei
+      for (const x of ours) { const after = x.op.op === "insertBar" ? x.op.after : null; if (after && chain.some(c => c.bar === after) && !chain.includes(x)) chain.push(x); }
+      structure(o.bar, chain, "deleted");
+      continue;
+    }
     if ((o.kind === "cell" || o.kind === "barProps") && theirByKey.has(`del|${o.bar}`)) structure(o.bar, edits(ours, o.bar), "deleted", o.bar);
     else if (o.key.startsWith("del|")) { const hit = edits(theirs, o.bar); if (hit.length) structure(o.bar, [o], hit.length === 1 ? hit[0].value : hit.map(i => i.value)); }
     else if (o.kind === "cell" && reshapes(theirs, o.bar)) structure(o.bar, edits(ours, o.bar), "meter");
@@ -77,7 +83,23 @@ export function threeWay(base: Song, result: Song, current: Song, scope: Scope, 
     for (let k = i - 1; k >= 0 && after === null; k--) if (current.bars.some(b => b.id === result.bars[k].id)) after = result.bars[k].id!;
     ops.push({ op: "insertBar", after, bar: structuredClone(result.bars[i]), cells: Object.fromEntries(current.tracks.map(t => [t.id, structuredClone(result.tracks.find(x => x.id === t.id)?.bars[i] ?? [[]])])) });
   }
-  for (const o of ours) if (!skip.has(o.key)) ops.push(o.op);
+  const mine = new Set(ours.flatMap(i => (i.op.op === "insertBar" ? [i.op.bar.id!] : [])));
+  /** L'ancora di un inserimento, se l'Originale l'ha tolta: la battuta precedente che c'è ancora, nell'ordine del risultato dell'alternativa. */
+  const survivor = (id: BarId): BarId | null => {
+    const at = result.bars.findIndex(b => b.id === id);
+    for (let k = at - 1; k >= 0; k--) if (current.bars.some(b => b.id === result.bars[k].id)) return result.bars[k].id!;
+    // nessuna precedente dentro l'ambito: si inserisce davanti alla prima successiva che c'è ancora
+    for (let k = at + 1; k < result.bars.length; k++) {
+      const i = current.bars.findIndex(b => b.id === result.bars[k].id);
+      if (i >= 0) return i === 0 ? null : current.bars[i - 1].id!;
+    }
+    return null;
+  };
+  for (const o of ours) {
+    if (skip.has(o.key)) continue;
+    const op = o.op;
+    ops.push(op.op === "insertBar" && op.after && !mine.has(op.after) && !current.bars.some(b => b.id === op.after) ? { ...op, after: survivor(op.after) } : op);
+  }
   // le modifiche di campo della stessa battuta tornano insieme: `apply` le somma
   const merged = apply(current, ops, true);
   const list = conflicts.map(x => x.c);

@@ -181,7 +181,10 @@ export class Player {
     const ids: BarIds = { current: name(song), target: name(plan.target) };
     const structural = !sameShape(this.seq, target, ids);
     // `next` è la prima occorrenza non ancora mandata al motore: le precedenti non si possono più cambiare
-    const anchor = safeAnchor(this.seq, target, plan.scope, this.next, structural, ids);
+    // in un ciclo il punto si cerca dentro il ciclo; se non c'è più nulla davanti, al giro dopo: `ahead` torna all'inizio del ciclo
+    const end = this.loop ? this.range[1] + 1 : this.seq.length, here = this.seq.slice(0, end), there = target.slice(0, end);
+    let anchor = safeAnchor(here, there, plan.scope, this.next, structural, ids);
+    if (this.loop && anchor.kind === "stop") anchor = safeAnchor(here, there, plan.scope, this.range[0], structural, ids);
     this.pending = { groupId, altId, anchor, scope: plan.scope, ids };
     this.queued = { groupId, altId, reason: waitingReason(anchor, structural) };
   }

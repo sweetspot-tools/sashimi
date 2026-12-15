@@ -91,6 +91,17 @@ const expChanged = () => ex.exp !== savedExp && !(ex.exp.groups.length === 0 && 
 /** Segna come salvato lo stato dato, di norma l'Originale appena fotografato. */
 /** `withExp` falso: il file non può ancora contenere gli esperimenti (Spec 003), quindi non si segnano come salvati. */
 export const markSaved = (s: Song = ex.original, withExp = true) => { st.saved = s; if (withExp) savedExp = ex.exp; };
+/**
+ * Muto, solo, visibile, volume e panning non sono modifiche del brano: valgono per ogni alternativa. Con un'alternativa attiva
+ * st.song è la vista di lavoro, quindi il valore va anche nell'Originale, altrimenti la vista e l'Originale divergono e ogni modifica successiva viene rifiutata.
+ */
+export function setTrackFlag<K extends "mute" | "solo" | "visible" | "volume" | "pan">(index: number, key: K, value: Track[K], redraw = true): void {
+  const t = st.song.tracks[index];
+  if (!t) return;
+  t[key] = value;
+  if (anyActive()) ex.original = { ...ex.original, tracks: ex.original.tracks.map((x, i) => (i === index ? { ...x, [key]: value } : x)) };
+  if (redraw) refresh(true); // un cursore che si trascina non ridisegna: perderebbe il fuoco
+}
 /** L'Originale com'è adesso, comprese le modifiche appena fatte al brano che non sono ancora passate dalla fotografia. */
 export const originalNow = (): Song => { sync(); return ex.original; };
 /** Un documento nuovo o appena aperto non ha esperimenti: li toglie, prima del refresh che fotografa il brano. */
@@ -181,6 +192,7 @@ export function workingSong(): Song {
  */
 export function runExperiment(label: string, fn: (o: Song, e: Experiments) => { original: Song; exp: Experiments; revision?: RevisionRecord }): boolean {
   rejected = null;
+  ensureIds(st.song); // un brano nuovo o con battute aggiunte non ha ancora identità: ogni modifica agli esperimenti cita le battute per id
   const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp, history: ex.history };
   let original: Song, exp: Experiments, working: Song, revision: RevisionRecord | undefined;
   try {
