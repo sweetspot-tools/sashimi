@@ -2,7 +2,7 @@ import { OpResult, Prepared, execute } from "./engine";
 import { clearBeat as opClearBeat, clearMeasureContent, clearRange, crossesSection, deleteNote, duplicateBlock, expandConstruct, insertBlock, insertPayload, replaceWithPayload } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, copyPayload } from "./clipboard";
-import { Piece, assemble, blocks, carve, frozenViolation, isRepeat, setFrozen, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
+import { Piece, assemble, blocks, carve, frozenViolation, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
@@ -75,15 +75,6 @@ export function edit(label: string, fn: () => void) {
     st.song = restore(before, st.song); st.cur = cur; sync(); clamp(); refresh(true);
     st.hint = `${frozen.name ? `«${frozen.name}»` : "La sezione"} è bloccata: Sblocca la sezione per modificarla`;
     return refresh();
-  }
-  const locked = lockedChange(before, after);
-  if (locked) {
-    // una ripetizione non si cambia da sola: si torna indietro e si propone di sganciarla
-    st.song = restore(before, st.song); st.cur = cur; sync(); clamp(); refresh(true);
-    const at = () => blocks(st.song).filter(b => b.link === locked.link)[locked.nth], b = at(), name = nextName(st.song, locked.name);
-    const orig = blocks(st.song).find(x => x.link === locked.link)!;
-    ask("Questa è una ripetizione", `Le battute ${b.from + 1}–${b.to + 1} ripetono «${locked.name}» delle battute ${orig.from + 1}–${orig.to + 1}: si modificano lì, e la modifica vale per tutte le ripetizioni. Per cambiare solo questa, sganciala: diventa «${name}», una versione a sé.`, `Sgancia come «${name}» e modifica`, () => edit(label, () => { unhook(at().from, name); fn(); }));
-    return;
   }
   const also = propagate(st.song, before, after, st.anchor ? [st.cur, st.anchor] : [st.cur]);
   if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
@@ -520,8 +511,6 @@ export function removeSection(i = sectionIndex()) { const list = sections(snap).
 function unhook(from: number, name = nextName(st.song, st.song.bars[from].section)) { const b = st.song.bars[from]; delete b.link; delete b.frozen; b.section = name; }
 /** Sgancia un'occorrenza dalle altre: diventa una nuova versione, con un nome suo. */
 export function detachSection(i = sectionIndex()) { const b = sections(snap)[i]; edit("Sgancia sezione", () => unhook(b.from)); }
-/** Ripetizione in cui si trova il cursore, se c'è: si legge ma si modifica dall'originale. */
-export const lockedHere = (bar = st.cur.bar) => isRepeat(snap, bar);
 export const linkSections = () => edit("Collega sezioni uguali", () => linkTwins(st.song, snap));
 /** Ritornello sulle battute selezionate, o sulla battuta del cursore. */
 export function repeatSelection(times: number) {

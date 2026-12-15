@@ -630,7 +630,7 @@ export function drawMarks(cols: Cols, from: number, list: Strip[], tops: number[
       if (shut) { const x = r1(mx + w - 12), y = r1(markY - 4.5); out.path("chain", `M${x + 2} ${y - 1}h7v5.5h-7zM${x + 3.5} ${y - 1}v-2a2 2 0 0 1 4 0v2M${x + 5.5} ${y + 1}v1.8`); }
       if (tied && cols.rep[i]) { const x = r1(mx + 6), y = r1(markY - 4.5); out.path("chain", `M${x + 2} ${y - 1}h7v5.5h-7zM${x + 3.5} ${y - 1}v-2a2 2 0 0 1 4 0v2`); }
       else if (tied) { const x = r1(mx + 6), y = r1(markY - 4.5); out.path("chain", `M${x + 5} ${y - 2.5}H${x + 2.5}a2.5 2.5 0 0 0 0 5H${x + 5}M${x + 6} ${y - 2.5}H${x + 8.5}a2.5 2.5 0 0 1 0 5H${x + 6}M${x + 3.5} ${y}H${x + 7.5}`); }
-      hots.push(hot("section", i, mx, markY - 13, w, 17, bar.frozen ? "Sezione bloccata: si sblocca dal menu Battuta" : cols.rep[i] ? "Ripetizione: si modifica dall'originale, oppure si sgancia" : bar.link ? "Sezione originale: ogni modifica vale anche per le ripetizioni" : "Modifica la sezione"));
+      hots.push(hot("section", i, mx, markY - 13, w, 17, bar.frozen ? "Sezione bloccata: si sblocca dal menu Battuta" : bar.link ? "Sezione collegata: ogni modifica vale anche per le altre occorrenze, oppure si sgancia" : "Modifica la sezione"));
       mx += w + 10;
     }
     if (bar.tempo) { out.text("m19", r1(mx), r1(markY), G.met[4]); out.text("tempo", r1(mx + 11), r1(markY), `= ${+bar.tempo.toFixed(2)}`); hots.push(hot("tempo", i, mx - 3, markY - 16, 54, 21, "Modifica la velocità")); mx += 60; }

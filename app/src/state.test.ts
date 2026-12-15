@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat, demoSong } from "./model";
-import { sections, isFrozen } from "./sections";
+import { sections, isFrozen, linkedImpact } from "./sections";
 import { onAsk, prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
@@ -490,5 +490,42 @@ describe("frozen sections", () => {
     unfreezeSection(1);
     at(2); setFret(4, 5);
     expect(st.song.tracks[0].bars[2][0][0].notes.find(n => n.s === 5)?.f).toBe(4);
+  });
+});
+
+describe("editing through any linked occurrence", () => {
+  const at = (bar: number) => Object.assign(st.cur, { bar, beat: 0, voice: 0 });
+  const content = (bar: number) => JSON.stringify([st.song.tracks[0].bars[bar], st.song.tracks[0].bars[bar + 1]]);
+  beforeEach(() => { reset(three()); addSection(0, 1); addSection(0, 2); st.hint = ""; });
+  it("an edit made in the 2nd occurrence updates the 1st and the 3rd", () => {
+    expect(sections(snap).map(x => x.name)).toEqual(["A", "A", "A", "B", "C"]);
+    at(2); setFret(9, 5);
+    expect(st.song.tracks[0].bars[2][0][0].notes.some(n => n.f === 9)).toBe(true);
+    expect(content(0)).toBe(content(2));
+    expect(content(2)).toBe(content(4));
+    expect(st.hint).toContain("altre 2 occorrenze");
+  });
+  it("an edit in the original updates the others", () => {
+    at(0); setFret(7, 5);
+    expect(content(0)).toBe(content(2));
+    expect(content(2)).toBe(content(4));
+    expect(st.song.tracks[0].bars[4][0][0].notes.some(n => n.f === 7)).toBe(true);
+  });
+  it("no question is asked for a non-original occurrence", () => {
+    let asked = 0; onAsk(() => { asked++; });
+    at(4); setFret(3, 5);
+    expect(asked).toBe(0);
+    expect(content(0)).toBe(content(4));
+  });
+  it("one undo record restores every occurrence", () => {
+    const before = [content(0), content(2), content(4)], n = st.undo.length;
+    at(2); setFret(9, 5);
+    expect(st.undo.length).toBe(n + 1);
+    undo();
+    expect([content(0), content(2), content(4)]).toEqual(before);
+  });
+  it("the pre-edit indicator names the other occurrences", () => {
+    at(2);
+    expect(linkedImpact(snap, 2)).toMatchObject({ occurrences: 2, name: "A" });
   });
 });

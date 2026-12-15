@@ -173,6 +173,4 @@ dialog.montage { width: min(1080px, 94vw); } .montage header { display: flex; al
 .ovsec em { display: inline-flex; min-width: 0; max-width: 100%; font-style: normal; } .ovsec em b { flex: 0 1 auto; min-width: 0; } .ovsec em .times { flex: none; }
 .blk { display: flex; align-items: flex-start; } .blk b { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .blk .times { flex: none; }
 .ovsec em .times { margin: 0; padding: 0 1px; border-radius: 4px; } .ovsec em b::after { content: "\a0"; }
-.secs .lock { width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.3; } .secs .locked b { color: var(--muted); }
-.secs .lock { display: inline-block; }
 .secs button { touch-action: none; } .secghost { opacity: .95; font-size: 13px; } .secghost button { background: var(--raise); }

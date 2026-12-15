@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Song } from "./model";
-import { blocks, carve, frozenViolation, isFrozen, sections } from "./sections";
+import { blocks, carve, frozenViolation, isFrozen, linkedImpact, sections } from "./sections";
 
 const song = (names: (string | 0)[]): Song => ({ title: "", artist: "", tracks: [], bars: names.map(n => (n ? { ts: [4, 4], key: 0, section: n } : { ts: [4, 4], key: 0 })) });
 const sum = (s: Song) => blocks(s).map(b => `${b.name ?? "-"}:${b.from}-${b.to}`).join(" ");
@@ -72,5 +72,22 @@ describe("frozen definitions", () => {
     const a = frozenSong(); a.bars[2].frozen = true; a.bars[4].frozen = true;
     const gone = song(["A", 0, "B", 0]); gone.bars[2].link = "L"; gone.bars[2].frozen = true;
     expect(frozenViolation(a, gone)).toBeNull();
+  });
+});
+
+describe("linkedImpact", () => {
+  const two = (): Song => {
+    const s = song(["A", 0, "A", 0, "A", 0, "C", 0]);
+    s.bars[0].link = s.bars[2].link = s.bars[4].link = "L";
+    s.tracks = [0, 1].map(i => ({ name: `T${i}`, bars: [] }) as unknown as Song["tracks"][0]);
+    return s;
+  };
+  it("reports the other occurrences and every track before the edit", () => {
+    expect(linkedImpact(two(), 3)).toEqual({ occurrences: 2, tracks: [0, 1], name: "A" });
+    expect(linkedImpact(two(), 0)).toEqual({ occurrences: 2, tracks: [0, 1], name: "A" });
+  });
+  it("is null for a section that is not linked, and outside any section", () => {
+    expect(linkedImpact(two(), 6)).toBeNull();
+    expect(linkedImpact(two(), 99)).toBeNull();
   });
 });

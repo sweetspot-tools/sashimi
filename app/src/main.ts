@@ -13,7 +13,7 @@ import { initOpen, load } from "./open";
 import { customizing, fold, initCustomize, paletteHtml as customPalette, resetTools, setIcons, toggleCustomize, toolMenu } from "./customize";
 import { drawPanel, followPanel, rollAtPoint } from "./panel";
 import { MENU, openContext } from "./context";
-import { hue, sections } from "./sections";
+import { hue, linkedImpact, sections } from "./sections";
 import { performance_ } from "./audio";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -137,7 +137,7 @@ function drawSidebar() {
     body = `<div class="pane">${field("Titolo", `<input data-f="title" value="${h(st.song.title)}">`)}${field("Autore", `<input data-f="artist" value="${h(st.song.artist)}">`)}
       <h3>Battuta ${st.cur.bar + 1}</h3>
       <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">♩ = ${+tempoAt(st.cur.bar).toFixed(2)}</button><span>Sezione</span><button type="button" data-cmd="section">${h(b.section ?? "Nessuna")}</button></div>
-      <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: si modifica dall'originale, oppure si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}${o.nth > 1 ? " locked" : ""}"><span>${o.nth > 1 ? LOCK : ""}<b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></div>`;
+      <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: ogni modifica vale anche per le altre occorrenze; si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}"><span><b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></div>`;
   }
   if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}<h3>Cronologia di questa sessione</h3>${st.undo.length ? `<ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol>` : "<p>Nessuna modifica.</p>"}<p class="note">Commenti e proposte ricevute non sono ancora disponibili.</p></div>`;
   const html = `<div class="tabs" role="tablist">${tabs.map(([id, l]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${l}</button>`).join("")}</div><div class="body">${body}</div>`;
@@ -253,24 +253,8 @@ function cursorAt(b: Box) {
   const at = b.beats.find(x => x.voice === st.cur.voice && x.index === st.cur.beat) ?? b.beats.find(x => x.index === 0);
   return { x: at?.x ?? b.x0 + 20, top: (b.staffTop ?? b.tabTop!) - 8, bottom: boxBottom(b) + 8 };
 }
-const LOCK = `<svg viewBox="0 0 12 12" class="lock" aria-label="bloccata"><path d="M3 5.5h6v5H3zM4.3 5.5V4a1.7 1.7 0 0 1 3.4 0v1.5"/></svg>`;
 S.onAsk(confirmDialog);
-/** Le ripetizioni bloccate hanno un velo grigio, su tutte le tracce. */
-function locks(c: CanvasRenderingContext2D) {
-  const song = S.snap;
-  if (!song.bars.some(b => b.link)) return;
-  const [from, to] = view.visibleBars();
-  c.fillStyle = "#f4f2ef";
-  for (let m = from; m <= to; m++) {
-    if (!S.lockedHere(m)) continue;
-    const at = view.span(m);
-    if (!at) continue;
-    const y = (at[0].staffTop ?? at[0].tabTop!) - 8;
-    c.fillRect(at[0].x0, y, at[0].x1 - at[0].x0, boxBottom(at[1]) + 8 - y);
-  }
-}
 view.tint = c => {
-  locks(c);
   const b = view.box(st.cur.track, st.cur.bar);
   if (!b) return;
   const { top, bottom } = cursorAt(b);
@@ -576,8 +560,8 @@ function refreshUi(doc: boolean) {
   put("zoomv", `${prefs.zoom}%`);
   const t = S.track(), n = S.note(), sel = st.anchor ? S.selection().length : 0, used = voiceTicks(S.voice()), cap = barTicks(st.song.bars[st.cur.bar]);
   let sec = ""; for (let i = st.cur.bar; i >= 0 && !sec; i--) sec = st.song.bars[i].section ?? "";
-  const rep = S.lockedHere();
-  if (rep) { const o = sections(S.snap).find(x => x.from === rep.from)!; sec = `${sec} ${o.nth}/${o.count}, ripetizione bloccata`; }
+  const link = linkedImpact(S.snap, st.cur.bar);
+  if (link) { const o = sections(S.snap).find(x => st.cur.bar >= x.from && st.cur.bar <= x.to); sec = `${sec}${o ? ` ${o.nth}/${o.count}` : ""}, ogni modifica vale anche per ${link.occurrences === 1 ? "un'altra occorrenza" : `altre ${link.occurrences} occorrenze`}`; }
   put("statusline", [t.name, sec, `Battuta ${st.cur.bar + 1} di ${st.song.bars.length}`, `Voce ${st.cur.voice + 1}`, !fretted(t) ? "" : `Corda ${st.cur.s + 1} (${pitchName(t.strings[st.cur.s])})`, n ? (fretted(t) ? `Tasto ${n.f}, ` : "") + S.noteName(t, t.strings[n.s] + t.capo + n.f) : "", sel ? `${sel} movimenti selezionati` : ""]
     .filter(Boolean).map(x => `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));
   st.hint = "";

@@ -140,31 +140,12 @@ export function carve(song: Song, from: number, to: number, name: string) {
   if (rest && !rest.section) rest.section = nextName(song, last.name);
 }
 
-/** Battute che ripetono una sezione già comparsa prima: si leggono, ma si modificano dall'originale. */
-const reps = new WeakMap<object, (Block | null)[]>();
-export function isRepeat(song: Song, bar: number): Block | null {
-  let list = reps.get(song.bars);
-  if (!list) {
-    const seen = new Set<string>();
-    list = [];
-    for (const b of blocks(song)) { const r = b.link && seen.has(b.link) ? b : null; if (b.link) seen.add(b.link); for (let i = b.from; i <= b.to; i++) list.push(r); }
-    reps.set(song.bars, list);
-  }
-  return list[bar] ?? null;
-}
-/** Una ripetizione cambiata da sola, cioè non dall'originale: rende il collegamento e quale occorrenza. */
-export function lockedChange(before: Song, after: Song): { link: string; nth: number; name: string } | null {
-  const groups = new Map<string, Block[]>(), was = new Map<string, Block>();
-  for (const b of blocks(after)) if (b.link) groups.set(b.link, [...(groups.get(b.link) ?? []), b]);
-  if (!groups.size) return null;
-  for (const b of blocks(before)) if (b.link && !was.has(b.link)) was.set(b.link, b);
-  for (const [link, list] of groups) {
-    const old = was.get(link);
-    if (!old || list.length < 2) continue;
-    const base = content(before, old), first = content(after, list[0]);
-    for (let k = 1; k < list.length; k++) { const s = content(after, list[k]); if (s !== base && s !== first) return { link, nth: k, name: list[k].name ?? "" }; }
-  }
-  return null;
+/** Cosa tocca una modifica fatta alla battuta `bar`: le altre occorrenze collegate, in ogni traccia. Nullo se la sezione non è collegata. */
+export function linkedImpact(song: Song, bar: number): { occurrences: number; tracks: number[]; name: string } | null {
+  const list = blocks(song), b = list.find(x => bar >= x.from && bar <= x.to);
+  if (!b?.link) return null;
+  const others = list.filter(x => x.link === b.link).length - 1;
+  return others > 0 ? { occurrences: others, tracks: song.tracks.map((_, i) => i), name: b.name ?? "" } : null;
 }
 
 /** Collega le sezioni con lo stesso nome e lo stesso contenuto. Rende quante sezioni sono collegate così. */
