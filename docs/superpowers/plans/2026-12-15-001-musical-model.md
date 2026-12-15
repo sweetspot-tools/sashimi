@@ -399,9 +399,10 @@ it("tempo from Bar.tempo is preserved: bar 8 of the demo starts at 116 bpm", () 
 - [x] **Step 5: Commit** commits 8d14eae, 327e746
 
 ### Task 17b: Semantic operation log
+**Evidence:** commit a7097fc
 **Files:** Create `app/src/core/oplog.ts`; Test `app/src/core/oplog.test.ts`
 **Interfaces:** Consumes `Score`, `Result`, the operations of Tasks 7, 9, 10. Produces `type Op = { kind: "move" | "swap" | "linkedDuplicate" | "variation" | "deleteInstance" | "detach" | "detachTracks" | "freeze" | "unfreeze" | "edit" | "groupDetach"; args: Record<string, unknown> }`, `interface LogEntry { id: Id; op: Op; author: string; revision: number; touched: Id[]; before: Score; after: Score }`, `run(s: Score, op: Op, author: string, log: LogEntry[]): Result<{ score: Score; log: LogEntry[] }>`, `undo(log: LogEntry[]): { score: Score; log: LogEntry[] } | null`, `redo(...)` likewise.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("freeze is logged with author and is one undo step", () => { expect(log[0]).toMatchObject({ op: { kind: "freeze" }, author: "ana" }); expect(undo(log)!.score.sections[0].state).toBe("editable"); });
 it("a rejected frozen edit appends nothing to the log", () => { expect(r.ok).toBe(false); expect(log).toHaveLength(n); });
@@ -409,10 +410,10 @@ it("an op touching two linked occurrences and two groups undoes in one step", ()
 it("entries address entities by stable id, not by index", () => { expect(log[0].touched).toContain(instanceId); });
 it("undo then redo returns a deep-equal score", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/oplog`
-- [ ] **Step 3: Implement** `run`, `undo`, `redo` in `app/src/core/oplog.ts` by dispatching to the pure functions and storing before/after references (structural sharing keeps this cheap).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/oplog.ts app/src/core/oplog.test.ts && git commit -m "feat(core): semantic operation log with atomic undo and redo"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/oplog`
+- [x] **Step 3: Implement** `run`, `undo`, `redo` in `app/src/core/oplog.ts` by dispatching to the pure functions and storing before/after references (structural sharing keeps this cheap).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/oplog.ts app/src/core/oplog.test.ts && git commit -m "feat(core): semantic operation log with atomic undo and redo"`
 
 ### Task 18: Lossless interim snapshot of invalid provisional material
 **Files:** Create `app/src/core/snapshotJson.ts`; Test `app/src/core/snapshotJson.test.ts`
