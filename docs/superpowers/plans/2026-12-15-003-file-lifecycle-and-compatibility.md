@@ -239,6 +239,7 @@ export function reviewLoss(r: LossReport): Promise<LossChoice>;
 
 ### Task 12: Opaque round-trip data
 **Spec sections:** Conservative round trip.
+**Evidence:** commit 763c51e
 **Files:** Create `app/src/opaque.ts`; Modify `app/src/model.ts` (`Song.opaque?: OpaqueBlock[]`), `app/src/snapshot.ts`, `app/src/state.ts:edit`; Test `app/src/opaque.test.ts`
 **Interfaces:** Produces
 ```ts
@@ -248,11 +249,11 @@ export function revalidate(song: Song): number;                  // marks stale 
 export function emit(song: Song, target: FormatId): OpaqueBlock[]; // same family and compatible version only
 ```
 Prototype has no stable musical identities (Spec 001), so blocks are anchored by `(track, bar)` plus a content hash of that bar at import; move to identity anchors when the Rust core exists.
-- [ ] **Step 1: Write the failing tests**: `unchanged_bar_keeps_block_valid`; `editing_the_bar_invalidates_block_not_neighbours`; `emit_same_family_returns_valid_blocks_unchanged`; `emit_other_family_returns_empty` (no mapping defined); `invalid_blocks_are_never_emitted`; `deleting_a_bar_invalidates_and_reindexes`; `snapshot_roundtrip_keeps_opaque`.
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement the three functions** and call `revalidate` from `edit` after `tidyLinks`.
-- [ ] **Step 4: Run test to verify it passes** (also the existing snapshot undo path via `pnpm --dir app test`)
-- [ ] **Step 5: Commit** (`feat: keep opaque source data until an edit invalidates it`)
+- [x] **Step 1: Write the failing tests**: `unchanged_bar_keeps_block_valid`; `editing_the_bar_invalidates_block_not_neighbours`; `emit_same_family_returns_valid_blocks_unchanged`; `emit_other_family_returns_empty` (no mapping defined); `invalid_blocks_are_never_emitted`; `deleting_a_bar_invalidates_and_reindexes`; `snapshot_roundtrip_keeps_opaque`.
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement the three functions** and call `revalidate` from `edit` after `tidyLinks`.
+- [x] **Step 4: Run test to verify it passes** (also the existing snapshot undo path via `pnpm --dir app test`)
+- [x] **Step 5: Commit** (`feat: keep opaque source data until an edit invalidates it`)
 
 ### Task 13: Native working copies for external files
 **Spec sections:** Native working copies for external files.
