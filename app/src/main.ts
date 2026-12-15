@@ -15,6 +15,7 @@ import { drawPanel, followPanel, rollAtPoint } from "./panel";
 import { MENU, openContext } from "./context";
 import { hue, linkedImpact, sections } from "./sections";
 import { performance_ } from "./audio";
+import { LOCALE_CONFIG, getLocale, setLocale, t } from "./i18n";
 
 const $ = (id: string) => document.getElementById(id)!;
 const app = $("app"), scroller = $("score-scroll"), scoreEl = $("score");
@@ -55,62 +56,31 @@ const btns = (...ids: string[]) => ids.map(btn).join("");
 
 /* ---------- menu ---------- */
 const MENUS: [string, string[]][] = [
-  ["File", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
-  ["Modifica", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "pasteBlock", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
-  ["Traccia", ["trackSettings", "-", "newTrack", "dupTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
-  ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "swapSection", "editHere", "editHereTrack", "freeze", "unfreeze", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "duplicateMeasures", "delBar"]],
-  ["Nota", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
-  ["Tecniche", byGroup("Tecniche").map(c => c.id)],
-  ["Suono", ["play", "playStart", "-", "toStart", "prevBar", "nextBar", "toEnd", "-", "loop", "metro", "countIn"]],
-  ["Visualizza", ["viewTrack", "viewScore", "-", "showBoth", "showStaff", "showTab", "-", "panel-roll", "panel-instrument", "panel-keyboard", "-", "layWide", "layPage", "-", "sidebar", "overview", "-", "customize", "profSide", "profTop", "-", "themeAuto", "themeLight", "themeDark", "-", "zoomIn", "zoomOut", "zoomReset"]],
-  ["Aiuto", ["search", "shortcuts"]],
+  ["menu.file", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
+  ["menu.edit", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "pasteBlock", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
+  ["menu.track", ["trackSettings", "-", "newTrack", "dupTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
+  ["menu.measure", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "swapSection", "editHere", "editHereTrack", "freeze", "unfreeze", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "duplicateMeasures", "delBar"]],
+  ["menu.note", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
+  ["menu.techniques", byGroup("Tecniche").map(c => c.id)],
+  ["menu.sound", ["play", "playStart", "-", "toStart", "prevBar", "nextBar", "toEnd", "-", "loop", "metro", "countIn"]],
+  ["menu.view", ["viewTrack", "viewScore", "-", "showBoth", "showStaff", "showTab", "-", "panel-roll", "panel-instrument", "panel-keyboard", "-", "layWide", "layPage", "-", "sidebar", "overview", "-", "customize", "profSide", "profTop", "-", "themeAuto", "themeLight", "themeDark", "-", "zoomIn", "zoomOut", "zoomReset"]],
+  ["menu.help", ["search", "shortcuts"]],
 ];
-$("menubar").innerHTML = `<div class="brand"><span class="brand-mark" aria-hidden="true"></span>Sashimi</div><nav role="menubar">${MENUS.map(([n], i) => `<button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="${i}">${n}</button>`).join("")}</nav><div class="doc" id="doc"></div><button type="button" class="searchbtn" data-cmd="search" title="${h(tip(cmd("search")))}">Cerca un comando <kbd>${keyLabel("Ctrl+k")}</kbd></button>`;
-let openMenu = -1;
-function setMenu(i: number, focus = false) {
-  document.querySelector(".menu")?.remove();
-  openMenu = i;
-  document.querySelectorAll<HTMLElement>("[data-menu]").forEach(b => b.setAttribute("aria-expanded", String(+b.dataset.menu! === i)));
-  if (i < 0) return;
-  const anchor = document.querySelector<HTMLElement>(`[data-menu="${i}"]`)!, r = anchor.getBoundingClientRect(), el = document.createElement("div");
-  el.className = "menu"; el.setAttribute("role", "menu");
-  el.style.left = `${r.left}px`; el.style.top = `${r.bottom + 2}px`;
-  el.innerHTML = MENUS[i][1].map(id => {
-    if (id === "-") return "<hr>";
-    const c = cmd(id);
-    return `<button type="button" role="menuitem" data-cmd="${id}" ${enabled(c) ? "" : "disabled"} title="${h(c.soon ?? "")}"><i>${c.on?.() ? "✓" : ""}</i><span>${h(c.label)}</span><kbd>${h(keyLabel(c.key))}</kbd></button>`;
-  }).join("");
-  document.body.append(el);
-  if (focus) el.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-}
-document.addEventListener("pointerdown", e => { if (openMenu >= 0 && !(e.target as Element).closest(".menu,[data-menu]")) setMenu(-1); });
-$("menubar").addEventListener("pointerover", e => { const b = (e.target as Element).closest<HTMLElement>("[data-menu]"); if (b && openMenu >= 0 && +b.dataset.menu! !== openMenu) setMenu(+b.dataset.menu!); });
-
-document.addEventListener("click", e => {
-  const t = e.target as Element, m = t.closest<HTMLElement>("[data-menu]");
-  if (m) return setMenu(+m.dataset.menu! === openMenu ? -1 : +m.dataset.menu!, e.detail === 0);
-  const b = t.closest<HTMLElement>("[data-cmd]");
-  if (b) {
-    const c = cmd(b.dataset.cmd!);
-    setMenu(-1);
-    if (enabled(c)) c.run!();
-    if (!document.querySelector("dialog[open]")) scroller.focus({ preventScroll: true });
-  }
-  const fd = t.closest<HTMLElement>("[data-fold]");
-  if (fd) fold(fd.dataset.fold!);
-  const tab = t.closest<HTMLElement>("[data-tab]");
-  if (tab) { prefs.tab = tab.dataset.tab!; prefs.sidebarOpen = true; S.savePrefs(); S.refresh(); }
-});
-
-document.addEventListener("contextmenu", e => {
-  const el = e.target as HTMLElement;
-  if (el.matches("input,textarea")) return;
-  e.preventDefault(); // il menu del browser non ha senso dentro l'app
-  const b = el.closest<HTMLElement>(".grp [data-cmd]");
-  setMenu(-1);
-  if (b) return toolMenu(b.dataset.cmd!, e.clientX, e.clientY);
-  if (!document.querySelector("dialog[open]")) contextAt(e, el);
-});
+const drawMenubar = () => {
+  $("menubar").innerHTML = `<div class="brand"><span class="brand-mark" aria-hidden="true"></span>Sashimi</div><nav role="menubar">${MENUS.map(([key], i) => `<button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="${i}">${t(key as any)}</button>`).join("")}</nav><div class="doc" id="doc"></div><select class="locale-select" id="locale-select" aria-label="${t("language.label")}">${LOCALE_CONFIG.supported.map(locale => `<option value="${locale}"${locale === getLocale() ? " selected" : ""}>${LOCALE_CONFIG.labels[locale]}</option>`).join("")}</select><button type="button" class="searchbtn" data-cmd="search" title="${h(tip(cmd("search")))}">${t("search.command")} <kbd>${keyLabel("Ctrl+k")}</kbd></button>`;
+  $("locale-select").addEventListener("change", e => {
+    const locale = (e.target as HTMLSelectElement).value as "it" | "en";
+    setLocale(locale);
+    prefs.locale = locale;
+    S.savePrefs();
+    openMenu = -1;
+    drawMenubar();
+    drawToolbar();
+    drawTransport();
+    S.refresh();
+  });
+};
+drawMenubar();
 
 /* ---------- barre ---------- */
 const paletteHtml = () => customPalette(btns);
@@ -124,7 +94,7 @@ function drawTopPalette() {
 }
 const seg = (ids: [string, string][]) => `<div class="seg">${ids.map(([id, l]) => `<button type="button" data-cmd="${id}" title="${h(tip(cmd(id)))}">${l}</button>`).join("")}</div>`;
 
-const TABS = [["notation", "Notazione"], ["song", "Brano"], ["review", "Revisione"]];
+const TABS = [["notation", "tab.notation"], ["song", "tab.song"], ["review", "tab.review"]] as [string, "tab.notation" | "tab.song" | "tab.review"][];
 const field = (label: string, html: string) => `<label class="f"><span>${label}</span>${html}</label>`;
 let sideKey = "";
 function drawSidebar() {
@@ -134,13 +104,13 @@ function drawSidebar() {
   if (tab === "notation") body = paletteHtml();
   if (tab === "song") {
     const secs = sections(S.snap).filter(x => x.name);
-    body = `<div class="pane">${field("Titolo", `<input data-f="title" value="${h(st.song.title)}">`)}${field("Autore", `<input data-f="artist" value="${h(st.song.artist)}">`)}
+    body = `<div class="pane">${field(t("sidebar.title"), `<input data-f="title" value="${h(st.song.title)}">`)}${field(t("sidebar.artist"), `<input data-f="artist" value="${h(st.song.artist)}">`)}
       <h3>Battuta ${st.cur.bar + 1}</h3>
       <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">♩ = ${+tempoAt(st.cur.bar).toFixed(2)}</button><span>Sezione</span><button type="button" data-cmd="section">${h(b.section ?? "Nessuna")}</button></div>
       <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: ogni modifica vale anche per le altre occorrenze; si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}"><span><b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></div>`;
   }
   if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}<h3>Cronologia di questa sessione</h3>${st.undo.length ? `<ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol>` : "<p>Nessuna modifica.</p>"}<p class="note">Commenti e proposte ricevute non sono ancora disponibili.</p></div>`;
-  const html = `<div class="tabs" role="tablist">${tabs.map(([id, l]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${l}</button>`).join("")}</div><div class="body">${body}</div>`;
+  const html = `<div class="tabs" role="tablist">${tabs.map(([id, key]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${t(key as any)}</button>`).join("")}</div><div class="body">${body}</div>`;
   if (html === sideKey) return;
   const sb = $("sidebar"), top = sb.querySelector(".body")?.scrollTop ?? 0, same = sb.dataset.tab === tab;
   sideKey = html;
@@ -223,13 +193,19 @@ function goSection(bar: number) {
 }
 const tempoAt = (bar: number) => { for (let i = Math.min(bar, st.song.bars.length - 1); i >= 0; i--) if (st.song.bars[i].tempo) return st.song.bars[i].tempo!; return 120; };
 
-$("toolbar").innerHTML = `${btns("sidebar")}<i class="sep"></i>${btns("undo", "redo")}<i class="sep"></i>${btns("cut", "copy", "paste")}<i class="sep"></i>${seg([["viewTrack", "Traccia"], ["viewScore", "Partitura"]])}${seg([["showStaff", "Note"], ["showBoth", "Note + Tab"], ["showTab", "Tab"]])}<i class="sep"></i>${btns("panel-roll", "panel-instrument", "panel-keyboard")}<span class="grow"></span><button type="button" data-resettools id="resettools" class="txt" hidden>Ripristina</button>${btns("customize")}<i class="sep"></i>${seg([["layWide", "Estesa"], ["layPage", "Pagina"]])}${seg([["profSide", "Laterale"], ["profTop", "Orizzontale"]])}`;
-$("transport").innerHTML = `<div class="tgroup">${btns("toStart", "prevBar")}<button type="button" data-cmd="play" class="playbtn" id="playbtn"></button>${btns("nextBar", "toEnd")}</div>
+const drawToolbar = () => {
+  $("toolbar").innerHTML = `${btns("sidebar")}<i class="sep"></i>${btns("undo", "redo")}<i class="sep"></i>${btns("cut", "copy", "paste")}<i class="sep"></i>${seg([["viewTrack", t("toolbar.track")], ["viewScore", t("toolbar.score")]])}${seg([["showStaff", t("toolbar.notes")], ["showBoth", t("toolbar.notesTab")], ["showTab", t("toolbar.tab")]])}<i class="sep"></i>${btns("panel-roll", "panel-instrument", "panel-keyboard")}<span class="grow"></span><button type="button" data-resettools id="resettools" class="txt" hidden>${t("toolbar.reset")}</button>${btns("customize")}<i class="sep"></i>${seg([["layWide", t("toolbar.wide")], ["layPage", t("toolbar.page")]])}${seg([["profSide", t("toolbar.sidebar")], ["profTop", t("toolbar.horizontal")]])}`;
+};
+const drawTransport = () => {
+  $("transport").innerHTML = `<div class="tgroup">${btns("toStart", "prevBar")}<button type="button" data-cmd="play" class="playbtn" id="playbtn"></button>${btns("nextBar", "toEnd")}</div>
   <div class="lcd"><b id="pos"></b><span id="clock"></span><button type="button" data-cmd="ts" id="lts"></button><button type="button" data-cmd="tempo" id="ltempo"></button></div>
   <div class="tgroup">${btns("loop", "metro", "countIn")}</div>
-  <label class="speed">Velocità <input id="speed" type="range" min="25" max="150" step="5" value="100"><output id="speedv">100%</output></label>
-  <span class="grow"></span><div class="zoom"><button type="button" data-cmd="zoomOut" aria-label="Riduci zoom">−</button><button type="button" data-cmd="zoomReset" id="zoomv" title="Zoom 100%"></button><button type="button" data-cmd="zoomIn" aria-label="Aumenta zoom">+</button></div>`;
-$("speed").addEventListener("input", e => { player.speed = +(e.target as HTMLInputElement).value / 100; $("speedv").textContent = `${(e.target as HTMLInputElement).value}%`; });
+  <label class="speed">${t("toolbar.speed")} <input id="speed" type="range" min="25" max="150" step="5" value="100"><output id="speedv">100%</output></label>
+  <span class="grow"></span><div class="zoom"><button type="button" data-cmd="zoomOut" aria-label="${t("toolbar.zoomOut")}">−</button><button type="button" data-cmd="zoomReset" id="zoomv" title="Zoom 100%"></button><button type="button" data-cmd="zoomIn" aria-label="${t("toolbar.zoomIn")}">+</button></div>`;
+  $("speed").addEventListener("input", e => { player.speed = +(e.target as HTMLInputElement).value / 100; $("speedv").textContent = `${(e.target as HTMLInputElement).value}%`; });
+};
+drawToolbar();
+drawTransport();
 
 /* ---------- partitura ---------- */
 const ids = () => (prefs.view === "score" ? st.song.tracks.map((_, i) => i).filter(i => st.song.tracks[i].visible) : [st.cur.track]);
@@ -569,6 +545,52 @@ function refreshUi(doc: boolean) {
 }
 S.onChange(refreshUi);
 
+let openMenu = -1;
+function setMenu(i: number, focus = false) {
+  document.querySelector(".menu")?.remove();
+  openMenu = i;
+  document.querySelectorAll<HTMLElement>("[data-menu]").forEach(b => b.setAttribute("aria-expanded", String(+b.dataset.menu! === i)));
+  if (i < 0) return;
+  const anchor = document.querySelector<HTMLElement>(`[data-menu="${i}"]`)!, r = anchor.getBoundingClientRect(), el = document.createElement("div");
+  el.className = "menu"; el.setAttribute("role", "menu");
+  el.style.left = `${r.left}px`; el.style.top = `${r.bottom + 2}px`;
+  el.innerHTML = MENUS[i][1].map(id => {
+    if (id === "-") return "<hr>";
+    const c = cmd(id);
+    return `<button type="button" role="menuitem" data-cmd="${id}" ${enabled(c) ? "" : "disabled"} title="${h(c.soon ?? "")}"><i>${c.on?.() ? "✓" : ""}</i><span>${h(c.label)}</span><kbd>${h(keyLabel(c.key))}</kbd></button>`;
+  }).join("");
+  document.body.append(el);
+  if (focus) el.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+}
+document.addEventListener("pointerdown", e => { if (openMenu >= 0 && !(e.target as Element).closest(".menu,[data-menu]")) setMenu(-1); });
+$("menubar").addEventListener("pointerover", e => { const b = (e.target as Element).closest<HTMLElement>("[data-menu]"); if (b && openMenu >= 0 && +b.dataset.menu! !== openMenu) setMenu(+b.dataset.menu!); });
+
+document.addEventListener("click", e => {
+  const t = e.target as Element, m = t.closest<HTMLElement>("[data-menu]");
+  if (m) return setMenu(+m.dataset.menu! === openMenu ? -1 : +m.dataset.menu!, e.detail === 0);
+  const b = t.closest<HTMLElement>("[data-cmd]");
+  if (b) {
+    const c = cmd(b.dataset.cmd!);
+    setMenu(-1);
+    if (enabled(c)) c.run!();
+    if (!document.querySelector("dialog[open]")) scroller.focus({ preventScroll: true });
+  }
+  const fd = t.closest<HTMLElement>("[data-fold]");
+  if (fd) fold(fd.dataset.fold!);
+  const tab = t.closest<HTMLElement>("[data-tab]");
+  if (tab) { prefs.tab = tab.dataset.tab!; prefs.sidebarOpen = true; S.savePrefs(); S.refresh(); }
+});
+
+document.addEventListener("contextmenu", e => {
+  const el = e.target as HTMLElement;
+  if (el.matches("input,textarea")) return;
+  e.preventDefault();
+  const b = el.closest<HTMLElement>(".grp [data-cmd]");
+  setMenu(-1);
+  if (b) return toolMenu(b.dataset.cmd!, e.clientX, e.clientY);
+  if (!document.querySelector("dialog[open]")) contextAt(e, el);
+});
+
 // l'uscita audio resta aperta finché si usa l'app, così ogni nota parte subito; altrove si libera
 let awake = true, dozing = 0;
 addEventListener("focus", () => { clearTimeout(dozing); awake = true; player.wake(S.track()); });
@@ -611,7 +633,6 @@ document.addEventListener("keydown", e => {
 let ready = false;
 new ResizeObserver(() => {
   if (!ready) return;
-  // si ridisegna subito, nello stesso fotogramma: il resto dell'interfaccia non dipende dalla larghezza
   drawScore();
   view.drawNow();
 }).observe(scroller);
