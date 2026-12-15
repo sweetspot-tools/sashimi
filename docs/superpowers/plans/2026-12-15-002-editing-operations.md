@@ -58,13 +58,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 ---
 
 ### Task 1: Test fixtures and characterization of delivered behavior
+**Evidence:** commit 38655a0
 **Files:** Create `app/src/fixtures.ts`, `app/src/state.test.ts`. `state.ts` is importable in Node because its only `localStorage` use is inside `try`.
 **Interfaces:** Produces `bt(d: Duration, notes?: string, extra?: Partial<Beat>): Beat` ("6/0 5/2" = string/fret, 1-based string like `model.ts:b`), `songOf(tracks: Beat[][][][]): Song` (`[track][bar][voice][beat]`, 4/4 electric tracks), `ticks(v: Beat[]): number`.
-- [ ] **Step 1: Write the failing tests** in `state.test.ts`: `setFret replaces the fret on the occupied string` (beat "6/0", `setFret(3, 5)` gives `[{s:5,f:3}]`); `setFret on another string adds a simultaneous note` (notes length 2, sorted by `s` descending); `deleteBar removes the bar in every track` (2 tracks, 4 bars, bars.length 3 and both `tracks[i].bars.length` 3); `deleteBeats closes the gap inside the bar only` (bar0 `[q q q q]`, bar1 `[q q q q]`, delete beat 1: bar0 has 3 beats, bar1 still 4); `moveSection`, `addSection(i, to, false)` (second occurrence shares `link`), `addSection(i, to, true)` (new name, no `link`), `detachSection`, `removeSection` each leave one undo record (`st.undo.length` grows by 1).
-- [ ] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `Cannot find module './fixtures'`.
-- [ ] **Step 3: Implement** `bt`, `songOf`, `ticks` in `app/src/fixtures.ts`; reset `st.song`, `st.undo`, `st.cur` in a `beforeEach`.
-- [ ] **Step 4: Run** the same command; expected PASS (the behavior already exists).
-- [ ] **Step 5: Commit** `git add app/src/fixtures.ts app/src/state.test.ts`; `test: characterize editing operations and add fixtures`.
+- [x] **Step 1: Write the failing tests** in `state.test.ts`: `setFret replaces the fret on the occupied string` (beat "6/0", `setFret(3, 5)` gives `[{s:5,f:3}]`); `setFret on another string adds a simultaneous note` (notes length 2, sorted by `s` descending); `deleteBar removes the bar in every track` (2 tracks, 4 bars, bars.length 3 and both `tracks[i].bars.length` 3); `deleteBeats closes the gap inside the bar only` (bar0 `[q q q q]`, bar1 `[q q q q]`, delete beat 1: bar0 has 3 beats, bar1 still 4); `moveSection`, `addSection(i, to, false)` (second occurrence shares `link`), `addSection(i, to, true)` (new name, no `link`), `detachSection`, `removeSection` each leave one undo record (`st.undo.length` grows by 1).
+- [x] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `Cannot find module './fixtures'`.
+- [x] **Step 3: Implement** `bt`, `songOf`, `ticks` in `app/src/fixtures.ts`; reset `st.song`, `st.undo`, `st.cur` in a `beforeEach`.
+- [x] **Step 4: Run** the same command; expected PASS (the behavior already exists).
+- [x] **Step 5: Commit** `git add app/src/fixtures.ts app/src/state.test.ts`; `test: characterize editing operations and add fixtures`.
 
 ### Task 2: Direct tablature entry
 **Evidence:** `app/src/state.ts:setFret`, `typeFret` (replace fret on the occupied string, push a new note on another string, pitch derived by `model.ts:midiOf`), commit 8d14eae; tests in Task 1. Spec: Caret and direct tablature entry.
