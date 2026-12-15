@@ -163,6 +163,7 @@ export function parseScore(text: string): Song;          // throws a user-readab
 
 ### Task 8: Save routing (Save, Save As, Save a Copy) as a pure planner
 **Spec sections:** Direct file lifecycle; Adapter capability profiles.
+**Evidence:** commit caf5cc9
 **Files:** Create `app/src/save.ts`; Test `app/src/save.test.ts`
 **Interfaces:** Consumes `SourceProfile`, `Capabilities` (TS mirror from Task 5). Produces
 ```ts
@@ -176,11 +177,11 @@ export interface SessionFlags { lossAccepted: boolean; externalChanged: boolean;
 export function planSave(op: SaveOp, file: SourceProfile | null, caps: Capabilities, lossy: boolean, s: SessionFlags): SavePlan;
 export function activeAfter(op: SaveOp, file: SourceProfile | null, written: SourceProfile): SourceProfile | null;
 ```
-- [ ] **Step 1: Write the failing tests**: `read_only_source_first_save_becomes_choose_target` (offers `score`, never `target: "source"`); `untitled_save_chooses_target`; `save_writes_associated_format_when_writer_exists`; `first_lossy_save_requires_review`; `later_lossy_saves_after_acceptance_are_direct`; `save_as_activates_written_profile`; `save_copy_keeps_active_document` (`activeAfter("saveCopy", f, w) === f`); `external_change_suspends_save`; `recovery_level_document_can_only_save_as`.
-- [ ] **Step 2: Run test to verify it fails** (`pnpm --dir app test -- save`)
-- [ ] **Step 3: Implement `planSave` and `activeAfter` in `app/src/save.ts`** (pure, no DOM, no invoke).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: plan save routing from capabilities`)
+- [x] **Step 1: Write the failing tests**: `read_only_source_first_save_becomes_choose_target` (offers `score`, never `target: "source"`); `untitled_save_chooses_target`; `save_writes_associated_format_when_writer_exists`; `first_lossy_save_requires_review`; `later_lossy_saves_after_acceptance_are_direct`; `save_as_activates_written_profile`; `save_copy_keeps_active_document` (`activeAfter("saveCopy", f, w) === f`); `external_change_suspends_save`; `recovery_level_document_can_only_save_as`.
+- [x] **Step 2: Run test to verify it fails** (`pnpm --dir app test -- save`)
+- [x] **Step 3: Implement `planSave` and `activeAfter` in `app/src/save.ts`** (pure, no DOM, no invoke).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: plan save routing from capabilities`)
 
 ### Task 9: Wire Save, Save As, Save a Copy to native files; honest dirty state
 **Spec sections:** Direct file lifecycle (Save As verifies before becoming active; failed write leaves previous file intact).
