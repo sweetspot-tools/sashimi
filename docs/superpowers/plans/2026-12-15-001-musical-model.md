@@ -242,9 +242,10 @@ it("a definition that contains a section instance is diagnosed as nesting", () =
 - [x] **Step 5: Commit** `git add app/src/core/arrangement.ts app/src/core/arrangement.test.ts && git commit -m "feat(core): arrangement operations on shared section definitions"`
 
 ### Task 10: Frozen sections and the edit guard
+**Evidence:** commit 1317d5b
 **Files:** Create `app/src/core/edit.ts`; Test `app/src/core/edit.test.ts`
 **Interfaces:** Consumes `Score`, `SectionDef`, `Result`. Produces `type Edit = { sectionId: Id; kind: "note" | "rest" | "technique" | "marker" | "measure" | "meter" | "repeat" | "ending" | "segment"; apply: (def: SectionDef) => SectionDef }`, `applyEdit(s: Score, e: Edit): Result<Score>` (error code `SECTION_FROZEN`, message "section must first be unlocked"), `setSectionState(s: Score, sectionId: Id, state: "editable" | "frozen"): Result<Score>`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it.each(["note", "rest", "technique", "marker", "measure", "meter", "repeat", "ending", "segment"] as const)("frozen rejects %s edits and leaves the score untouched", kind => {
   const r = applyEdit(frozen, { sectionId, kind, apply: d => ({ ...d, name: "x" }) });
@@ -256,10 +257,10 @@ it("arrangement ops still work on a frozen occurrence", () => { /* move, swap, l
 it("freeze then unfreeze restores editability", () => {});
 it("variation and full detach of a frozen section start editable", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/edit`
-- [ ] **Step 3: Implement** `applyEdit` (bumps `SectionDef.revision` on success) and `setSectionState` in `app/src/core/edit.ts`.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/edit.ts app/src/core/edit.test.ts && git commit -m "feat(core): frozen sections reject internal edits atomically"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/edit`
+- [x] **Step 3: Implement** `applyEdit` (bumps `SectionDef.revision` on success) and `setSectionState` in `app/src/core/edit.ts`.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/edit.ts app/src/core/edit.test.ts && git commit -m "feat(core): frozen sections reject internal edits atomically"`
 
 ### Task 11a: Repeat and alternate-ending expansion at bar level
 **Evidence:** `app/src/audio.ts:performance_` (repeatStart, repeatEnd count, `ending` pass lists), `app/src/model.ts:setRepeat`, commits 8d14eae and cc40bf3. Delivered behaviour has no test; the characterization test is Step 1 of Task 11b.
