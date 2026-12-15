@@ -74,3 +74,14 @@ fn temp_is_created_beside_destination() {
     assert_eq!(seen.borrow().len(), 1, "one temp file beside the destination while verifying");
     assert!(leftovers(&d).is_empty());
 }
+
+#[test]
+fn fingerprint_hex_roundtrips_and_rejects_garbage() {
+    use sashimi_formats::fsio::{from_hex, to_hex};
+    let fp = fingerprint(b"abc");
+    let text = to_hex(&fp);
+    assert_eq!(text, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert_eq!(from_hex(&text), Some(fp));
+    assert_eq!(from_hex("zz"), None);
+    assert_eq!(from_hex(&text[..62]), None);
+}

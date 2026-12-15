@@ -5,17 +5,19 @@ import * as S from "./state";
 import { st } from "./state";
 import { Song, ensureIds } from "./model";
 import { linkTwins } from "./sections";
+import type { SourceProfile } from "./score";
 import { confirmDialog, message } from "./dialogs";
 import { player } from "./player";
 
-export interface Opened { name: string; song: Song; format: string; issues: S.Issue[] }
+/** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` lo usa il Task 12. */
+export interface Opened { name: string; song: Song; format: string; issues: S.Issue[]; source: SourceProfile; opaque?: unknown[] }
 
 export function load(o: Opened) {
   if (player.playing) player.stop();
   player.loop = null;
   if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
   ensureIds(o.song);
-  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, dirty: false, file: { name: o.name, format: o.format, issues: o.issues }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
+  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, dirty: false, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.refresh(true);
   const n = linkTwins(st.song, S.snap);

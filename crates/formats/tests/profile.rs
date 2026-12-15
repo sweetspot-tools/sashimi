@@ -38,3 +38,8 @@ fn unknown_bytes_detect_none() {
     assert!(detect(b"hello world, not a score").is_none());
     assert!(detect(&[24, b'F']).is_none());
 }
+
+#[test]
+fn family_names_are_stable() {
+    assert_eq!([Family::Gp5, Family::Gpx, Family::Gp, Family::Score].map(|f| f.as_str()), ["gp5", "gpx", "gp", "score"]);
+}

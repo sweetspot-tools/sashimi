@@ -1,16 +1,30 @@
 use sashimi_audio::{Clock, Engine, Sound, Voice};
-use sashimi_formats::{MAX_BYTES, model::Opened};
+use sashimi_formats::{Loaded, MAX_BYTES, fsio, profile};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
+/// Where an opened document came from and what can be done with that file.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Source {
+    path: String,
+    format: String,
+    version: String,
+    /// sha256 of the bytes that were read, in hexadecimal.
+    fingerprint: String,
+    identity: Option<String>,
+    read_only: bool,
+}
+
 #[derive(Serialize)]
 struct OpenedFile {
     name: String,
     #[serde(flatten)]
-    document: Opened,
+    document: Loaded,
+    source: Source,
 }
 
 fn read(path: &Path) -> Result<OpenedFile, String> {
@@ -22,8 +36,17 @@ fn read(path: &Path) -> Result<OpenedFile, String> {
     }
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(fail)?;
-    let document = sashimi_formats::open(&bytes)?;
-    Ok(OpenedFile { name, document })
+    let document = sashimi_formats::read(&bytes)?;
+    let id = profile::FormatId { family: document.family, version: document.version.clone() };
+    let source = Source {
+        path: path.to_string_lossy().into_owned(),
+        format: document.family.as_str().into(),
+        version: document.version.clone(),
+        fingerprint: fsio::to_hex(&fsio::fingerprint(&bytes)),
+        identity: document.identity.clone(),
+        read_only: !profile::capabilities(&id).write_same,
+    };
+    Ok(OpenedFile { name, document, source })
 }
 
 /// Opens a dropped file. The source is only ever read.
@@ -39,7 +62,7 @@ fn choose_and_open(app: tauri::AppHandle) -> Result<Option<OpenedFile>, String> 
         .dialog()
         .file()
         .set_title("Apri una tablatura")
-        .add_filter("Tablature", &["gp", "gpx", "gp5"])
+        .add_filter("Tablature", &["score", "gp", "gpx", "gp5"])
         .add_filter("Tutti i file", &["*"])
         .blocking_pick_file();
     match picked {

@@ -4,6 +4,7 @@ import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeas
 import { Payload, copyPayload } from "./clipboard";
 import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
+import type { SourceProfile } from "./score";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
@@ -40,7 +41,7 @@ export const st = {
   dirty: false,
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
   rev: 0,
-  file: null as { name: string; format: string; issues: Issue[] } | null,
+  file: null as { name: string; format: string; issues: Issue[]; source: SourceProfile | null } | null,
   undo: [] as Entry[],
   redo: [] as Entry[],
   /** Contenuto copiato, tipizzato: lo decide la selezione al momento della copia. */

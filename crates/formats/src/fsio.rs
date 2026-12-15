@@ -109,3 +109,19 @@ pub fn write_atomic(
     }
     Ok(fingerprint(bytes))
 }
+
+pub fn to_hex(fp: &Fingerprint) -> String {
+    fp.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `None` unless the text is exactly 64 hexadecimal digits.
+pub fn from_hex(text: &str) -> Option<Fingerprint> {
+    if text.len() != 64 || !text.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(out)
+}

@@ -8,6 +8,18 @@ pub enum Family {
     Score,
 }
 
+impl Family {
+    /// Name used in the interface and in saved preferences.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Family::Gp5 => "gp5",
+            Family::Gpx => "gpx",
+            Family::Gp => "gp",
+            Family::Score => "score",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormatId {
     pub family: Family,
