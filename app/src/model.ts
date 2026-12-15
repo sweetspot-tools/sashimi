@@ -7,6 +7,7 @@ export type Duration = 1 | 2 | 4 | 8 | 16 | 32 | 64;
 export type Slide = "shift" | "legato" | "in" | "out";
 
 import type { OpaqueBlock } from "./opaque";
+import type { ThreadStore } from "./history/comments";
 
 export interface Note {
   id?: string; // identità stabile della nota: la cronologia e i commenti la citano al posto della posizione
@@ -92,6 +93,8 @@ export interface Song {
   tracks: Track[];
   /** Dati della sorgente non interpretati, per un giro di andata e ritorno nello stesso formato. */
   opaque?: OpaqueBlock[];
+  /** Commenti e discussioni: contenuto condiviso del documento, mai musica. Le esportazioni non li ricevono (`stripForExport`). */
+  comments?: ThreadStore;
 }
 
 export const beatTicks = (b: Beat) => {

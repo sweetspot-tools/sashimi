@@ -76,8 +76,11 @@ export function snapshot(song: Song, prev: Song | null): Song {
     return c;
   });
   const opaque = prev?.opaque && same(prev.opaque, song.opaque) ? prev.opaque : song.opaque && copy(song.opaque);
-  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque) return prev;
-  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}) };
+  // un archivio senza thread vale quanto nessun archivio
+  const live = song.comments?.threads.length ? song.comments : undefined;
+  const comments = prev?.comments && same(prev.comments, live) ? prev.comments : live && copy(live);
+  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque && prev.comments === comments) return prev;
+  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}), ...(comments ? { comments } : {}) };
 }
 
 /** Brano modificabile da una fotografia. `now` dev'essere appena stato fotografato: se ne riusa ciò che coincide. */
@@ -94,7 +97,7 @@ export function restore(snap: Song, now: Song): Song {
     return n;
   };
   return {
-    title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw), ...(snap.opaque ? { opaque: copy(snap.opaque) } : {}),
+    title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw), ...(snap.opaque ? { opaque: copy(snap.opaque) } : {}), ...(snap.comments ? { comments: copy(snap.comments) } : {}),
     tracks: snap.tracks.map(t => { const { bars, ...head } = t, n = { ...copy(head), bars: bars.map(b => thaw<Cell>(b)) } as Track; twin.set(n, t); return n; }),
   };
 }

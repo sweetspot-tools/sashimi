@@ -3,7 +3,7 @@ import { clearBeat as opClearBeat, clearMeasureContent, clearRange, crossesSecti
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, copyPayload } from "./clipboard";
 import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
-import { restore, snapshot } from "./snapshot";
+import { restore, same as sameValue, snapshot } from "./snapshot";
 import type { SourceProfile } from "./score";
 import { isDirty } from "./save";
 import type { Experiments, RevisionRecord } from "./experiments/types";
@@ -81,10 +81,13 @@ st.saved = snap;
  */
 export const ex: { original: Song; exp: Experiments; history: RevisionRecord[] } = { original: snap, exp: { groups: [] }, history: [] };
 const anyActive = () => ex.exp.groups.some(g => g.active !== "original");
+/** Lo stesso brano con i commenti dati. */
+const withComments = (s: Song, c: Song["comments"]): Song => { if (s.comments === c) return s; const { comments: _c, ...rest } = s; return c ? { ...rest, comments: c } : rest; };
 const sync = () => {
   if (unidentified(st.song)) ensureIds(st.song); // ogni stato fotografato ha le sue identità: lo stato salvato e quello a cui si torna con l'annulla coincidono
   snap = snapshot(st.song, snap);
-  if (!anyActive()) ex.original = snap;
+  // i commenti sono dell'Originale: con un'alternativa attiva la vista è un'altra, ma una discussione non appartiene a lei
+  if (!anyActive()) ex.original = snap; else if (!sameValue(ex.original.comments, snap.comments)) ex.original = withComments(ex.original, snap.comments);
   return snap;
 };
 /** I gruppi dell'ultimo salvataggio: cambiare solo quale alternativa è attiva non rende il documento da salvare. */
@@ -228,8 +231,10 @@ function swap(from: typeof st.undo, to: typeof st.undo) {
   if (!e) return;
   const now = sync();
   to.push({ song: now, cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label, original: ex.original, exp: ex.exp, history: ex.history });
+  // annullare una modifica musicale non toglie né rimette i commenti: quelli di adesso restano
   ex.original = e.original; ex.exp = e.exp; ex.history = e.history;
   st.song = restore(e.song, st.song);
+  if (now.comments) st.song.comments = structuredClone(now.comments); else delete st.song.comments;
   st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.rev++;
   clamp();
   refresh(true);

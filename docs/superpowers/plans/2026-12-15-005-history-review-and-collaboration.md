@@ -50,7 +50,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Revisions, authors, named milestones, filters | done | `RevisionLog`, `summarize` in `app/src/history/revisions.ts` over the Rust window of plan 003 (`crates/formats/src/history.rs`); clean-close hook is wired in Task 14 |
 | Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts` (changes carry their payload, place and identities so that `applyChanges` in `app/src/history/apply.ts` can replay them atomically); compare view model delivered: `app/src/history/compare.ts` (`chooseLayout`, `marksFor`, `compareOpen`, `playbackPlan`) and the Compare window `app/src/history/compareView.ts`; the buttons that play the comparison are not wired to the Player yet |
 | Revert and dependency expansion | done | `planRevert`, `commitRevert` in `app/src/history/revert.ts` (new revision after a safety revision, visible expansion, atomic refusal); the History panel that calls them is Task 14 and 15; linear undo stays in `state.ts` |
-| Comments and discussion audit | not started | none |
+| Comments and discussion audit | partial | threads, replies, resolve and reopen, edit and removal with audit, anchor status and export stripping delivered in `app/src/history/comments.ts`; `Song.comments` travels in snapshots, is saved in `.score` and validated on read; no panel yet (Task 15), no roles yet (Task 10), no purge and no audit outside the song (Task 15) |
 | Permissions, modes, remote, Keep my version | not started | none; the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
 | `.scorec` packages, validation, trust, reply | not started | none; `crates/formats` reads gp5/gpx/gpif only |
 | Incoming proposals, partial review, conflicts | not started | none |
@@ -250,7 +250,7 @@ export function removeComment(t: Thread, id: Id, by: Author, at: number, owner: 
 export function anchorStatus(t: Thread, song: Song, currentRevision: Id): { found: boolean; removed: boolean; changedSince: Change[] };
 export function stripForExport(song: Song): Song;
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `a thread anchored to a note id survives undo, redo and a paste of the same note` (Review Focus 4: the pasted copy gets a new id and carries no thread).
   - `deleting the anchored note keeps the thread and anchorStatus reports removed: true`.
   - `changed context is reported not relocated`: anchor revision older than current, note edited, `changedSince` has the replace change and the anchor target is unchanged.
@@ -258,10 +258,10 @@ export function stripForExport(song: Song): Song;
   - `owner removal leaves a tombstone audit entry; author removal leaves a delete entry`.
   - `resolve then reopen alternates state and appends audit entries in order`.
   - `stripForExport removes all threads` and the MIDI and score-print entry points receive the stripped song (`expect(exported.comments).toBeUndefined()`).
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- comments` fails: module not found.
-- [ ] **Step 3: Implement the functions above in `app/src/history/comments.ts`.** Threads live in the song and travel in snapshots, so an undo of a musical edit never deletes a comment (comments are not recorded in `st.undo`).
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- comments`.
-- [ ] **Step 5: Commit**: `git add app/src/history/comments.ts app/src/history/comments.test.ts app/src/model.ts app/src/snapshot.ts && git commit -m "feat: anchored comment threads with audit and export exclusion"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- comments` fails: module not found.
+- [x] **Step 3: Implement the functions above in `app/src/history/comments.ts`.** Threads live in the song and travel in snapshots, so an undo of a musical edit never deletes a comment (comments are not recorded in `st.undo`).
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- comments`.
+- [x] **Step 5: Commit**: `git add app/src/history/comments.ts app/src/history/comments.test.ts app/src/model.ts app/src/snapshot.ts && git commit -m "feat: anchored comment threads with audit and export exclusion"`
 
 ### Task 10: Roles, collaboration modes, and semantic authorization (Spec 005 "Whole-composition permissions", "Remote collaboration modes")
 **Files:** Create `app/src/history/permissions.ts`, `app/src/history/permissions.test.ts`

@@ -1,5 +1,6 @@
 // Dove va a finire un salvataggio: una decisione pura sullo stato del documento, senza interfaccia e senza file.
 import { Song } from "./model";
+import { same } from "./snapshot";
 import { SourceProfile } from "./score";
 
 export type SaveOp = "save" | "saveAs" | "saveCopy";
@@ -67,5 +68,5 @@ const sameOpaque = (a: Song, b: Song) => {
  */
 export function isDirty(song: Song, saved: Song | null): boolean {
   if (!saved || song === saved) return false;
-  return song.title !== saved.title || song.artist !== saved.artist || !sameRefs(song.bars, saved.bars) || !sameRefs(song.tracks, saved.tracks) || !sameOpaque(song, saved);
+  return song.title !== saved.title || song.artist !== saved.artist || !sameRefs(song.bars, saved.bars) || !sameRefs(song.tracks, saved.tracks) || !sameOpaque(song, saved) || !same(song.comments, saved.comments);
 }
