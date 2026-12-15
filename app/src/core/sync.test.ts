@@ -1,28 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { makeIdGen, type Id } from "./ids";
-import { rat, type Rat } from "./rational";
+import { build } from "./fixtures";
+import type { Id } from "./ids";
+import { rat } from "./rational";
 import { anchorOccurrences, validateSync } from "./sync";
-import type { Anchor, Measure, Score, SectionDef } from "./types";
 
-const g = makeIdGen("y"), A = "g:A" as Id, B = "g:B" as Id;
-interface Seg { bars: [number, number][]; repeat?: number; anchors?: [string, number, Rat][] }
-/** Una definizione per elemento di `defs`, ognuna usata una volta nell'ordine dato; ogni gruppo ha il suo segmento. */
-function build(defs: Record<string, Seg>[]): Score {
-  const sections: SectionDef[] = defs.map((d, k) => {
-    const segments: SectionDef["segments"] = {};
-    for (const [gid, seg] of Object.entries(d)) {
-      const measures: Measure[] = seg.bars.map(ts => ({ id: g("m"), ts, kind: "ordinary" }));
-      if (seg.repeat) { measures[0].repeatStart = true; measures[measures.length - 1].repeatEnd = seg.repeat; }
-      const anchors: Anchor[] = (seg.anchors ?? []).map(([syncId, bar, offset]) => ({ id: g("a"), syncId, measureId: measures[bar].id, offset }));
-      segments[gid as Id] = { measures, anchors };
-    }
-    return { id: `s:${k}` as Id, name: `S${k}`, state: "editable", revision: 1, segments, content: {}, markers: [] };
-  });
-  return {
-    id: "sc" as Id, tracks: [{ id: "t:A" as Id, name: "A" }, { id: "t:B" as Id, name: "B" }], groups: [{ id: A, trackIds: ["t:A" as Id] }, { id: B, trackIds: ["t:B" as Id] }],
-    sections, arrangement: sections.map((d, k) => ({ id: `i:${k}` as Id, defId: d.id })), tempo: [], markers: [], profile: { strict: false }, revision: 1,
-  };
-}
+const A = "g:A" as Id, B = "g:B" as Id;
 const bars = (n: number, ts: [number, number]) => Array.from({ length: n }, () => ts);
 
 describe("synchronization", () => {

@@ -31,10 +31,10 @@ describe("fromSong", () => {
     const g = s.groups[0];
     expect(defOf("Strofa").segments[g.id].measures[3].repeatEnd).toBe(2);
     expect(defOf("Strofa").segments[g.id].measures[0].repeatStart).toBe(true);
-    const first = s.tempo.find(t => t.segment === s.arrangement[0].id)!;
+    const first = s.tempo.find(t => t.segment === 0)!;
     expect(first.bpm).toBe(108);
     expect(first.offset).toEqual(ZERO);
-    expect(s.tempo.find(t => t.segment === s.arrangement[2].id)!.bpm).toBe(116);
+    expect(s.tempo.find(t => t.segment === 2)!.bpm).toBe(116);
   });
   it("note pitch includes the capo and equals concert pitch", () => {
     const song = demoSong();

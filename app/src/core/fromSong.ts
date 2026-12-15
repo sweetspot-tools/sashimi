@@ -21,7 +21,7 @@ export function fromSong(song: Song, ids = makeIdGen("c")): Score {
     const measures: Measure[] = [], content: SectionDef["content"] = Object.fromEntries(tracks.map(t => [t.id, {}]));
     for (let i = block.from; i <= block.to; i++) {
       const bar = song.bars[i];
-      if (bar.tempo) tempo.push({ id: ids("e"), segment: inst.id, offset: at, bpm: bar.tempo });
+      if (bar.tempo) tempo.push({ id: ids("e"), segment: arrangement.length - 1, offset: at, bpm: bar.tempo, transition: { kind: "step" } });
       at = add(at, rat(barTicks(bar), 4 * Q));
       if (known) continue;
       const m: Measure = { id: ids("m"), ts: [...bar.ts], kind: "ordinary" };

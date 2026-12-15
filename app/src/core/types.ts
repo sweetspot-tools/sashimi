@@ -22,8 +22,8 @@ export interface Anchor { id: Id; syncId: string; measureId: Id; offset: Rat }
 export interface Segment { measures: Measure[]; anchors: Anchor[] }
 export interface SectionMarker { id: Id; offset: Rat; name: string }
 export interface GlobalMarker { id: Id; name: string; position: { segment: Id; offset: Rat } }
-/** Evento di tempo: segmento globale, scostamento razionale dall'ancora iniziale, valore. */
-export interface TempoEvent { id: Id; segment: Id; offset: Rat; bpm: number }
+/** Evento di tempo: indice del segmento globale, scostamento razionale dall'ancora iniziale, valore e transizione. `bpm` sono semiminime al minuto. */
+export interface TempoEvent { id: Id; segment: number; offset: Rat; bpm: number; transition: { kind: "step" } | { kind: "ramp"; toBpm: number } }
 
 export interface Track { id: Id; name: string }
 export interface StructureGroup { id: Id; trackIds: Id[] }
