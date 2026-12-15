@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { Capabilities, SessionFlags, activeAfter, planSave } from "./save";
+import { SourceProfile } from "./score";
+
+const caps = (over: Partial<Capabilities> = {}): Capabilities => ({ detect: true, read: true, preserveUnknown: false, writeSame: true, writeOtherVersion: false, lossAnalysis: true, validateByReread: true, ...over });
+const flags = (over: Partial<SessionFlags> = {}): SessionFlags => ({ lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false, ...over });
+const file = (over: Partial<SourceProfile> = {}): SourceProfile => ({ path: "/m/a.gp5", format: "gp5", version: "5.10", fingerprint: "00".repeat(32), identity: null, readOnly: false, ...over });
+const reader = caps({ writeSame: false, lossAnalysis: false, validateByReread: false });
+
+describe("planSave", () => {
+  it("read_only_source_first_save_becomes_choose_target", () => {
+    const p = planSave("save", file({ readOnly: true }), reader, false, flags());
+    expect(p).toEqual({ kind: "chooseTarget", offer: ["score"] });
+  });
+  it("untitled_save_chooses_target", () => {
+    expect(planSave("save", null, caps(), false, flags())).toEqual({ kind: "chooseTarget", offer: ["score"] });
+  });
+  it("save_writes_associated_format_when_writer_exists", () => {
+    expect(planSave("save", file(), caps(), false, flags())).toEqual({ kind: "write", target: "source" });
+  });
+  it("first_lossy_save_requires_review", () => {
+    expect(planSave("save", file(), caps(), true, flags())).toEqual({ kind: "reviewLoss" });
+  });
+  it("later_lossy_saves_after_acceptance_are_direct", () => {
+    expect(planSave("save", file(), caps(), true, flags({ lossAccepted: true }))).toEqual({ kind: "write", target: "source" });
+  });
+  it("save_as_activates_written_profile", () => {
+    const written = file({ path: "/m/b.score", format: "score", version: "1", identity: "d1" });
+    expect(activeAfter("saveAs", file(), written)).toBe(written);
+    expect(activeAfter("save", file(), written)).toBe(written);
+    expect(planSave("saveAs", file(), caps(), false, flags())).toEqual({ kind: "chooseTarget", offer: ["score", "gp5"] });
+  });
+  it("save_copy_keeps_active_document", () => {
+    const f = file();
+    expect(activeAfter("saveCopy", f, file({ path: "/m/c.score", format: "score" }))).toBe(f);
+    expect(activeAfter("saveCopy", null, file())).toBeNull();
+  });
+  it("external_change_suspends_save", () => {
+    expect(planSave("save", file(), caps(), false, flags({ externalChanged: true }))).toEqual({ kind: "suspended", reason: "externalChange" });
+    // a copy elsewhere is still allowed
+    expect(planSave("saveCopy", file(), caps(), false, flags({ externalChanged: true })).kind).toBe("chooseTarget");
+  });
+  it("locked_read_only_suspends_save_but_not_a_copy", () => {
+    expect(planSave("save", file(), caps(), false, flags({ lockedReadOnly: true }))).toEqual({ kind: "suspended", reason: "lockedReadOnly" });
+    expect(planSave("saveAs", file(), caps(), false, flags({ lockedReadOnly: true })).kind).toBe("chooseTarget");
+  });
+  it("recovery_level_document_can_only_save_as", () => {
+    expect(planSave("save", file(), caps(), false, flags({ recoveryLevel: true }))).toEqual({ kind: "suspended", reason: "recovery" });
+    expect(planSave("saveAs", file(), caps(), false, flags({ recoveryLevel: true })).kind).toBe("chooseTarget");
+  });
+});
