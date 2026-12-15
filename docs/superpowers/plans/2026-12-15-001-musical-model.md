@@ -103,9 +103,10 @@ it("every code has a kind and at least one repair category", () => { for (const 
 - [x] **Step 5: Commit** `git add app/src/core && git commit -m "feat(core): score types, stable ids and diagnostics registry"`
 
 ### Task 3: Adapter from the prototype Song to a Score
+**Evidence:** commit 7a819e3
 **Files:** Create `app/src/core/fromSong.ts`; Test `app/src/core/fromSong.test.ts`
 **Interfaces:** Consumes `Song` (`app/src/model.ts`), `blocks` (`app/src/sections.ts`), `lengthOf`. Produces `fromSong(song: Song, ids?: ReturnType<typeof makeIdGen>): Score`.
-- [ ] **Step 1: Write the failing test** (uses `demoSong()`)
+- [x] **Step 1: Write the failing test** (uses `demoSong()`)
 ```ts
 const s = fromSong(demoSong());
 it("one group holds all five tracks", () => { expect(s.groups).toHaveLength(1); expect(s.groups[0].trackIds).toHaveLength(5); });
@@ -114,10 +115,10 @@ it("linked bars become two instances of one definition", () => { /* song with Ba
 it("measure content length is exact", () => { /* sum lengthOf over bar 0 voice 0 equals rat(1,1) for 4/4 */ });
 it("repeatEnd/ending/tempo carry over", () => { /* bar 7 repeatEnd 2 present as Measure.repeatEnd; tempo 108 becomes TempoEvent at segment 0 offset 0 */ });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/fromSong`
-- [ ] **Step 3: Implement** `fromSong` in `app/src/core/fromSong.ts`: group id for all tracks, one `SectionDef` per distinct `Bar.link` (first occurrence is the definition, later ones only add `SectionInstance`), tied notes map `Note.tie`, `Beat.grace` maps to `{ notated: "before", performed: rat(0) }`, `written = concert = midiOf(track, note)`.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/fromSong.ts app/src/core/fromSong.test.ts && git commit -m "feat(core): lift the prototype song into the core score"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/fromSong`
+- [x] **Step 3: Implement** `fromSong` in `app/src/core/fromSong.ts`: group id for all tracks, one `SectionDef` per distinct `Bar.link` (first occurrence is the definition, later ones only add `SectionInstance`), tied notes map `Note.tie`, `Beat.grace` maps to `{ notated: "before", performed: rat(0) }`, `written = concert = midiOf(track, note)`.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/fromSong.ts app/src/core/fromSong.test.ts && git commit -m "feat(core): lift the prototype song into the core score"`
 
 ### Task 4: Playback clamping of invalid measures in the prototype player
 **Evidence:** `app/src/audio.ts:Player.scheduleBar` (`t < cap` skips late events, `Math.min(d, cap - t)` clamps the ring, nominal length from `barTicks`), `app/src/render.ts` over/under markers ("Battuta con troppe note", "Battuta incompleta"), commit 8d14eae
