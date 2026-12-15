@@ -427,10 +427,11 @@ pub fn fetch(doc: &NativeDoc, r: &mut dyn Remote, why: FetchTrigger) -> io::Resu
 
 ### Task 23: Final-write transaction wiring for external writers
 **Spec sections:** Direct file lifecycle; Adapter capability profiles (validate by re-reading). Consumes the writers delivered by plan 008.
+**Evidence:** commit 1602dcd
 **Files:** Modify `app/src-tauri/src/lib.rs` (`save_document` generalizing `save_score`), `app/src/save.ts`; Test `crates/formats/tests/transaction.rs`
 **Interfaces:** Consumes `write_atomic`, `Capabilities`, `LossReport`. Produces `pub trait Writer { fn serialize(&self, song: &Song) -> Result<Vec<u8>>; fn reread(&self, bytes: &[u8]) -> Result<Song>; }` and `pub fn commit(w: &dyn Writer, song: &Song, dest: &Path, expected: Option<Fingerprint>) -> Result<Fingerprint, WriteError>`.
-- [ ] **Step 1: Write the failing tests**: `reread_mismatch_aborts_and_keeps_destination`; `source_fingerprint_changed_during_transaction_is_not_overwritten`; `success_returns_fingerprint_of_final_destination`.
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement `commit`** using a fake `Writer` in tests; real gp writers register through the same trait in plan 008.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: verified write transaction for all writers`)
+- [x] **Step 1: Write the failing tests**: `reread_mismatch_aborts_and_keeps_destination`; `source_fingerprint_changed_during_transaction_is_not_overwritten`; `success_returns_fingerprint_of_final_destination`.
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement `commit`** using a fake `Writer` in tests; real gp writers register through the same trait in plan 008.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: verified write transaction for all writers`)
