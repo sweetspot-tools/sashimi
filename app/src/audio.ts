@@ -1,8 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { toOccurrences } from "./core/playback";
+import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type BarIds } from "./experiments/anchor";
 import { DRUM_KIT, Note, Q, Song, Track, barTicks, beatTicks } from "./model";
 
 export interface Occurrence { bar: number; start: number; dur: number; spq: number }
+
+/** Come suonerebbe il brano con l'alternativa scelta, e in quali battute (del brano che suona) sta l'ambito dell'esperimento. */
+export interface SwitchPlan { target: Song; scope: { fromBar: number; toBar: number } }
+interface Pending { groupId: string; altId: string; anchor: Anchor; scope: SwitchPlan["scope"]; ids: BarIds }
 
 /** Espande ritornelli e finali in una sequenza lineare di battute con tempi assoluti. */
 export const performance_ = (song: Song): Occurrence[] => toOccurrences(song);
@@ -38,6 +43,13 @@ export class Player {
   onPosition: (bar: number, tick: number, seconds: number) => void = () => {};
   onStop: () => void = () => {};
   onError: (message: string) => void = () => {};
+  /** Il cambio di alternativa in attesa del suo punto sicuro, e perché aspetta. */
+  queued: { groupId: string; altId: string; reason: string } | null = null;
+  /** Chiamata quando il lettore arriva al punto del cambio: chi la riceve attiva l'alternativa e `song()` ne restituisce la vista. */
+  onSwitch: (groupId: string, altId: string) => void = () => {};
+  /** Il brano di destinazione e l'ambito per un cambio. Senza, il cambio vale per tutto il brano e non ne cambia la struttura. */
+  plan: (groupId: string, altId: string) => SwitchPlan | null = () => null;
+  private pending: Pending | null = null;
   private queue: Sound[] = [];
   private seq: Occurrence[] = [];
   private next = 0;
@@ -144,18 +156,53 @@ export class Player {
     return { zero: (a + b) / 2000 - c.time, trip: b - a, delay: c.delay };
   }
 
+  /** L'intervallo di occorrenze che suona: tutto il brano, o il ciclo scelto. */
+  private rangeOf(seq: Occurrence[]): [number, number] {
+    if (!this.loop) return [0, seq.length - 1];
+    const a = seq.findIndex(o => o.bar === this.loop![0]);
+    if (a < 0) return [0, seq.length - 1];
+    let z = a;
+    while (z + 1 < seq.length && seq[z].bar !== this.loop[1]) z++;
+    return [a, z];
+  }
+
+  /**
+   * Cambia l'alternativa attiva. Da fermi è subito e lo fa chi chiama. Durante la riproduzione il cambio aspetta il prossimo punto sicuro
+   * (vedi `safeAnchor`) e `onSwitch` lo applica quando il lettore ci arriva. Un nuovo cambio sostituisce quello in coda.
+   */
+  queueSwitch(groupId: string, altId: string): "immediate" | "queued" {
+    if (!this.playing) { this.pending = null; this.queued = null; return "immediate"; }
+    this.arm(groupId, altId);
+    return "queued";
+  }
+  private arm(groupId: string, altId: string) {
+    const song = this.song(), plan = this.plan(groupId, altId) ?? { target: song, scope: { fromBar: 0, toBar: song.bars.length - 1 } };
+    const target = performance_(plan.target), name = (s: Song) => s.bars.map((b, i) => b.id ?? `#${i}`);
+    const ids: BarIds = { current: name(song), target: name(plan.target) };
+    const structural = !sameShape(this.seq, target, ids);
+    // `next` è la prima occorrenza non ancora mandata al motore: le precedenti non si possono più cambiare
+    const anchor = safeAnchor(this.seq, target, plan.scope, this.next, structural, ids);
+    this.pending = { groupId, altId, anchor, scope: plan.scope, ids };
+    this.queued = { groupId, altId, reason: waitingReason(anchor, structural) };
+  }
+  /** Il lettore è arrivato al punto del cambio: l'alternativa si attiva, il programma restante si ricalcola dal brano nuovo e prosegue dall'occorrenza corrispondente. */
+  private cross() {
+    const p = this.pending!, old = this.seq;
+    this.pending = null; this.queued = null;
+    this.onSwitch(p.groupId, p.altId);
+    this.seq = performance_(this.song());
+    this.range = this.rangeOf(this.seq);
+    const at = targetIndex(old, this.seq, p.scope, p.anchor, p.ids);
+    this.next = at >= 0 ? at : this.next;
+  }
+
   async play(bar: number, tick: number) {
+    const carry = this.pending && { groupId: this.pending.groupId, altId: this.pending.altId };
     this.halt();
     const run = ++this.run, song = this.song();
     this.seq = performance_(song);
-    this.range = [0, this.seq.length - 1];
-    if (this.loop) {
-      const a = this.seq.findIndex(o => o.bar === this.loop![0]);
-      let z = a;
-      while (z + 1 < this.seq.length && this.seq[z].bar !== this.loop[1]) z++;
-      if (a >= 0) this.range = [a, z];
-      if (bar < this.loop[0] || bar > this.loop[1]) { bar = this.loop[0]; tick = 0; }
-    }
+    this.range = this.rangeOf(this.seq);
+    if (this.loop && (bar < this.loop[0] || bar > this.loop[1])) { bar = this.loop[0]; tick = 0; }
     this.next = Math.max(this.range[0], this.seq.findIndex((o, i) => i >= this.range[0] && o.bar === bar));
     if (tick >= barTicks(song.bars[bar])) tick = 0;
     this.playing = true;
@@ -167,6 +214,7 @@ export class Player {
           if (this.loop) this.next = this.range[0];
           else break;
         }
+        if (this.pending && this.pending.anchor.kind !== "stop" && this.next === this.pending.anchor.index) this.cross();
         this.t0 += this.scheduleBar(this.seq[this.next++], this.t0, from);
         from = 0;
       }
@@ -180,6 +228,7 @@ export class Player {
       const voices = new Map(this.queue.map(({ kind, midi, muted }) => [`${kind}${midi}${muted}`, { kind, midi, muted }]));
       if (this.countIn || this.metronome) for (const midi of [0, 1]) voices.set(`click${midi}`, { kind: "click", midi, muted: false });
       this.queue = []; this.sched.length = rest; this.next = first; from = tick;
+      if (carry) this.arm(carry.groupId, carry.altId); // un cambio in coda sopravvive a una ripartenza: il punto si ricalcola dalla nuova posizione
       await engine.wake([...voices.values()]);
       const c = await this.flush();
       if (run !== this.run) return;
@@ -218,8 +267,14 @@ export class Player {
     clearInterval(this.timer);
     if (this.playing) engine.halt();
     this.queue = []; this.sched = [];
+    this.pending = null; this.queued = null;
     this.run++;
     this.playing = false;
   }
-  stop() { this.halt(); this.onStop(); }
+  stop() {
+    const left = this.pending;
+    this.halt();
+    if (left) this.onSwitch(left.groupId, left.altId); // fermo, il cambio in coda è immediato: la Spec lo fa aspettare al più fino all'arresto
+    this.onStop();
+  }
 }

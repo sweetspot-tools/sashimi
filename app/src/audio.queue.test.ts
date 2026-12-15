@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
+
+import { Player, performance_ } from "./audio";
+import { bt, songOf } from "./fixtures";
+import { Song } from "./model";
+import { ensureIds } from "./experiments/ids";
+
+/** 12 battute a 120 bpm, due secondi l'una; il ritornello 4..7 suona due volte. */
+const make = (): Song => {
+  const s = songOf([Array.from({ length: 12 }, () => [[bt(4, "1/0"), bt(4), bt(4), bt(4)]])]);
+  ensureIds(s); s.bars[4].repeatStart = true; s.bars[7].repeatEnd = 2; return s;
+};
+/** il brano con una battuta nuova dopo la battuta 5, dentro il ritornello */
+function inserted(s: Song): Song {
+  const t = structuredClone(s), b = structuredClone(s.bars[5]);
+  b.id = "x-new"; delete b.repeatStart; delete b.repeatEnd;
+  t.bars.splice(6, 0, b); t.tracks[0].bars.splice(6, 0, structuredClone(s.tracks[0].bars[5]));
+  return t;
+}
+const scope = { fromBar: 4, toBar: 7 };
+
+let song: Song, p: Player, switched: { g: string; a: string; next: number }[], bars: number[];
+const internals = () => p as unknown as { next: number; scheduleBar: (o: { bar: number; start: number }, at: number, from: number) => number };
+/** avanza il tempo a piccoli passi, come farebbe il timer della pagina */
+const run = async (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) await vi.advanceTimersByTimeAsync(50); };
+const start = async (from = 0) => { void p.play(from, 0); await vi.advanceTimersByTimeAsync(5); };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("document", { hidden: false });
+  song = make(); switched = []; bars = [];
+  p = new Player(() => song);
+  const real = internals().scheduleBar.bind(p);
+  internals().scheduleBar = (o, at, from) => { if (at > 0) bars.push(o.bar); return real(o, at, from); }; // la prima prova a vuoto, prima del via, è a 0
+  p.onSwitch = (g, a) => { switched.push({ g, a, next: internals().next }); };
+});
+afterEach(() => { p.stop(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("queued switching", () => {
+  it("a stopped player switches immediately and queues nothing", () => {
+    expect(p.queueSwitch("g", "a")).toBe("immediate");
+    expect(p.queued).toBeNull();
+    expect(switched).toEqual([]); // il chiamante applica da sé il cambio immediato
+  });
+
+  it("while playing the switch is queued with its reason and applied at the anchor occurrence", async () => {
+    const target = inserted(song);
+    p.plan = () => ({ target, scope });
+    p.onSwitch = (g, a) => { switched.push({ g, a, next: internals().next }); song = target; }; // il chiamante cambia l'alternativa quando il lettore lo chiede
+    await start();
+    await run(10.5); // si sta suonando la battuta 5, la 6 non è ancora in programma
+    expect(internals().next).toBe(6);
+    expect(p.queueSwitch("g", "a")).toBe("queued");
+    expect(p.queued).toMatchObject({ groupId: "g", altId: "a" });
+    expect(p.queued!.reason).toMatch(/ingresso/i);
+    await run(2); // la prima passata del ritornello finisce: nessun cambio
+    expect(switched).toEqual([]);
+    expect(p.queued).not.toBeNull();
+    await run(4); // la seconda passata comincia alle 16 s
+    expect(switched).toHaveLength(1);
+    expect(switched[0]).toMatchObject({ g: "g", a: "a", next: 8 }); // l'occorrenza 8, non la battuta 4 della prima passata
+    expect(p.queued).toBeNull();
+  });
+
+  it("a second queueSwitch replaces the first, and nothing changes before the anchor", async () => {
+    await start();
+    await run(1);
+    p.queueSwitch("g", "a");
+    p.queueSwitch("g", "b");
+    expect(p.queued).toMatchObject({ groupId: "g", altId: "b" });
+    expect(switched).toEqual([]);
+    await run(3);
+    expect(switched.map(s => s.a)).toEqual(["b"]);
+  });
+
+  it("playback never restarts: scheduled occurrences continue one after the other across a switch", async () => {
+    await start();
+    await run(3);
+    p.queueSwitch("g", "a");
+    await run(14);
+    expect(switched).toHaveLength(1);
+    const expected = performance_(song).map(o => o.bar);
+    expect(bars).toEqual(expected.slice(0, bars.length));
+    expect(bars.length).toBeGreaterThan(6);
+  });
+
+  it("a structural switch resumes at the same pass of the target without a gap or a repeat", async () => {
+    const target = inserted(song), seq = performance_(target);
+    p.plan = () => ({ target, scope });
+    p.onSwitch = (g, a) => { switched.push({ g, a, next: internals().next }); song = target; };
+    await start();
+    await run(10.5);
+    p.queueSwitch("g", "a");
+    await run(8); // oltre l'ingresso alle 16 s
+    // fino all'occorrenza 7 il vecchio brano, poi la seconda passata del nuovo, che parte dalla sua occorrenza 9
+    expect(bars.slice(0, 8)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(bars[8]).toBe(seq[9].bar);
+    expect(bars[9]).toBe(seq[10].bar);
+  });
+
+  it("stop applies a queued switch (the spec waits at most until playback stops) and clears the queue", async () => {
+    await start();
+    await run(1);
+    p.queueSwitch("g", "a");
+    p.stop();
+    expect(p.queued).toBeNull();
+    expect(switched.map(s => s.a)).toEqual(["a"]);
+    await run(5);
+    expect(switched).toHaveLength(1);
+  });
+
+  it("restarting playback does not lose the queued switch", async () => {
+    await start();
+    await run(1);
+    p.queueSwitch("g", "a");
+    void p.play(2, 0); await vi.advanceTimersByTimeAsync(5);
+    await run(3);
+    expect(switched.map(s => s.a)).toEqual(["a"]);
+    expect(p.queued).toBeNull();
+  });
+});

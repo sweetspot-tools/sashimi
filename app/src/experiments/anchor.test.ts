@@ -3,7 +3,7 @@ import { performance_ } from "../audio";
 import { bt, songOf } from "../fixtures";
 import { Song } from "../model";
 import { ensureIds } from "./ids";
-import { safeAnchor, targetIndex, waitingReason } from "./anchor";
+import { safeAnchor, sameShape, targetIndex, waitingReason } from "./anchor";
 
 const make = (n = 12): Song => {
   const s = songOf(Array.from({ length: 1 }, () => Array.from({ length: n }, () => [[bt(4, "1/0"), bt(4), bt(4), bt(4)]])));
@@ -69,6 +69,14 @@ describe("safeAnchor", () => {
   it("without id maps, bars are compared by number", () => {
     const s = make();
     expect(safeAnchor(performance_(s), performance_(s), scope, 3, true)).toEqual({ kind: "measure", index: 3 });
+  });
+});
+
+describe("sameShape", () => {
+  it("is true for the same bars at the same times and false once a bar is inserted", () => {
+    const s = make(), t = inserted(s), ids2 = { current: ids(s), target: ids(t) };
+    expect(sameShape(performance_(s), performance_(structuredClone(s)), { current: ids(s), target: ids(s) })).toBe(true);
+    expect(sameShape(performance_(s), performance_(t), ids2)).toBe(false);
   });
 });
 

@@ -15,6 +15,7 @@ import { drawPanel, followPanel, rollAtPoint } from "./panel";
 import { MENU, openContext } from "./context";
 import { hue, linkedImpact, sections } from "./sections";
 import { performance_ } from "./audio";
+import { applySwitch, switchPlan } from "./experiments/playback";
 import { LOCALE_CONFIG, getLocale, setLocale, t } from "./i18n";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -277,6 +278,8 @@ function drawPlayhead() {
 player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs = seconds; drawPlayhead(); drawClock(); };
 player.onError = message => { st.hint = message; S.refresh(); };
 player.onStop = () => { st.play = null; playBar = -1; S.refresh(); };
+player.plan = switchPlan;
+player.onSwitch = (groupId, altId) => { if (!applySwitch(groupId, altId)) S.refresh(); };
 
 function pick(e: MouseEvent) {
   const at = view.hit(e.clientX, e.clientY);

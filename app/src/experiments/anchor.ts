@@ -19,6 +19,11 @@ function shared(current: Occurrence[], target: Occurrence[], i: number, ids?: Ba
   return !!c && !!t && idOf(ids?.current, c.bar) === idOf(ids?.target, t.bar) && Math.abs(c.start - t.start) < EPS;
 }
 
+/** Le due esecuzioni sono la stessa sequenza di battute negli stessi istanti: il cambio non tocca la struttura. */
+export function sameShape(current: Occurrence[], target: Occurrence[], ids?: BarIds): boolean {
+  return current.length === target.length && current.every((_, i) => shared(current, target, i, ids));
+}
+
 /** Gli ingressi nell'ambito: le occorrenze che suonano la sua prima battuta. `ids` indica quale lista leggere. */
 function entries(list: Occurrence[], firstId: string, map: readonly string[] | undefined): number[] {
   const out: number[] = [];
