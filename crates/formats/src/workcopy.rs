@@ -80,6 +80,10 @@ fn id_of(identity: Option<&str>, path: &Path) -> String {
     };
     to_hex(&fingerprint(text.as_bytes()))[..32].to_string()
 }
+/// Stable identifier of an entry: its identity when it has one, otherwise its path.
+pub fn entry_id(key: &Key) -> String {
+    id_of(key.identity.as_deref(), &key.path)
+}
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }

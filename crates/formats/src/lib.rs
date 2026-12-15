@@ -9,6 +9,7 @@ pub mod model;
 pub mod native;
 pub mod workcopy;
 pub mod profile;
+pub mod quota;
 
 use model::Opened;
 use std::io::{Cursor, Read};
