@@ -317,9 +317,10 @@ it("firstIncompatible is the start of the first mismatching span", () => {});
 
 ### Task 13: Global tempo map on segment coordinates
 **Evidence (partial):** `Bar.tempo` in `app/src/model.ts` and the backward tempo search in `app/src/audio.ts:performance_` give bar-start tempo changes, commit 8d14eae. The unchecked steps cover the spec addressing and diagnostics.
+**Evidence:** commit ac6cc8c
 **Files:** Create `app/src/core/tempo.ts`; Test `app/src/core/tempo.test.ts`
 **Interfaces:** Consumes `Rat`, `anchorOccurrences`. Produces `interface TempoEvent { id: Id; segment: number; offset: Rat; bpm: number; transition: { kind: "step" } | { kind: "ramp"; toBpm: number } }` (`bpm` is quarter notes per minute; `segment` indexes the global segments between consecutive anchor occurrences), `localToGlobal(s: Score, groupId: Id, measureId: Id, local: Rat, instancePath?: Id[]): { segment: number; offset: Rat } | null`, `resolveTempo(segments: { len: Rat }[], events: TempoEvent[], profile): { seconds: number[]; diagnostics: Diagnostic[] }`, `secondsFor(len: Rat, bpmStart: number, bpmEnd?: number): number`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("whole-note segment, 120 bpm then 60 bpm at offset 1/2 lasts 3 s", () => { expect(resolve([{ len: rat(1) }], [e(0, rat(0), 120), e(0, rat(1, 2), 60)]).seconds[0]).toBeCloseTo(3, 9); });
 it("ramp 120 to 60 over one whole note lasts 4*ln(2) s", () => { expect(secondsFor(rat(1), 120, 60)).toBeCloseTo(4 * Math.log(2), 9); });
@@ -328,10 +329,10 @@ it("two events at the same position with different bpm are TEMPO_CONFLICT", () =
 it("an edit initiated from group B local position maps to the same global event as group A", () => { expect(localToGlobal(s, gA, mA, rat(1, 2))).toEqual(localToGlobal(s, gB, mB, rat(1, 2))); });
 it("ids carry no assumption of a single tempo map", () => { expect(e.id).toMatch(/^tempo/); /* map id optional */ });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/tempo`
-- [ ] **Step 3: Implement** in `app/src/core/tempo.ts`; step seconds = `(len * 4) * 60 / bpm`; ramp is linear in bpm over the span with closed form `240 * len / (b1 - b0) * ln(b1 / b0)`; unreachable events are reported, never relocated.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/tempo.ts app/src/core/tempo.test.ts && git commit -m "feat(core): global tempo map on segment coordinates"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/tempo`
+- [x] **Step 3: Implement** in `app/src/core/tempo.ts`; step seconds = `(len * 4) * 60 / bpm`; ramp is linear in bpm over the span with closed form `240 * len / (b1 - b0) * ln(b1 / b0)`; unreachable events are reported, never relocated.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/tempo.ts app/src/core/tempo.test.ts && git commit -m "feat(core): global tempo map on segment coordinates"`
 
 ### Task 14: Compiler to a linear performance plan with reverse mapping
 **Files:** Create `app/src/core/compile.ts`; Test `app/src/core/compile.test.ts`
