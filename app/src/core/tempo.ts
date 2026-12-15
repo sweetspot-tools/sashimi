@@ -48,13 +48,17 @@ export function localToGlobal(s: Score, groupId: Id, measureId: Id, local: Rat, 
   return k < 0 ? null : { segment: k, offset: sub(at, segments[k].start) };
 }
 
+export interface TempoPiece { from: Rat; to: Rat; bpm: number; toBpm?: number }
+export interface TempoMap { seconds: number[]; pieces: TempoPiece[][]; endBpm: number; diagnostics: Diagnostic[] }
+
 /**
- * Secondi per segmento. Il tempo si porta da un segmento al successivo, e parte da 120.
+ * Secondi per segmento, con i tratti a tempo costante o in rampa di ogni segmento.
+ * Il tempo si porta da un segmento al successivo, e parte da 120.
  * Un evento oltre la fine del suo segmento, o in un segmento che non esiste, resta dov'è ed è TEMPO_UNREACHABLE.
  * Due eventi nella stessa posizione con valori diversi sono TEMPO_CONFLICT e vale il primo.
  */
-export function resolveTempo(segments: { len: Rat }[], events: TempoEvent[], profile: ValidationProfile): { seconds: number[]; diagnostics: Diagnostic[] } {
-  const diagnostics: Diagnostic[] = [], seconds = segments.map(() => 0);
+export function resolveTempoMap(segments: { len: Rat }[], events: TempoEvent[], profile: ValidationProfile): TempoMap {
+  const diagnostics: Diagnostic[] = [], seconds = segments.map(() => 0), pieces: TempoPiece[][] = segments.map(() => []);
   const flag = (code: "TEMPO_UNREACHABLE" | "TEMPO_CONFLICT", e: TempoEvent) => diagnostics.push(diag(code, { offset: e.offset }, [e.id], profile));
   let carried = 120;
   segments.forEach((seg, k) => {
@@ -66,7 +70,11 @@ export function resolveTempo(segments: { len: Rat }[], events: TempoEvent[], pro
       valid.push(e);
     }
     let from: Rat = ZERO, cur = { bpm: carried, to: undefined as number | undefined };
-    const close = (until: Rat) => { seconds[k] += secondsFor(sub(until, from), cur.bpm, cur.to); carried = cur.to ?? cur.bpm; };
+    const close = (until: Rat) => {
+      seconds[k] += secondsFor(sub(until, from), cur.bpm, cur.to);
+      pieces[k].push({ from, to: until, bpm: cur.bpm, ...(cur.to !== undefined ? { toBpm: cur.to } : {}) });
+      carried = cur.to ?? cur.bpm;
+    };
     for (const e of valid) {
       if (cmp(e.offset, from) > 0) close(e.offset);
       from = e.offset;
@@ -75,5 +83,22 @@ export function resolveTempo(segments: { len: Rat }[], events: TempoEvent[], pro
     close(seg.len);
   });
   for (const e of events) if (e.segment < 0 || e.segment >= segments.length || !Number.isInteger(e.segment)) flag("TEMPO_UNREACHABLE", e);
+  return { seconds, pieces, endBpm: carried, diagnostics };
+}
+
+export function resolveTempo(segments: { len: Rat }[], events: TempoEvent[], profile: ValidationProfile): { seconds: number[]; diagnostics: Diagnostic[] } {
+  const { seconds, diagnostics } = resolveTempoMap(segments, events, profile);
   return { seconds, diagnostics };
+}
+
+/** Secondi dall'inizio del segmento `k` fino a `offset`. Una rampa è lineare nella posizione. */
+export function secondsInSegment(map: TempoMap, k: number, offset: Rat): number {
+  let total = 0;
+  for (const p of map.pieces[k]) {
+    if (cmp(offset, p.from) <= 0) break;
+    const upTo = cmp(offset, p.to) < 0 ? offset : p.to;
+    const frac = ratNum(sub(upTo, p.from)) / ratNum(sub(p.to, p.from));
+    total += secondsFor(sub(upTo, p.from), p.bpm, p.toBpm === undefined ? undefined : p.bpm + (p.toBpm - p.bpm) * frac);
+  }
+  return total;
 }
