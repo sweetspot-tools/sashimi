@@ -393,17 +393,18 @@ pub fn retained(revs: &[Revision], w: &Window, has_remote: bool, tips_and_merge:
 
 ### Task 21: Detach and owner deletion of version history
 **Spec sections:** Detaching and deleting version history.
+**Evidence:** commit c780815
 **Files:** Create `crates/formats/src/detach.rs`; Test `crates/formats/tests/detach.rs`
 **Interfaces:** Produces
 ```rust
 pub fn detach_local(doc: &NativeDoc, backup: Option<&Path>) -> Result<NativeDoc, String>;      // new identity, no history, no remote
 pub fn owner_delete(doc: &NativeDoc, remote: &mut dyn Remote, backup: &Path) -> Result<NativeDoc, String>;
 ```
-- [ ] **Step 1: Write the failing tests**: `detach_assigns_new_identity_and_keeps_current_state`; `detach_does_not_touch_remote_or_others` (mock `Remote` records zero calls); `owner_delete_removes_remote_revokes_access_then_unversions` (call order asserted); `backup_is_written_before_destruction`; `failure_midway_leaves_original_document` (mock fails at revoke, file unchanged); `reenabling_versioning_starts_unrelated_history` (new root id differs).
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement both functions** over `write_atomic`; the confirmation text states already downloaded copies cannot be recalled.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: detach and delete document history atomically`)
+- [x] **Step 1: Write the failing tests**: `detach_assigns_new_identity_and_keeps_current_state`; `detach_does_not_touch_remote_or_others` (mock `Remote` records zero calls); `owner_delete_removes_remote_revokes_access_then_unversions` (call order asserted); `backup_is_written_before_destruction`; `failure_midway_leaves_original_document` (mock fails at revoke, file unchanged); `reenabling_versioning_starts_unrelated_history` (new root id differs).
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement both functions** over `write_atomic`; the confirmation text states already downloaded copies cannot be recalled.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: detach and delete document history atomically`)
 
 ### Task 22: Remote policy and automatic fetch
 **Spec sections:** Remote behavior. Provider guided connections, invitations and collaborator permissions need a provider decision and are left to plan 005.
