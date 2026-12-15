@@ -68,6 +68,8 @@ st.saved = snap;
 const sync = () => (snap = snapshot(st.song, snap));
 /** Segna come salvato lo stato dato, di norma quello appena fotografato. */
 export const markSaved = (s: Song = snap) => { st.saved = s; };
+/** Il documento non ha un punto salvato: ogni stato è diverso da ciò che c'è su disco (nessuno). */
+export const markUnsaved = () => { st.saved = { title: "", artist: "", bars: [], tracks: [] }; };
 export const refresh = (doc = false) => { if (doc) sync(); if (!st.anchor) st.structural = null; notify(doc); };
 
 export const track = (): Track => st.song.tracks[st.cur.track];

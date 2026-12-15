@@ -6,6 +6,7 @@ import { LossReport, TargetSupport, analyzeLoss, fullSupport } from "./loss";
 import { Capabilities, SaveOp, SessionFlags, activeAfter, ensureExtension, planSave } from "./save";
 import type { OpaqueBlock } from "./opaque";
 import { SourceProfile, serializeScore } from "./score";
+import { docKey, recovery } from "./recoverysession";
 import * as S from "./state";
 import { st } from "./state";
 
@@ -63,7 +64,7 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
     plan = { kind: "write", target: "source" };
   }
   // ciò che si scrive e il punto che si segnerà come salvato sono presi ora: le modifiche fatte durante la scrittura restano non salvate
-  const seen = S.snap, current = serializeScore(st.song);
+  const seen = S.snap, current = serializeScore(st.song), before = docKey();
   try {
     let path: string, expected: string | null, identity: string | null;
     if (plan.kind === "write") ({ path, expected, identity } = { path: file!.path, expected: file!.fingerprint, identity: file!.identity });
@@ -80,6 +81,9 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };
     S.markSaved(seen);
+    // gli stati di recupero seguono il documento: un salvataggio verificato li libera alla chiusura; un nuovo file chiude il vecchio documento
+    await recovery.saved(before);
+    if (docKey() !== before) await recovery.closed(before);
     st.hint = `Salvato in «${base(saved.path)}»`;
     S.refresh();
   } catch (e) {

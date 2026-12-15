@@ -1,5 +1,7 @@
 use sashimi_audio::{Clock, Engine, Sound, Voice};
-use sashimi_formats::{Loaded, MAX_BYTES, fsio, native::OpaqueEntry, profile};
+use sashimi_formats::native::{NativeDoc, OpaqueEntry};
+use sashimi_formats::recovery::{self, Policy, Ring};
+use sashimi_formats::{Loaded, MAX_BYTES, fsio, profile};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -113,6 +115,96 @@ fn choose_save_path(app: tauri::AppHandle, suggested: String) -> Result<Option<S
     }
 }
 
+// Crash recovery: one ring of rotating states per document, kept in the application data area.
+
+struct Rings(std::sync::Mutex<std::collections::HashMap<String, Ring>>);
+
+fn recovery_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("recovery"))
+}
+/// `create` is false for notifications: a document that never captured a state has no ring to settle, and none is made for it.
+fn with_ring(app: &tauri::AppHandle, rings: &Rings, key: &str, create: bool, f: impl FnOnce(&mut Ring) -> std::io::Result<()>) -> Result<(), String> {
+    let mut map = rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?;
+    if !map.contains_key(key) {
+        if !create && !recovery::dir_for(&recovery_root(app)?, key).exists() {
+            return Ok(());
+        }
+        let ring = Ring::open(&recovery::dir_for(&recovery_root(app)?, key), Policy::default()).map_err(|e| e.to_string())?;
+        map.insert(key.to_owned(), ring);
+    }
+    f(map.get_mut(key).expect("just inserted")).map_err(|e| format!("Recupero automatico: {e}"))
+}
+
+#[tauri::command(async)]
+fn recovery_capture(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String, current: String, opaque: Vec<OpaqueEntry>) -> Result<(), String> {
+    let mut doc = NativeDoc::new(sashimi_formats::native::new_identity(&key), current);
+    doc.opaque = opaque;
+    with_ring(&app, &rings, &key, true, |r| r.capture(&doc, std::time::SystemTime::now()))
+}
+
+#[tauri::command(async)]
+fn recovery_saved(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String) -> Result<(), String> {
+    with_ring(&app, &rings, &key, false, |r| r.on_verified_save())
+}
+
+#[tauri::command(async)]
+fn recovery_closed(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String) -> Result<(), String> {
+    with_ring(&app, &rings, &key, false, |r| r.on_closure())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingState {
+    dir: String,
+    n: u64,
+    states: usize,
+    captured_secs: u64,
+    title: String,
+}
+
+/// Documents that left recovery states behind, newest first; also drops what is past its retention.
+#[tauri::command(async)]
+fn recovery_pending(app: tauri::AppHandle) -> Result<Vec<PendingState>, String> {
+    let root = recovery_root(&app)?;
+    let now = std::time::SystemTime::now();
+    if let Ok(dirs) = std::fs::read_dir(&root) {
+        for d in dirs.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
+            if let Ok(mut ring) = Ring::open(&d.path(), Policy::default()) {
+                ring.purge_expired(now);
+            }
+        }
+    }
+    Ok(recovery::scan(&root, Policy::default(), now).into_iter().map(|p| PendingState { dir: p.dir, n: p.n, states: p.states, captured_secs: p.captured_secs, title: p.title }).collect())
+}
+
+#[derive(Serialize)]
+struct RecoveredFile {
+    song: serde_json::Value,
+    opaque: Vec<OpaqueEntry>,
+}
+
+/// The newest state of a document, for the user who chose to recover it.
+#[tauri::command(async)]
+fn recovery_load(app: tauri::AppHandle, dir: String) -> Result<RecoveredFile, String> {
+    if dir.is_empty() || dir.contains(['/', '\\']) || dir.starts_with('.') {
+        return Err("Nome non valido.".into());
+    }
+    let ring = Ring::open(&recovery_root(&app)?.join(&dir), Policy::default()).map_err(|e| e.to_string())?;
+    let slot = ring.pending(std::time::SystemTime::now()).into_iter().next().ok_or("Non c'è più nulla da recuperare.")?;
+    let doc = ring.load(&slot).map_err(|e| e.to_string())?;
+    let song = serde_json::from_str(&doc.current).map_err(|_| "Lo stato recuperato non è leggibile.".to_string())?;
+    Ok(RecoveredFile { song, opaque: doc.opaque })
+}
+
+/// Deletes every state of one document, after the user chose to discard them.
+#[tauri::command(async)]
+fn recovery_discard(app: tauri::AppHandle, rings: tauri::State<Rings>, dir: String) -> Result<(), String> {
+    recovery::discard(&recovery_root(&app)?, &dir).map_err(|e| e.to_string())?;
+    // a ring of this session that pointed at the directory must not write into a path that no longer exists
+    rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?.clear();
+    Ok(())
+}
+
 fn library_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok(dir.join("library.json"))
@@ -190,8 +282,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Engine::default())
+        .manage(Rings(Default::default()))
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_score, choose_save_path, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
+            open_path, choose_and_open, startup_file, save_score, choose_save_path, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
