@@ -124,4 +124,47 @@ describe("runSave", () => {
     expect(c.saved).toEqual([]);
     expect(c.reports[0]).toMatch(/cambiato/);
   });
+  it("a file changed on disk suspends Save and offers the four ways out", async () => {
+    open(native);
+    const offered: string[] = [];
+    const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => { offered.push("asked"); return "copy"; } });
+    await runSave("save", io);
+    expect(offered).toEqual(["asked"]);
+    expect(session.externalChanged).toBe(true);
+    // "copy" saves the user's version beside the file, the file itself is not touched
+    expect(c.chose).toHaveLength(1);
+    expect(c.saved.map(a => a.expected)).toEqual([null]);
+    expect(st.file?.source?.path).toBe(native.path);
+  });
+  it("rejecting reloads the file from disk and leaves the session free again", async () => {
+    open(native);
+    const reloaded: string[] = [];
+    const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => "reject", reload: p => { reloaded.push(p); } });
+    await runSave("save", io);
+    expect(reloaded).toEqual([native.path]);
+    expect(c.saved).toEqual([]);
+  });
+  it("compare and merge are not available yet and write nothing", async () => {
+    open(native);
+    const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => "compare" });
+    await runSave("save", io);
+    expect(c.saved).toEqual([]);
+    expect(c.reports[0]).toMatch(/revisioni/);
+  });
+  it("an unchanged file does not suspend Save", async () => {
+    open(native); edit();
+    const [io, c] = fakeIo({ changed: async () => false });
+    await runSave("save", io);
+    expect(session.externalChanged).toBe(false);
+    expect(c.saved).toHaveLength(1);
+  });
+  it("saving under a new name takes the lock of the new file", async () => {
+    open(external);
+    const locked: string[] = [];
+    const [io] = fakeIo({ lock: async p => { locked.push(p!); return false; } });
+    await runSave("save", io);
+    expect(locked).toEqual(["/m/new.score"]);
+    expect(session.lockedReadOnly).toBe(false);
+  });
 });
+

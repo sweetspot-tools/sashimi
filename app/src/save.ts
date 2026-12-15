@@ -18,6 +18,15 @@ export type SavePlan =
 
 export interface SessionFlags { lossAccepted: boolean; externalChanged: boolean; lockedReadOnly: boolean; recoveryLevel: boolean }
 
+/** Che cosa si può fare quando il file è cambiato fuori da Sashimi mentre era aperto. Confronta e unisci arrivano con il browser delle revisioni. */
+export const EXTERNAL_CHOICES = [
+  ["compare", "Confronta"],
+  ["merge", "Unisci"],
+  ["copy", "Salva una copia del mio lavoro"],
+  ["reject", "Scarta il mio e ricarica il file"],
+] as const;
+export type ExternalChoice = (typeof EXTERNAL_CHOICES)[number][0];
+
 /**
  * Salva sul file di origine solo se esiste uno scrittore per il suo formato e nulla lo vieta.
  * Salva con nome e salva una copia scelgono sempre una destinazione; restano possibili anche quando il salvataggio è sospeso.

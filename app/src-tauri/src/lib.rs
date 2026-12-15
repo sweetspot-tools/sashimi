@@ -1,7 +1,7 @@
 use sashimi_audio::{Clock, Engine, Sound, Voice};
 use sashimi_formats::native::{NativeDoc, OpaqueEntry};
 use sashimi_formats::recovery::{self, Policy, Ring};
-use sashimi_formats::{Loaded, MAX_BYTES, fsio, profile};
+use sashimi_formats::{Loaded, MAX_BYTES, fsio, lock, profile};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -113,6 +113,41 @@ fn choose_save_path(app: tauri::AppHandle, suggested: String) -> Result<Option<S
         Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
         None => Ok(None),
     }
+}
+
+// Single-writer lock of the open `.score` and detection of foreign writes.
+
+#[derive(Default)]
+struct Held(std::sync::Mutex<Option<lock::Lock>>);
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LockState {
+    read_only: bool,
+    holder_pid: u32,
+}
+
+/// Takes the lock of `path`; `None` only lets go of the one held. The previous lock is released first, so reopening the same file works.
+#[tauri::command(async)]
+fn lock_acquire(app: tauri::AppHandle, held: tauri::State<Held>, path: Option<PathBuf>) -> Result<LockState, String> {
+    let mut slot = held.0.lock().map_err(|_| "Il blocco dei file non è disponibile.".to_string())?;
+    *slot = None;
+    let Some(path) = path else { return Ok(LockState { read_only: false, holder_pid: 0 }) };
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("locks");
+    match lock::acquire(&path, &dir).map_err(|e| format!("Blocco del file: {e}"))? {
+        lock::Access::ReadWrite(l) => {
+            *slot = Some(l);
+            Ok(LockState { read_only: false, holder_pid: std::process::id() })
+        }
+        lock::Access::ReadOnly { holder_pid } => Ok(LockState { read_only: true, holder_pid }),
+    }
+}
+
+/// Has the file at `path` stopped having the content `known` (hex fingerprint)?
+#[tauri::command(async)]
+fn changed_on_disk(path: PathBuf, known: String) -> Result<bool, String> {
+    let known = fsio::from_hex(&known).ok_or("L'impronta del file non è valida.")?;
+    lock::changed_on_disk(&path, known).map_err(|e| e.to_string())
 }
 
 // Crash recovery: one ring of rotating states per document, kept in the application data area.
@@ -283,8 +318,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Engine::default())
         .manage(Rings(Default::default()))
+        .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_score, choose_save_path, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
+            open_path, choose_and_open, startup_file, save_score, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

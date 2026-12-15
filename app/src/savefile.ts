@@ -1,9 +1,9 @@
 // Salvare, salvare con nome, salvare una copia: la parte che parla con il disco. Le decisioni sono in `save.ts`.
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { message } from "./dialogs";
+import { choiceDialog, message } from "./dialogs";
 import { LossChoice, reviewLoss } from "./lossdialog";
 import { LossReport, TargetSupport, analyzeLoss, fullSupport } from "./loss";
-import { Capabilities, SaveOp, SessionFlags, activeAfter, ensureExtension, planSave } from "./save";
+import { Capabilities, EXTERNAL_CHOICES, ExternalChoice, SaveOp, SessionFlags, activeAfter, ensureExtension, planSave } from "./save";
 import type { OpaqueBlock } from "./opaque";
 import { SourceProfile, serializeScore } from "./score";
 import { docKey, recovery } from "./recoverysession";
@@ -24,12 +24,50 @@ export interface SaveIo {
   review?(r: LossReport): Promise<LossChoice>;
   /** Che cosa porta il formato del file aperto; `null` se non si sa (nessuno scrittore). */
   target?(file: SourceProfile | null): TargetSupport | null;
+  /** Il file di origine è cambiato sul disco rispetto a quando è stato letto? */
+  changed?(path: string, fingerprint: string): Promise<boolean>;
+  /** Che cosa fare di un cambiamento esterno. */
+  chooseExternal?(): Promise<ExternalChoice | null>;
+  /** Ricarica il file dal disco, scartando il lavoro aperto. */
+  reload?(path: string): void;
+  /** Prende il blocco di un file nuovo; `true` se è già in uso altrove. */
+  lock?(path: string | null): Promise<boolean>;
 }
 const tauriIo: SaveIo = {
   choosePath: suggested => invoke<string | null>("choose_save_path", { suggested }),
   save: a => invoke<SavedInfo>("save_score", a),
   report: (t, x) => void message(t, x),
+  changed: (path, known) => invoke<boolean>("changed_on_disk", { path, known }),
+  chooseExternal: () => choiceDialog<ExternalChoice | "none">("Il file è cambiato",
+    "<p>Dopo che l'hai aperto, il file è stato modificato fuori da Sashimi. Il salvataggio è sospeso per non cancellare quel lavoro.</p>",
+    [["none", "Annulla"], ...EXTERNAL_CHOICES.map(([v, l]) => [v, l] as [ExternalChoice, string])], "none").then(c => (c === "none" ? null : c)),
+  reload: path => reloadFromDisk?.(path),
+  lock: lockFile,
 };
+
+/** Chi sa aprire un file (open.ts) lo registra qui, così il salvataggio non dipende dall'apertura. */
+let reloadFromDisk: ((path: string) => void) | null = null;
+export const onReload = (f: (path: string) => void) => { reloadFromDisk = f; };
+
+/** Prende il blocco del file nativo aperto. Se è già aperto altrove questa sessione è in sola lettura. */
+async function lockFile(path: string | null): Promise<boolean> {
+  const r = await invoke<{ readOnly: boolean; holderPid: number }>("lock_acquire", { path });
+  return r.readOnly;
+}
+export async function holdLock(source: SourceProfile | null, sys: Pick<SaveIo, "lock"> = tauriIo): Promise<void> {
+  session.lockedReadOnly = false;
+  if (!sys.lock) return;
+  // un file che non è nativo non ha blocco: si lascia quello del documento di prima
+  try { session.lockedReadOnly = await sys.lock(source?.format === "score" ? source.path : null); } catch (e) { console.warn("blocco", e); }
+}
+
+/** Il file di origine è cambiato fuori? Si controlla alla ripresa del focus e prima di ogni salvataggio. Una volta rilevato resta finché non si sceglie. */
+export async function checkExternal(sys: Pick<SaveIo, "changed"> = tauriIo): Promise<boolean> {
+  const src = st.file?.source;
+  if (!src || !src.fingerprint || !sys.changed) return session.externalChanged;
+  try { if (await sys.changed(src.path, src.fingerprint)) session.externalChanged = true; } catch (e) { console.warn("controllo del file", e); }
+  return session.externalChanged;
+}
 
 /** I formati di arrivo che si sanno descrivere: oggi solo il nativo, che porta tutto. Gli scrittori del piano 008 aggiungono i loro. */
 export const targetFor = (file: SourceProfile | null): TargetSupport | null => (file?.format === "score" ? fullSupport("score") : null);
@@ -51,10 +89,18 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
   if (!io && !isTauri()) return void message("Salva", "Il salvataggio dei file funziona nell'applicazione, non nel browser.");
   const sys = io ?? tauriIo;
   const file = st.file?.source ?? null;
+  if (op === "save") await checkExternal(sys);
   const target = op === "save" ? (sys.target ?? targetFor)(file) : null;
   const loss = target ? analyzeLoss(st.song, target) : null;
   let plan = planSave(op, file, capsOf(file), loss?.lossy ?? false, session);
-  if (plan.kind === "suspended") return sys.report("Salvataggio sospeso", WHY[plan.reason]);
+  if (plan.kind === "suspended") {
+    if (plan.reason !== "externalChange" || !sys.chooseExternal) return sys.report("Salvataggio sospeso", WHY[plan.reason]);
+    const choice = await sys.chooseExternal();
+    if (choice === "copy") return runSave("saveCopy", io);
+    if (choice === "reject" && file) return sys.reload?.(file.path);
+    if (choice === "compare" || choice === "merge") sys.report("Non ancora disponibile", "Confrontare e unire arrivano con il browser delle revisioni. Per ora puoi salvare una copia del tuo lavoro o ricaricare il file.");
+    return;
+  }
   if (plan.kind === "reviewLoss") {
     const choice = await (sys.review ?? reviewLoss)(loss!);
     if (choice === "cancel") return;
@@ -81,6 +127,7 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };
     S.markSaved(seen);
+    if (written.path !== file?.path) await holdLock(written, sys);
     // gli stati di recupero seguono il documento: un salvataggio verificato li libera alla chiusura; un nuovo file chiude il vecchio documento
     await recovery.saved(before);
     if (docKey() !== before) await recovery.closed(before);

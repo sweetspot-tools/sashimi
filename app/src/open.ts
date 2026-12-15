@@ -10,7 +10,7 @@ import type { SourceProfile } from "./score";
 import type { OpaqueBlock } from "./opaque";
 import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { player } from "./player";
-import { resetSession } from "./savefile";
+import { checkExternal, holdLock, onReload, resetSession } from "./savefile";
 import { docKey, recovery, startRecovery } from "./recoverysession";
 
 /** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
@@ -30,6 +30,7 @@ export function load(o: Opened) {
   const n = linkTwins(st.song, S.snap);
   if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
   S.markSaved();
+  if (isTauri()) void holdLock(o.source);
 }
 
 /** Apre uno stato recuperato dopo una chiusura anomala: un documento senza file, ancora da salvare. */
@@ -82,11 +83,16 @@ async function offerRecovery() {
 export function initOpen() {
   if (!isTauri()) return;
   startRecovery();
+  onReload(path => void run("open_path", { path }));
+  void getCurrentWindow().onFocusChanged(e => {
+    if (!e.payload) return;
+    void checkExternal().then(changed => { if (changed) { st.hint = "Il file è cambiato fuori da Sashimi: il salvataggio è sospeso"; S.refresh(); } });
+  });
   void run("startup_file").then(() => offerRecovery()).catch(e => console.warn("recupero", e));
   // chiudere la finestra con modifiche non salvate chiede conferma, come aprire un altro file
   void getCurrentWindow().onCloseRequested(e => {
     e.preventDefault();
-    const close = () => void recovery.closed(docKey()).then(() => getCurrentWindow().destroy());
+    const close = () => void recovery.closed(docKey()).then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
     guard("Chiudendo Sashimi", "Chiudi lo stesso", close);
   });
   void getCurrentWebview().onDragDropEvent(e => {

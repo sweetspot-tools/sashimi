@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Capabilities, SessionFlags, activeAfter, ensureExtension, isDirty, planSave } from "./save";
+import { Capabilities, EXTERNAL_CHOICES, SessionFlags, activeAfter, ensureExtension, isDirty, planSave } from "./save";
 import { bt, songOf } from "./fixtures";
 import * as S from "./state";
 import { st } from "./state";
@@ -106,5 +106,12 @@ describe("isDirty", () => {
     expect(st.dirty).toBe(true);
     S.undo(); S.undo();
     expect(st.dirty).toBe(true); // before the saved point: different from what is on disk
+  });
+});
+
+describe("external change", () => {
+  it("external_change_offers_compare_merge_copy_or_reject", () => {
+    expect(planSave("save", file(), caps(), false, flags({ externalChanged: true }))).toEqual({ kind: "suspended", reason: "externalChange" });
+    expect(EXTERNAL_CHOICES.map(c => c[0])).toEqual(["compare", "merge", "copy", "reject"]);
   });
 });
