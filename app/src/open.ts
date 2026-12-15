@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import * as S from "./state";
 import { st } from "./state";
 import { Song } from "./model";
+import { linkTwins } from "./sections";
 import { confirmDialog, message } from "./dialogs";
 import { player } from "./player";
 
@@ -16,6 +17,8 @@ export function load(o: Opened) {
   Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, dirty: false, file: { name: o.name, format: o.format, issues: o.issues }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.refresh(true);
+  const n = linkTwins(st.song, S.snap);
+  if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
 }
 
 const guard = (what: string, go: () => void) =>

@@ -1,3 +1,5 @@
+import { Slice, putSlice, takeSlice } from "./clipboard";
+import { Piece, assemble, blocks, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, voiceTicks } from "./model";
 
@@ -26,6 +28,7 @@ export const st = {
   redo: [] as { song: Song; cur: Cursor; label: string }[],
   clip: [] as Beat[],
   clipFrom: null as Track | null,
+  clipAll: null as Slice | null, // tutte le tracce in parallelo; esclude `clip`
   hint: "", // avviso nella riga di stato, fino alla prossima azione
   play: null as { bar: number; tick: number } | null,
 };
@@ -48,10 +51,28 @@ export const beat = (): Beat | undefined => voice()[st.cur.beat];
 export const note = (): Note | undefined => beat()?.notes.find(n => n.s === st.cur.s);
 const full = (bar: number) => voiceTicks(voice(bar)) >= barTicks(st.song.bars[bar]);
 
+/** Domanda all'utente, collegata dall'interfaccia: titolo, testo, pulsante, cosa fare se accetta. */
+export let ask = (_t: string, _x: string, _ok: string, _yes: () => void) => {};
+export const onAsk = (f: typeof ask) => (ask = f);
+
 export function edit(label: string, fn: () => void) {
   const before = sync(), cur = { ...st.cur };
   fn();
-  if (sync() === before) return refresh();
+  tidyLinks(st.song);
+  const after = sync();
+  if (after === before) return refresh();
+  const locked = lockedChange(before, after);
+  if (locked) {
+    // una ripetizione non si cambia da sola: si torna indietro e si propone di sganciarla
+    st.song = restore(before, st.song); st.cur = cur; sync(); clamp(); refresh(true);
+    const at = () => blocks(st.song).filter(b => b.link === locked.link)[locked.nth], b = at(), name = nextName(st.song, locked.name);
+    const orig = blocks(st.song).find(x => x.link === locked.link)!;
+    ask("Questa è una ripetizione", `Le battute ${b.from + 1}–${b.to + 1} ripetono «${locked.name}» delle battute ${orig.from + 1}–${orig.to + 1}: si modificano lì, e la modifica vale per tutte le ripetizioni. Per cambiare solo questa, sganciala: diventa «${name}», una versione a sé.`, `Sgancia come «${name}» e modifica`, () => edit(label, () => { unhook(at().from, name); fn(); }));
+    return;
+  }
+  const also = propagate(st.song, before, after, st.anchor ? [st.cur, st.anchor] : [st.cur]);
+  if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
+  tidyLinks(st.song); sync();
   st.undo.push({ song: before, cur, label });
   if (st.undo.length > 1000) st.undo.shift();
   st.redo = [];
@@ -226,22 +247,51 @@ function removeSelected() {
 }
 export const deleteBeats = () => edit("Elimina movimento", removeSelected);
 export const insertBeat = () => edit("Inserisci movimento", () => { ensureVoice().splice(st.cur.beat, 0, { d: st.dur, notes: [] }); });
-export function copy() { st.clip = JSON.parse(JSON.stringify(selection().map(x => x.b))) as Beat[]; st.clipFrom = JSON.parse(JSON.stringify({ ...track(), bars: [] })) as Track; refresh(); }
+export function copy() { st.clipAll = null; st.clip = JSON.parse(JSON.stringify(selection().map(x => x.b))) as Beat[]; st.clipFrom = JSON.parse(JSON.stringify({ ...track(), bars: [] })) as Track; refresh(); }
 export function cut() { copy(); deleteBeats(); }
+/** Estremi della selezione; senza selezione, il movimento sotto il cursore. */
+const ends = () => [st.anchor ?? st.cur, st.cur].sort((a, c) => a.bar - c.bar || a.beat - c.beat);
+const tickOf = (bar: number, beat: number) => voiceTicks(voice(bar).slice(0, beat));
+/** Copia tutte le tracce e tutte le voci nel tempo coperto dalla selezione. */
+export function copyAll() {
+  const [a, z] = ends(), whole = a.beat === 0 && z.beat >= voice(z.bar).length - 1, from = tickOf(a.bar, a.beat), to = tickOf(z.bar, z.beat + 1);
+  if (!whole && a.bar === z.bar && to <= from) { st.hint = "Seleziona prima qualcosa da copiare"; return refresh(); }
+  st.clipAll = takeSlice(st.song, a.bar, z.bar, whole, from, to);
+  st.clip = [];
+  const n = z.bar - a.bar + 1, m = st.song.tracks.length;
+  st.hint = `Copiat${n > 1 ? "e" : "a"} ${whole ? (n > 1 ? `${n} battute` : "1 battuta") : "la selezione"} di ${m > 1 ? `tutte le ${m} tracce` : "una traccia"}`;
+  refresh();
+}
+/** Porta i movimenti su un'altra traccia; nullo se non ha senso. */
+function adapt(beats: Beat[], from: Track, to: Track): Beat[] | null {
+  if ((from.kind === "drums") !== (to.kind === "drums")) return null;
+  const convert = (from.kind === "keys") !== (to.kind === "keys"), n = to.strings.length;
+  for (const b of beats) {
+    if (convert) {
+      const used: number[] = [];
+      b.notes = b.notes.flatMap(x => { const p = place(midiOf(from, x), to, used, 3); if (!p) return []; used.push(p.s); return [{ ...x, ...p }]; }).sort((a, c) => c.s - a.s);
+    } else b.notes = b.notes.filter(x => x.s < n);
+  }
+  return beats;
+}
+function pasteAll(s: Slice) {
+  edit("Incolla tutte le tracce", () => {
+    const [a] = ends(), end = putSlice(st.song, s, a.bar, tickOf(a.bar, a.beat), adapt, () => addBar(st.song.bars.length));
+    st.anchor = null;
+    let i = voice(end.bar).length - 1;
+    while (i > 0 && tickOf(end.bar, i) >= end.tick - 2) i--;
+    st.cur.bar = end.bar; st.cur.beat = Math.max(0, i);
+  });
+}
 export function paste() {
+  if (st.clipAll) return pasteAll(st.clipAll);
   if (!st.clip.length) return;
   const from = st.clipFrom!, to = track();
   if ((from.kind === "drums") !== (to.kind === "drums")) { st.hint = "Batteria e strumenti intonati non si possono incollare l'una sull'altro"; return refresh(); }
-  const convert = (from.kind === "keys") !== (to.kind === "keys");
   edit("Incolla", () => {
     if (st.anchor) removeSelected();
     let { bar, beat: i } = st.cur;
-    const n = track().strings.length;
-    for (const src of JSON.parse(JSON.stringify(st.clip)) as Beat[]) {
-      if (convert) {
-        const used: number[] = [];
-        src.notes = src.notes.flatMap(x => { const p = place(midiOf(from, x), to, used, 3); if (!p) return []; used.push(p.s); return [{ ...x, ...p }]; }).sort((a, c) => c.s - a.s);
-      } else src.notes = src.notes.filter(x => x.s < n);
+    for (const src of adapt(JSON.parse(JSON.stringify(st.clip)) as Beat[], from, to)!) {
       const size = beatTicks(src);
       // le battute piene si sovrascrivono, mai allungate
       for (;;) {
@@ -263,17 +313,76 @@ export function addBar(at: number) {
   st.song.bars.splice(at, 0, { ts: [...src.ts] as [number, number], key: src.key });
   st.song.tracks.forEach(t => t.bars.splice(at, 0, [[]]));
 }
-export const insertBar = () => edit("Inserisci battuta", () => { addBar(st.cur.bar); st.cur.beat = 0; });
+export const insertBar = (after = false) => edit("Inserisci battuta", () => {
+  const [a, z] = ends();
+  st.cur.bar = after ? z.bar + 1 : a.bar; st.cur.beat = 0; st.anchor = null;
+  addBar(st.cur.bar);
+});
 export const appendBar = () => edit("Aggiungi battuta", () => addBar(st.song.bars.length));
 export function deleteBar() {
-  if (st.song.bars.length < 2) return;
-  edit("Elimina battuta", () => {
-    const [gone] = st.song.bars.splice(st.cur.bar, 1);
-    if (st.cur.bar === 0 && !st.song.bars[0].tempo) st.song.bars[0].tempo = gone.tempo;
-    st.song.tracks.forEach(t => t.bars.splice(st.cur.bar, 1));
+  const [a, z] = ends(), n = Math.min(z.bar - a.bar + 1, st.song.bars.length - 1);
+  if (n < 1) return;
+  edit(n > 1 ? "Elimina battute" : "Elimina battuta", () => {
+    const gone = st.song.bars.splice(a.bar, n);
+    if (a.bar === 0 && !st.song.bars[0].tempo) st.song.bars[0].tempo = gone.reduce((t, b) => b.tempo ?? t, gone[0].tempo);
+    st.song.tracks.forEach(t => t.bars.splice(a.bar, n));
+    st.cur.bar = a.bar;
     st.anchor = null; st.cur.beat = 0;
   });
 }
+
+/** Prima e ultima battuta della sezione che contiene `bar`. */
+export function sectionAt(bar = st.cur.bar): [number, number] {
+  const b = st.song.bars;
+  let a = bar, z = bar;
+  while (a > 0 && !b[a].section) a--;
+  while (z + 1 < b.length && !b[z + 1].section) z++;
+  return [a, z];
+}
+/** Seleziona da una battuta all'altra. Il cursore resta all'inizio: la vista non si sposta e la riproduzione parte da lì. */
+export function selectBars(a: number, z: number) {
+  Object.assign(st.cur, { bar: a, beat: 0 });
+  st.anchor = voice(a).length || z > a ? { bar: z, beat: Math.max(0, voice(z).length - 1) } : null;
+  clamp(); follow(); refresh();
+}
+/** Indice, nell'elenco delle sezioni, di quella che contiene `bar`. */
+export const sectionIndex = (bar = st.cur.bar) => sections(snap).findIndex(x => bar >= x.from && bar <= x.to);
+/** Rimonta il brano; `focus` è la posizione da selezionare alla fine. */
+export function arrange(label: string, pieces: Piece[], focus: number) {
+  if (!pieces.length) return;
+  edit(label, () => {
+    assemble(st.song, pieces);
+    const b = blocks(st.song)[Math.min(focus, pieces.length - 1)];
+    Object.assign(st.cur, { bar: b.from, beat: 0 }); st.anchor = null;
+  });
+}
+export function moveSection(i: number, to: number) {
+  const list: Piece[] = [...sections(snap)], [x] = list.splice(i, 1), at = to > i ? to - 1 : to;
+  if (at !== i) { list.splice(at, 0, x); arrange("Sposta sezione", list, at); }
+}
+/** Aggiunge un'occorrenza collegata della sezione `i`, o una variazione indipendente, nella posizione `to`. */
+export function addSection(i = sectionIndex(), to = i + 1, variation = false) {
+  const list: Piece[] = [...sections(snap)];
+  list.splice(to, 0, { ...list[i], variation });
+  arrange(variation ? "Duplica come variazione" : "Duplica sezione", list, to);
+}
+export function removeSection(i = sectionIndex()) { const list = sections(snap).filter((_, k) => k !== i); arrange("Elimina sezione", list, Math.max(0, Math.min(i, list.length - 1))); }
+function unhook(from: number, name = nextName(st.song, st.song.bars[from].section)) { const b = st.song.bars[from]; delete b.link; b.section = name; }
+/** Sgancia un'occorrenza dalle altre: diventa una nuova versione, con un nome suo. */
+export function detachSection(i = sectionIndex()) { const b = sections(snap)[i]; edit("Sgancia sezione", () => unhook(b.from)); }
+/** Ripetizione in cui si trova il cursore, se c'è: si legge ma si modifica dall'originale. */
+export const lockedHere = (bar = st.cur.bar) => isRepeat(snap, bar);
+export const linkSections = () => edit("Collega sezioni uguali", () => linkTwins(st.song, snap));
+export function renameSection(name: string, i = sectionIndex()) {
+  const b = sections(snap)[i];
+  // il nome è della sezione: cambia in tutte le occorrenze
+  if (name.trim()) edit("Rinomina sezione", () => { for (const x of sections(snap)) if (x.from === b.from || (b.link && x.link === b.link)) st.song.bars[x.from].section = name.trim(); });
+}
+export const duplicateTrack = () => edit("Duplica traccia", () => {
+  const t = JSON.parse(JSON.stringify(track())) as Track;
+  t.name += " (copia)"; t.solo = false;
+  st.song.tracks.splice(++st.cur.track, 0, t);
+});
 
 export function moveBeat(dir: 1 | -1, extend = false) {
   if (extend) st.anchor ??= { bar: st.cur.bar, beat: st.cur.beat };

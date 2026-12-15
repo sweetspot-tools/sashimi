@@ -45,6 +45,7 @@ export interface Bar {
   ts: [number, number];
   key: number; // quinte, -7..7
   section?: string;
+  link?: string; // le sezioni con lo stesso valore sono occorrenze collegate
   tempo?: number;
   repeatStart?: boolean;
   repeatEnd?: number;

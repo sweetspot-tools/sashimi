@@ -2,6 +2,7 @@
 import * as S from "./state";
 import { prefs } from "./state";
 import { byGroup, cmd, commands } from "./commands";
+import { openContext } from "./context";
 import { h } from "./dialogs";
 
 const FAV = "Preferiti";
@@ -133,34 +134,12 @@ export function initCustomize(roots: HTMLElement[]) {
 
 /** Menu del tasto destro su uno strumento. */
 export function toolMenu(id: string, x: number, y: number) {
-  document.querySelector(".menu")?.remove();
-  const el = document.createElement("div"), pin = prefs.pinned.includes(id), hid = prefs.hidden.includes(id), i = pinned().indexOf(id);
-  el.className = "menu ctx"; el.setAttribute("role", "menu");
-  const it = (a: string, l: string, off = false) => `<button type="button" role="menuitem" data-act="${a}"${off ? " disabled" : ""}><i></i><span>${l}</span></button>`;
-  el.innerHTML = `<header>${h(cmd(id).label.replace("…", ""))}</header>${it("pin", pin ? "Togli dai preferiti" : "Fissa tra i preferiti")}${pin ? it("left", "Sposta prima", i < 1) + it("right", "Sposta dopo", i === pinned().length - 1) : ""}${it("hide", hid ? "Mostra nel suo gruppo" : "Nascondi dal suo gruppo")}<hr>${it("all", "Modifica strumenti")}`;
-  document.body.append(el);
-  el.style.left = `${Math.min(x, innerWidth - el.offsetWidth - 8)}px`; el.style.top = `${Math.min(y, innerHeight - el.offsetHeight - 8)}px`;
-  el.querySelector<HTMLElement>("button")!.focus();
-  const close = () => { el.remove(); removeEventListener("pointerdown", out, true); };
-  const out = (e: Event) => { if (!el.contains(e.target as Node)) close(); };
-  addEventListener("pointerdown", out, true);
-  el.onkeydown = e => {
-    const items = [...el.querySelectorAll<HTMLElement>("button:not(:disabled)")], k = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape") close();
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") items[(k + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
-    if (e.key !== "Enter" && e.key !== " ") e.preventDefault();
-    e.stopPropagation();
-  };
-  el.onclick = e => {
-    const a = (e.target as Element).closest<HTMLElement>("[data-act]")?.dataset.act;
-    if (!a) return;
-    close();
-    if (a === "pin") toggle("pinned", id);
-    if (a === "hide") toggle("hidden", id);
-    if (a === "left" || a === "right") prefs.pinned = move(pinned(), i, a === "left" ? -1 : 1);
-    save();
-    if (a === "all") toggleCustomize(); else document.getElementById("score-scroll")!.focus({ preventScroll: true });
-  };
+  const pin = prefs.pinned.includes(id), hid = prefs.hidden.includes(id), i = pinned().indexOf(id), act = (label: string, run: () => void, off = false) => ({ label, off, run: () => { run(); save(); } });
+  openContext(cmd(id).label.replace("…", ""), [
+    act(pin ? "Togli dai preferiti" : "Fissa tra i preferiti", () => toggle("pinned", id)),
+    ...(pin ? [act("Sposta prima", () => { prefs.pinned = move(pinned(), i, -1); }, i < 1), act("Sposta dopo", () => { prefs.pinned = move(pinned(), i, 1); }, i === pinned().length - 1)] : []),
+    act(hid ? "Mostra nel suo gruppo" : "Nascondi dal suo gruppo", () => toggle("hidden", id)), "-", "customize",
+  ], x, y);
 }
 
 let iconOf: (id: string) => string = () => "";

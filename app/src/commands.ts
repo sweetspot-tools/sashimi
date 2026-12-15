@@ -7,6 +7,8 @@ import { player } from "./player";
 import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
+import { openArrange } from "./arrange";
+import { sections } from "./sections";
 import { customizing, toggleCustomize } from "./customize";
 
 export interface Command {
@@ -115,7 +117,8 @@ add("Battuta",
   { id: "double", label: "Doppia stanghetta", text: "‖", on: () => !!bar().double, run: toggleBar("Doppia stanghetta", () => { if (bar().double) delete bar().double; else bar().double = true; }) },
   { id: "segno", label: "Segno", glyph: G.segno, on: () => bar().sign === "segno", run: toggleBar("Segno", () => { if (bar().sign === "segno") delete bar().sign; else bar().sign = "segno"; }) },
   { id: "coda", label: "Coda", glyph: G.coda, on: () => bar().sign === "coda", run: toggleBar("Coda", () => { if (bar().sign === "coda") delete bar().sign; else bar().sign = "coda"; }) },
-  { id: "insBar", label: "Inserisci battuta", text: "+|", key: "Ctrl+Insert", run: S.insertBar },
+  { id: "insBar", label: "Inserisci battuta", text: "+|", key: "Ctrl+Insert", run: () => S.insertBar() },
+  { id: "insBarAfter", label: "Inserisci battuta dopo", text: "|+|", run: () => S.insertBar(true) },
   { id: "delBar", label: "Elimina battuta", text: "−|", key: "Ctrl+Shift+Delete", run: S.deleteBar, off: () => st.song.bars.length < 2 },
   { id: "addBar", label: "Aggiungi battuta alla fine", text: "|+", run: S.appendBar },
 );
@@ -123,16 +126,29 @@ const beatText = (label: string, k: "chord" | "text", hint: string) => () => for
   v => S.edit(label, () => { const b = S.ensureBeat(); if (v.t.trim()) b[k] = v.t.trim(); else delete b[k]; }));
 add("Testo",
   { id: "section", label: "Sezione…", text: "A", key: "Shift+Insert", words: "strofa ritornello intro marker", on: () => !!bar().section, run: () => form("Sezione", [{ id: "t", label: "Nome (vuoto = nessuna)", value: bar().section ?? "" }],
-    v => S.edit("Sezione", () => { if (v.t.trim()) bar().section = v.t.trim(); else delete bar().section; })) },
+    v => (bar().section && v.t.trim() ? S.renameSection(v.t) : S.edit("Sezione", () => { if (v.t.trim()) bar().section = v.t.trim(); else delete bar().section; }))) },
   { id: "chord", label: "Sigla dell'accordo…", text: "Am", key: "a", on: () => !!S.beat()?.chord, run: beatText("Accordo", "chord", "Sigla (vuoto = nessuna)") },
   { id: "text", label: "Testo…", text: "T", key: "t", on: () => !!S.beat()?.text, run: beatText("Testo", "text", "Indicazione (vuoto = nessuna)") },
+);
+const section = () => sections(S.snap)[S.sectionIndex()];
+add("Sezione",
+  { id: "arrange", label: "Montaggio della canzone…", key: "Ctrl+Shift+m", run: () => openArrange(), words: "sezioni struttura ordine blocchi arrangiamento" },
+  { id: "selSection", label: "Seleziona sezione", run: () => S.selectBars(...S.sectionAt()) },
+  { id: "dupSection", label: "Duplica sezione, collegata", run: () => S.addSection(), words: "riusa ripeti occorrenza" },
+  { id: "varSection", label: "Duplica come variazione", run: () => S.addSection(undefined, undefined, true), words: "copia indipendente" },
+  { id: "detachSection", label: "Sgancia sezione (nuova versione)", off: () => !section().link, run: () => S.detachSection() },
+  { id: "delSection", label: "Elimina sezione", off: () => sections(S.snap).length < 2, run: () => S.removeSection() },
+  { id: "renSection", label: "Rinomina sezione…", off: () => !section().name, run: () => form("Sezione", [{ id: "t", label: "Nome", value: section().name ?? "" }], v => S.renameSection(v.t)) },
+  { id: "rmSection", label: "Togli il nome della sezione", off: () => !section().name, run: () => S.edit("Togli sezione", () => { delete st.song.bars[section().from].section; }) },
 );
 add("Modifica",
   { id: "undo", label: "Annulla", text: "↶", key: "Ctrl+z", run: S.undo, off: () => !st.undo.length },
   { id: "redo", label: "Ripeti", text: "↷", key: "Ctrl+Shift+z", run: S.redo, off: () => !st.redo.length },
   { id: "cut", label: "Taglia", text: "✂", key: "Ctrl+x", run: S.cut, off: () => !S.beat() },
   { id: "copy", label: "Copia", text: "⧉", key: "Ctrl+c", run: S.copy, off: () => !S.beat() },
-  { id: "paste", label: "Incolla", text: "📋", key: "Ctrl+v", run: S.paste, off: () => !st.clip.length },
+  { id: "paste", label: "Incolla", text: "📋", key: "Ctrl+v", run: S.paste, off: () => !st.clip.length && !st.clipAll },
+  { id: "copyAll", label: "Copia tutte le tracce", key: "Ctrl+Shift+c", run: S.copyAll, words: "copia speciale multitraccia strumenti parallelo" },
+  { id: "delNote", label: "Elimina", key: "Delete", run: S.removeNote, off: () => !S.beat() },
   { id: "selectBar", label: "Seleziona battuta", key: "Ctrl+b", run: () => { if (!S.voice().length) return; st.anchor = { bar: st.cur.bar, beat: 0 }; st.cur.beat = S.voice().length - 1; S.refresh(); } },
   { id: "selectAll", label: "Seleziona tutta la traccia", key: "Ctrl+a", run: () => { st.anchor = { bar: 0, beat: 0 }; st.cur.bar = st.song.bars.length - 1; st.cur.beat = Math.max(0, S.voice().length - 1); S.refresh(); } },
   { id: "insBeat", label: "Inserisci movimento", key: "Insert", run: S.insertBeat },
@@ -154,9 +170,14 @@ add("Traccia",
   { id: "delTrack", label: "Elimina traccia", off: () => st.song.tracks.length < 2, run: () => S.edit("Elimina traccia", () => { st.song.tracks.splice(st.cur.track, 1); st.cur.beat = 0; st.anchor = null; }) },
   { id: "trackUp", label: "Sposta traccia su", off: () => !st.cur.track, run: () => moveTrackTo(-1) },
   { id: "trackDown", label: "Sposta traccia giù", off: () => st.cur.track >= st.song.tracks.length - 1, run: () => moveTrackTo(1) },
+  { id: "dupTrack", label: "Duplica traccia", run: S.duplicateTrack },
+  { id: "muteTrack", label: "Muto", run: () => mixFlag("mute"), on: () => S.track().mute },
+  { id: "soloTrack", label: "Solo", run: () => mixFlag("solo"), on: () => !!S.track().solo },
+  { id: "showTrack", label: "Mostra nella partitura completa", run: () => mixFlag("visible"), on: () => S.track().visible },
   { id: "prevTrack", label: "Traccia precedente", key: "Ctrl+ArrowUp", run: () => S.moveTrack(-1) },
   { id: "nextTrack", label: "Traccia successiva", key: "Ctrl+ArrowDown", run: () => S.moveTrack(1) },
 );
+function mixFlag(k: "mute" | "solo" | "visible") { const t = S.track(); t[k] = !t[k]; player.mix(); S.refresh(true); }
 function moveTrackTo(d: number) { S.edit("Sposta traccia", () => { const [t] = st.song.tracks.splice(st.cur.track, 1); st.cur.track += d; st.song.tracks.splice(st.cur.track, 0, t); }); }
 const pref = (fn: () => void) => () => { fn(); S.savePrefs(); S.refresh(true); };
 const showAs = (id: string, label: string, v: "both" | "staff" | "tab") => ({ id, label, run: pref(() => (S.track().show = v)), on: () => S.track().show === v, off: () => v !== "staff" && S.track().kind === "keys" });
@@ -194,6 +215,8 @@ add("Suono",
       else { const a = st.anchor?.bar ?? 0, z = st.anchor ? st.cur.bar : st.song.bars.length - 1; player.loop = [Math.min(a, z), Math.max(a, z)]; }
       S.refresh();
     } },
+  { id: "loopSection", label: "Ripeti in loop la sezione", on: () => String(player.loop) === String(S.sectionAt()), run: () => { const r = S.sectionAt(); player.loop = String(player.loop) === String(r) ? null : r; S.refresh(); } },
+  { id: "loopBar", label: "Ripeti in loop la battuta", on: () => String(player.loop) === `${st.cur.bar},${st.cur.bar}`, run: () => { const b = st.cur.bar; player.loop = String(player.loop) === `${b},${b}` ? null : [b, b]; S.refresh(); } },
   { id: "metro", label: "Metronomo", text: "△", key: "F10", run: flag("metronome"), on: () => player.metronome },
   { id: "countIn", label: "Conteggio iniziale", text: "1234", run: flag("countIn"), on: () => player.countIn },
 );

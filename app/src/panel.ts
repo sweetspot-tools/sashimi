@@ -199,6 +199,15 @@ root.addEventListener("pointerdown", e => {
   let bar = 0; while (bar < st.song.bars.length - 1 && barX(bar + 1) <= x) bar++;
   S.sounding(() => hear(midi), () => S.insertAt(bar, Math.min(barTicks(st.song.bars[bar]) - 1, ((x - barX(bar)) / PXQ) * Q), midi));
 });
+/** Nota o battuta sotto il puntatore nel piano roll. */
+export function rollAtPoint(e: MouseEvent): { bar: number; note?: { voice: number; beat: number; s: number } } | null {
+  const t = e.target as Element, grid = t.closest("#rollgrid"), n = t.closest<SVGElement>("[data-n]")?.dataset.n!;
+  if (!grid) return null;
+  if (n) { const [bar, voice, beat, s] = n.split(",").map(Number); return { bar, note: { voice, beat, s } }; }
+  const x = e.clientX - grid.getBoundingClientRect().left;
+  let bar = 0; while (bar < st.song.bars.length - 1 && barX(bar + 1) <= x) bar++;
+  return { bar };
+}
 window.addEventListener("pointermove", e => {
   if (!drag || drag.pointer !== e.pointerId) return;
   const n = S.note(), midi = rowAt(e);

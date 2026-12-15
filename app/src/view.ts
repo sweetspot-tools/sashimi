@@ -30,7 +30,7 @@ export class ScoreView {
   private at = { x: 0, y: 0, w: 0, h: 0 }; // foglio e finestra, in pixel CSS
   private hover: Zone | null = null;
   /** Segni sotto e sopra la musica (cursore, selezione, riproduzione), in coordinate della pagina. */
-  under: (c: CanvasRenderingContext2D) => void = () => {};
+  tint: (c: CanvasRenderingContext2D) => void = () => {};
   over: (c: CanvasRenderingContext2D) => void = () => {};
 
   constructor(private sheet: HTMLElement, private scroller: HTMLElement, private canvas: HTMLCanvasElement) {
@@ -160,7 +160,6 @@ export class ScoreView {
     c.setTransform(D * z, 0, 0, D * z, x0 * D, y0 * D);
     c.textBaseline = "alphabetic";
     c.textRendering = "geometricPrecision";
-    this.under(c);
     const top = -y0 / z, bottom = top + at.h / z;
     if (!this.wide && top < this.headH) this.head.draw(c);
     for (let i = a; i <= b; i++) {
@@ -175,6 +174,8 @@ export class ScoreView {
       this.marksOf(s).ink.draw(c);
       c.translate(0, -s.top);
     }
+    // l'evidenziatore si stende sull'inchiostro: tinge anche il fondo dei tasti e lascia neri i segni
+    c.globalCompositeOperation = "multiply"; this.tint(c); c.globalCompositeOperation = "source-over";
     this.over(c);
     const q = this.hover;
     if (q) { c.fillStyle = "#6140b01f"; c.strokeStyle = "#6140b0"; c.lineWidth = 1; c.beginPath(); c.roundRect(q.x, q.y, q.w, q.h, 3); c.fill(); c.stroke(); }
@@ -222,6 +223,11 @@ export class ScoreView {
     const r = this.scroller.getBoundingClientRect();
     return { x: (clientX - r.left + this.scroller.scrollLeft - this.at.x) / this.z, y: (clientY - r.top + this.scroller.scrollTop - this.at.y) / this.z };
   }
+  /** Coordinate della pagina -> punto dello schermo. */
+  screen(x: number, y: number) {
+    const r = this.scroller.getBoundingClientRect();
+    return { x: x * this.z + r.left - this.scroller.scrollLeft + this.at.x, y: y * this.z + r.top - this.scroller.scrollTop + this.at.y };
+  }
   /** Punto dello schermo -> coordinate della pagina e battuta sottostante. */
   hit(clientX: number, clientY: number): { x: number; y: number; box: Box } | null {
     const { x, y } = this.page(clientX, clientY);
@@ -259,6 +265,11 @@ export class ScoreView {
     return { tick: t, x };
   }
   /** Porta a schermo una battuta. */
+  /** Porta la battuta in cima allo schermo. */
+  showAtTop(track: number, bar: number) {
+    const b = this.box(track, bar);
+    if (b) { this.scrollTo(b.system === 0 ? 0 : this.systems[b.system].top * this.z + this.offset - 8); this.draw(); }
+  }
   reveal(track: number, bar: number) {
     const b = this.box(track, bar);
     if (!b) return;

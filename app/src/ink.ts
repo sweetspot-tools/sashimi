@@ -20,7 +20,7 @@ interface LineStyle { fill?: string; stroke?: string; width?: number; dash?: num
 // nell'ordine in cui si stendono: il fondo dei tasti copre le righe, i testi stanno sopra a tutto
 const LINE = {
   sl: { stroke: "#8d8592", width: 0.8 }, secbox: { fill: "#ece4f7" }, over: { fill: "#cf4a2c14", stroke: "#cf4a2c", width: 1.2, dash: [5, 3] }, under: { stroke: "#d39a2db3", width: 1.2, dash: [5, 3] },
-  thin: { stroke: "#4b4352", width: 1 }, thick: { stroke: BLACK, width: 3.4 }, fill: { fill: BLACK }, ln: { stroke: BLACK, width: 1 }, stem: { stroke: BLACK, width: 1.2 },
+  chain: { stroke: "#4a2d8d", width: 1.3 }, thin: { stroke: "#4b4352", width: 1 }, thick: { stroke: BLACK, width: 3.4 }, fill: { fill: BLACK }, ln: { stroke: BLACK, width: 1 }, stem: { stroke: BLACK, width: 1.2 },
   wave: { stroke: BLACK, width: 1.3 }, dash: { stroke: BLACK, width: 0.9, dash: [4, 3] }, bg: { fill: "#fffdf8" }, bend: { stroke: BLACK, width: 1 },
 } satisfies Record<string, LineStyle>;
 export type LineName = keyof typeof LINE;

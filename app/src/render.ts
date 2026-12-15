@@ -409,6 +409,8 @@ interface Col { x0: number; x1: number; xs: Map<number, number>; lead: number }
 export interface Cols {
   id: number; bars: Bar[]; prev?: Bar; list: Col[]; right: number; head: number; width: number;
   first: boolean; last: boolean; multi: boolean; marks: number; endings: number;
+  /** Battute che aprono la ripetizione di una sezione collegata. */
+  rep: boolean[];
 }
 /** Un rigo, cioè una traccia in un sistema, in coordinate proprie. */
 export interface Strip {
@@ -429,6 +431,8 @@ export function breakSystems(song: Song, ids: number[], width: number): { from: 
   if (colsByKey.size > 4000) colsByKey.clear();
   generation++;
   const multi = ids.length > 1, L = left(multi), out: { from: number; cols: Cols }[] = [], N = song.bars.length;
+  const firstOf = new Map<string, number>();
+  song.bars.forEach((b, i) => { if (b.link && !firstOf.has(b.link)) firstOf.set(b.link, i); });
   const tracksKey = ids.map(i => { const t = song.tracks[i]; return `${t.clef === "P"}${t.capo}/${t.strings}`; }).join(";");
   for (let m = 0; m < N; ) {
     const key = song.bars[m].key, head = 43 + Math.abs(key) * 8 + (m === 0 ? 20 : 0), ms: Metrics[] = [], leads: number[] = [];
@@ -439,7 +443,8 @@ export function breakSystems(song: Song, ids: number[], width: number): { from: 
       ms.push(mt); leads.push(lead); used += natural;
     }
     const last = m + ms.length >= N, prev = song.bars[m - 1], bars = song.bars.slice(m, m + ms.length);
-    const ck = `${width}|${multi}|${m === 0}|${last}|${prev ? uid(prev) : 0}|${ms.map(x => x.id)}|${bars.map(uid)}`;
+    const rep = bars.map((b, i) => !!b.link && firstOf.get(b.link) !== m + i);
+    const ck = `${width}|${multi}|${m === 0}|${last}|${prev ? uid(prev) : 0}|${ms.map(x => x.id)}|${bars.map(uid)}|${rep.map(Number).join("")}`;
     let cols = colsByKey.get(ck);
     if (!cols) {
       const fixed = leads.reduce((a, c) => a + c + 4, 0), flex = used - head - fixed;
@@ -455,7 +460,7 @@ export function breakSystems(song: Song, ids: number[], width: number): { from: 
         return { x0, x1: x, xs, lead: leads[i] };
       });
       colsByKey.set(ck, (cols = {
-        id: ++colIds, bars, prev, list, right: x, head, width, first: m === 0, last, multi,
+        id: ++colIds, bars, prev, list, rep, right: x, head, width, first: m === 0, last, multi,
         marks: bars.some(b => b.section || b.tempo || b.sign) ? 24 : 0, endings: bars.some(b => b.ending) ? 18 : 0,
       }));
     }
@@ -615,11 +620,14 @@ export function drawMarks(cols: Cols, from: number, list: Strip[], tops: number[
     const bar = bars[i];
     out.text("num", r1(c.x0 + (i ? 2 : 4)), r1(t0 + top.numY), String(from + i + 1));
     // le indicazioni vicine al margine destro rientrano nella pagina
-    let mx = Math.min(c.x0 + 2, width - R - (bar.section ? bar.section.length * 7.4 + 24 : 0) - (bar.tempo ? 54 : 0));
+    const tied = bar.section && bar.link ? 14 : 0; // spazio per il segno di sezione collegata
+    let mx = Math.min(c.x0 + 2, width - R - (bar.section ? bar.section.length * 7.4 + 24 + tied : 0) - (bar.tempo ? 54 : 0));
     if (bar.section) {
-      const w = bar.section.length * 7.4 + 14;
-      out.rect("secbox", r1(mx), r1(markY - 13), r1(w), 17); out.text("sec", r1(mx + w / 2), r1(markY), bar.section, "middle");
-      hots.push(hot("section", i, mx, markY - 13, w, 17, "Modifica la sezione"));
+      const w = bar.section.length * 7.4 + 14 + tied;
+      out.rect("secbox", r1(mx), r1(markY - 13), r1(w), 17); out.text("sec", r1(mx + (w + tied) / 2), r1(markY), bar.section, "middle");
+      if (tied && cols.rep[i]) { const x = r1(mx + 6), y = r1(markY - 4.5); out.path("chain", `M${x + 2} ${y - 1}h7v5.5h-7zM${x + 3.5} ${y - 1}v-2a2 2 0 0 1 4 0v2`); }
+      else if (tied) { const x = r1(mx + 6), y = r1(markY - 4.5); out.path("chain", `M${x + 5} ${y - 2.5}H${x + 2.5}a2.5 2.5 0 0 0 0 5H${x + 5}M${x + 6} ${y - 2.5}H${x + 8.5}a2.5 2.5 0 0 1 0 5H${x + 6}M${x + 3.5} ${y}H${x + 7.5}`); }
+      hots.push(hot("section", i, mx, markY - 13, w, 17, cols.rep[i] ? "Ripetizione: si modifica dall'originale, oppure si sgancia" : bar.link ? "Sezione originale: ogni modifica vale anche per le ripetizioni" : "Modifica la sezione"));
       mx += w + 10;
     }
     if (bar.tempo) { out.text("m19", r1(mx), r1(markY), G.met[4]); out.text("tempo", r1(mx + 11), r1(markY), `= ${+bar.tempo.toFixed(2)}`); hots.push(hot("tempo", i, mx - 3, markY - 16, 54, 21, "Modifica la velocità")); mx += 60; }

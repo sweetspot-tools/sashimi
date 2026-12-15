@@ -4,14 +4,16 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { Command, byGroup, cmd, commands, enabled, keyLabel, tip } from "./commands";
-import { h } from "./dialogs";
+import { confirmDialog, h } from "./dialogs";
 import { player } from "./player";
 import { trackDialog } from "./track";
 import { Box, ScoreView } from "./view";
 import { CELL, drawOverview, markOverview, playOverview } from "./overview";
 import { initOpen, load } from "./open";
 import { customizing, fold, initCustomize, paletteHtml as customPalette, resetTools, setIcons, toggleCustomize, toolMenu } from "./customize";
-import { drawPanel, followPanel } from "./panel";
+import { drawPanel, followPanel, rollAtPoint } from "./panel";
+import { MENU, openContext } from "./context";
+import { hue, sections } from "./sections";
 import { performance_ } from "./audio";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -54,9 +56,9 @@ const btns = (...ids: string[]) => ids.map(btn).join("");
 /* ---------- menu ---------- */
 const MENUS: [string, string[]][] = [
   ["File", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
-  ["Modifica", ["undo", "redo", "-", "cut", "copy", "paste", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
-  ["Traccia", ["trackSettings", "-", "newTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
-  ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "-", "insBar", "addBar", "delBar"]],
+  ["Modifica", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
+  ["Traccia", ["trackSettings", "-", "newTrack", "dupTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
+  ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "delBar"]],
   ["Nota", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
   ["Tecniche", byGroup("Tecniche").map(c => c.id)],
   ["Suono", ["play", "playStart", "-", "toStart", "prevBar", "nextBar", "toEnd", "-", "loop", "metro", "countIn"]],
@@ -105,7 +107,9 @@ document.addEventListener("contextmenu", e => {
   if (el.matches("input,textarea")) return;
   e.preventDefault(); // il menu del browser non ha senso dentro l'app
   const b = el.closest<HTMLElement>(".grp [data-cmd]");
-  if (b) { setMenu(-1); toolMenu(b.dataset.cmd!, e.clientX, e.clientY); }
+  setMenu(-1);
+  if (b) return toolMenu(b.dataset.cmd!, e.clientX, e.clientY);
+  if (!document.querySelector("dialog[open]")) contextAt(e, el);
 });
 
 /* ---------- barre ---------- */
@@ -129,11 +133,11 @@ function drawSidebar() {
   let body = "";
   if (tab === "notation") body = paletteHtml();
   if (tab === "song") {
-    const secs = st.song.bars.map((x, i) => ({ x, i })).filter(o => o.x.section);
+    const secs = sections(S.snap).filter(x => x.name);
     body = `<div class="pane">${field("Titolo", `<input data-f="title" value="${h(st.song.title)}">`)}${field("Autore", `<input data-f="artist" value="${h(st.song.artist)}">`)}
       <h3>Battuta ${st.cur.bar + 1}</h3>
       <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">♩ = ${+tempoAt(st.cur.bar).toFixed(2)}</button><span>Sezione</span><button type="button" data-cmd="section">${h(b.section ?? "Nessuna")}</button></div>
-      <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map((o, k) => `<li><button type="button" data-goto="${o.i}" class="${st.cur.bar >= o.i && st.cur.bar < (secs[k + 1]?.i ?? 1e9) ? "sel" : ""}"><span>${h(o.x.section!)}</span><small>batt. ${(secs[k + 1]?.i ?? st.song.bars.length) === o.i + 1 ? o.i + 1 : `${o.i + 1}–${secs[k + 1]?.i ?? st.song.bars.length}`}</small><small class="at">${startOf(o.i)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}</div>`;
+      <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: si modifica dall'originale, oppure si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}${o.nth > 1 ? " locked" : ""}"><span>${o.nth > 1 ? LOCK : ""}<b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></div>`;
   }
   if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}<h3>Cronologia di questa sessione</h3>${st.undo.length ? `<ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol>` : "<p>Nessuna modifica.</p>"}<p class="note">Commenti e proposte ricevute non sono ancora disponibili.</p></div>`;
   const html = `<div class="tabs" role="tablist">${tabs.map(([id, l]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${l}</button>`).join("")}</div><div class="body">${body}</div>`;
@@ -166,8 +170,57 @@ $("sidebar").addEventListener("click", e => {
     const nx = at.find(([a, b]) => a > st.cur.track || (a === st.cur.track && b > st.cur.bar)) ?? at[0];
     if (nx) { Object.assign(st.cur, { track: nx[0], bar: nx[1], beat: 0, voice: 0 }); st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
   }
-  if (g) { st.cur.bar = +g.dataset.goto!; S.moveBar(0); }
+  if (g && !dragged) goSection(+g.dataset.goto!);
+  dragged = false;
 });
+/* Trascinando una sezione dell'elenco la si sposta nel brano; con Ctrl se ne aggiunge una ripetizione. */
+let dragged = false;
+$("sidebar").addEventListener("pointerdown", e => {
+  const el = (e.target as Element).closest<HTMLElement>(".secs [data-goto]");
+  if (!el || e.button) return;
+  const list = el.closest("ul")!, idx = (b: HTMLElement) => sections(S.snap).findIndex(x => x.from === +b.dataset.goto!);
+  const i = idx(el), x0 = e.clientX, y0 = e.clientY, box = el.getBoundingClientRect(), line = document.createElement("i");
+  let ghost: HTMLElement | null = null, to: number | null = null;
+  line.className = "dropline"; dragged = false;
+  const mv = (ev: PointerEvent) => {
+    if (!ghost) {
+      if (Math.abs(ev.clientY - y0) < 5 && Math.abs(ev.clientX - x0) < 5) return;
+      ghost = document.createElement("ul"); ghost.className = "secs ghost secghost"; ghost.append(el.closest("li")!.cloneNode(true)); ghost.style.width = `${box.width}px`;
+      document.body.append(ghost, line); el.classList.add("lifted"); dragged = true;
+    }
+    ghost.style.left = `${box.left}px`; ghost.style.top = `${box.top + ev.clientY - y0}px`;
+    const body = list.closest<HTMLElement>(".body")!, R = body.getBoundingClientRect();
+    if (ev.clientY > R.bottom - 20) body.scrollTop += 8; else if (ev.clientY < R.top + 20) body.scrollTop -= 8;
+    const items = [...list.querySelectorAll<HTMLElement>("[data-goto]")], L = list.getBoundingClientRect();
+    to = null; line.hidden = true;
+    if (ev.clientX < L.left - 40 || ev.clientX > L.right + 40) return;
+    const near = items.map(b => ({ b, r: b.getBoundingClientRect() })).sort((p, q) => Math.abs(p.r.top + p.r.height / 2 - ev.clientY) - Math.abs(q.r.top + q.r.height / 2 - ev.clientY))[0];
+    const after = ev.clientY > near.r.top + near.r.height / 2;
+    to = idx(near.b) + (after ? 1 : 0);
+    line.hidden = false;
+    Object.assign(line.style, { left: `${near.r.left}px`, top: `${(after ? near.r.bottom + 1 : near.r.top - 3)}px`, width: `${near.r.width}px`, height: "3px" });
+  };
+  const end = (ev: PointerEvent) => {
+    removeEventListener("pointermove", mv); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    ghost?.remove(); line.remove(); el.classList.remove("lifted");
+    if (!ghost || ev.type !== "pointerup" || to === null) return;
+    if (ev.ctrlKey) S.addSection(i, to); else S.moveSection(i, to);
+    // si va a vedere dove è finita, nella partitura e nella panoramica
+    lastScroll = here(); view.showAtTop(st.cur.track, st.cur.bar);
+    const cell = $("overview").querySelector<HTMLElement>(`[data-h="${st.cur.bar}"]`), ov = $("overview");
+    if (cell) ov.scrollLeft = Math.max(0, cell.offsetLeft - 330 - 3 * cell.offsetWidth);
+  };
+  addEventListener("pointermove", mv); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+});
+/** Un clic porta alla sezione, due la selezionano. L'elenco può ridisegnarsi tra i due, quindi li si conta qui. */
+let lastSection = { bar: -1, at: 0 };
+function goSection(bar: number) {
+  const now = performance.now(), twice = lastSection.bar === bar && now - lastSection.at < 450;
+  lastSection = { bar: twice ? -1 : bar, at: now };
+  if (twice) return S.selectBars(...S.sectionAt(bar));
+  st.cur.bar = bar;
+  S.moveBar(0);
+}
 const tempoAt = (bar: number) => { for (let i = Math.min(bar, st.song.bars.length - 1); i >= 0; i--) if (st.song.bars[i].tempo) return st.song.bars[i].tempo!; return 120; };
 
 $("toolbar").innerHTML = `${btns("sidebar")}<i class="sep"></i>${btns("undo", "redo")}<i class="sep"></i>${btns("cut", "copy", "paste")}<i class="sep"></i>${seg([["viewTrack", "Traccia"], ["viewScore", "Partitura"]])}${seg([["showStaff", "Note"], ["showBoth", "Note + Tab"], ["showTab", "Tab"]])}<i class="sep"></i>${btns("panel-roll", "panel-instrument", "panel-keyboard")}<span class="grow"></span><button type="button" data-resettools id="resettools" class="txt" hidden>Ripristina</button>${btns("customize")}<i class="sep"></i>${seg([["layWide", "Estesa"], ["layPage", "Pagina"]])}${seg([["profSide", "Laterale"], ["profTop", "Orizzontale"]])}`;
@@ -200,7 +253,24 @@ function cursorAt(b: Box) {
   const at = b.beats.find(x => x.voice === st.cur.voice && x.index === st.cur.beat) ?? b.beats.find(x => x.index === 0);
   return { x: at?.x ?? b.x0 + 20, top: (b.staffTop ?? b.tabTop!) - 8, bottom: boxBottom(b) + 8 };
 }
-view.under = c => {
+const LOCK = `<svg viewBox="0 0 12 12" class="lock" aria-label="bloccata"><path d="M3 5.5h6v5H3zM4.3 5.5V4a1.7 1.7 0 0 1 3.4 0v1.5"/></svg>`;
+S.onAsk(confirmDialog);
+/** Le ripetizioni bloccate hanno un velo grigio, su tutte le tracce. */
+function locks(c: CanvasRenderingContext2D) {
+  const song = S.snap;
+  if (!song.bars.some(b => b.link)) return;
+  const [from, to] = view.visibleBars();
+  c.fillStyle = "#f4f2ef";
+  for (let m = from; m <= to; m++) {
+    if (!S.lockedHere(m)) continue;
+    const at = view.span(m);
+    if (!at) continue;
+    const y = (at[0].staffTop ?? at[0].tabTop!) - 8;
+    c.fillRect(at[0].x0, y, at[0].x1 - at[0].x0, boxBottom(at[1]) + 8 - y);
+  }
+}
+view.tint = c => {
+  locks(c);
   const b = view.box(st.cur.track, st.cur.bar);
   if (!b) return;
   const { top, bottom } = cursorAt(b);
@@ -248,7 +318,7 @@ player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs 
 player.onError = message => { st.hint = message; S.refresh(); };
 player.onStop = () => { st.play = null; playBar = -1; S.refresh(); };
 
-function pick(e: PointerEvent) {
+function pick(e: MouseEvent) {
   const at = view.hit(e.clientX, e.clientY);
   if (!at) return null;
   const { x, y, box: b } = at;
@@ -260,7 +330,53 @@ function pick(e: PointerEvent) {
   else { const bt = t.bars[b.bar][v]?.[near?.index ?? 0]; if (bt?.notes.length && !bt.notes.some(n => n.s === s)) s = bt.notes[0].s; }
   return { track: b.track, bar: b.bar, voice: v, beat: near?.index ?? 0, s: Math.max(0, Math.min(t.strings.length - 1, s)) };
 }
+/** Menu del tasto destro. Fuori dalla selezione il cursore si sposta sul punto cliccato, dentro la selezione resta tutto com'è. */
+function contextAt(e: MouseEvent, el: Element) {
+  const { clientX: x, clientY: y } = e, many = () => !!st.anchor && st.anchor.bar !== st.cur.bar;
+  const inside = (p: { track: number; bar: number; beat?: number }) => {
+    if (!st.anchor || p.track !== st.cur.track) return false;
+    const [a, z] = [st.anchor, st.cur].sort((q, r) => q.bar - r.bar || q.beat - r.beat), past = (q: { bar: number; beat: number }) => p.bar - q.bar || (p.beat === undefined ? 0 : p.beat - q.beat);
+    return past(a) >= 0 && past(z) <= 0;
+  };
+  const goTrack = (track: number) => { if (track === st.cur.track) return; st.cur.track = track; st.anchor = null; S.clamp(); S.follow(); S.refresh(true); };
+  const note = (p: typeof st.cur) => {
+    if (!inside(p)) { const tr = p.track !== st.cur.track; st.anchor = null; lastScroll = here(p); st.cur = { ...p }; S.clamp(); S.follow(); S.refresh(tr); }
+    openContext(st.anchor ? `${S.selection().length} movimenti selezionati` : `Battuta ${p.bar + 1}`, MENU.note(many()), x, y);
+  };
+  // la battuta si seleziona: si vede su che cosa agisce il menu
+  const bar = (track: number, m: number) => {
+    if (!inside({ track, bar: m })) { goTrack(track); lastScroll = here({ track, bar: m }); S.selectBars(m, m); }
+    const n = many() ? Math.abs(st.anchor!.bar - st.cur.bar) + 1 : 1;
+    openContext(n > 1 ? `${n} battute selezionate` : `Battuta ${m + 1}`, MENU.bar(n > 1), x, y);
+  };
+  const section = (m: number) => { const r = S.sectionAt(m); S.selectBars(...r); openContext(`Sezione ${st.song.bars[r[0]].section ?? ""}`, MENU.section(), x, y); };
+
+  if (el.closest("#score-scroll")) {
+    if (e.button !== 2) { // tasto Menu della tastiera
+      const b = view.box(st.cur.track, st.cur.bar);
+      if (!b) return;
+      const c = cursorAt(b), at = view.screen(c.x + 12, c.top + 20);
+      return openContext(`Battuta ${st.cur.bar + 1}`, MENU.note(many()), at.x, at.y);
+    }
+    const q = view.zone(x, y);
+    if (q?.cmd === "section") return section(q.bar);
+    const p = pick(e), at = view.hit(x, y);
+    if (!p || !at) return;
+    const near = at.box.beats.find(b => b.voice === p.voice && b.index === p.beat), top = (at.box.staffTop ?? at.box.tabTop!) - 14;
+    const onBeat = near && Math.abs(near.x - at.x) < 14 && at.y > top && at.y < boxBottom(at.box) + 12 && p.beat < (st.song.tracks[p.track].bars[p.bar][p.voice]?.length ?? 0);
+    return onBeat && !(q && !q.at) ? note(p) : bar(p.track, p.bar);
+  }
+  const roll = rollAtPoint(e);
+  if (roll) return roll.note ? note({ track: st.cur.track, bar: roll.bar, ...roll.note }) : bar(st.cur.track, roll.bar);
+  const goto = el.closest<HTMLElement>("[data-goto]"), sec = el.closest<HTMLElement>(".ovsec"), head = el.closest<HTMLElement>("[data-track]"), cells = el.closest<HTMLElement>(".cells"), num = el.closest<HTMLElement>("[data-h]");
+  if (goto) return section(+goto.dataset.goto!);
+  if (sec) return section(+sec.dataset.bar!);
+  if (head) { goTrack(+head.dataset.track!); return openContext(S.track().name, MENU.track(), x, y); }
+  if (cells) return bar(+cells.dataset.t!, Math.min(st.song.bars.length - 1, Math.floor((x - cells.getBoundingClientRect().left) / CELL)));
+  if (num) bar(st.cur.track, +num.dataset.h!);
+}
 let drag: { bar: number; beat: number; track: number } | null = null;
+let lastPress = { bar: -1, at: 0, x: 0, y: 0 };
 scroller.addEventListener("pointerdown", e => {
   if (e.target !== scroller && e.target !== scoreEl) return;
   if (e.target === scroller && e.offsetX > scroller.clientWidth) return; // barra di scorrimento
@@ -278,6 +394,10 @@ scroller.addEventListener("pointerdown", e => {
   const p = pick(e);
   if (!p || e.button) return;
   const tr = p.track !== st.cur.track;
+  // doppio clic in una battuta: si seleziona tutta
+  const twice = !e.shiftKey && !tr && lastPress.bar === p.bar && e.timeStamp - lastPress.at < 400 && Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 8;
+  lastPress = { bar: twice ? -1 : p.bar, at: e.timeStamp, x: e.clientX, y: e.clientY };
+  if (twice) return S.selectBars(p.bar, p.bar);
   if (e.shiftKey && !tr) st.anchor ??= { bar: st.cur.bar, beat: st.cur.beat }; else st.anchor = null;
   lastScroll = here(p);
   st.cur = p; S.follow(); drag = p;
@@ -449,6 +569,8 @@ function refreshUi(doc: boolean) {
   put("zoomv", `${prefs.zoom}%`);
   const t = S.track(), n = S.note(), sel = st.anchor ? S.selection().length : 0, used = voiceTicks(S.voice()), cap = barTicks(st.song.bars[st.cur.bar]);
   let sec = ""; for (let i = st.cur.bar; i >= 0 && !sec; i--) sec = st.song.bars[i].section ?? "";
+  const rep = S.lockedHere();
+  if (rep) { const o = sections(S.snap).find(x => x.from === rep.from)!; sec = `${sec} ${o.nth}/${o.count}, ripetizione bloccata`; }
   put("statusline", [t.name, sec, `Battuta ${st.cur.bar + 1} di ${st.song.bars.length}`, `Voce ${st.cur.voice + 1}`, !fretted(t) ? "" : `Corda ${st.cur.s + 1} (${pitchName(t.strings[st.cur.s])})`, n ? (fretted(t) ? `Tasto ${n.f}, ` : "") + S.noteName(t, t.strings[n.s] + t.capo + n.f) : "", sel ? `${sel} movimenti selezionati` : ""]
     .filter(Boolean).map(x => `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));
   st.hint = "";
