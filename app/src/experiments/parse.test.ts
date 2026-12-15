@@ -43,9 +43,19 @@ describe("parseExperiments", () => {
     const g = group({ alternatives: [alt("a", "A", { source: "b" }), alt("b", "B", { source: "a" })] });
     expect(bad(doc(g))).toMatch(/g1.*cicl|cycl/i);
   });
-  it("rejects an alternative derived from itself or from an unknown one", () => {
-    bad(doc(group({ alternatives: [alt("a", "A", { source: "a" })] })));
-    bad(doc(group({ alternatives: [alt("a", "A", { source: "zz" })] })));
+  it("rejects an alternative derived from itself", () => bad(doc(group({ alternatives: [alt("a", "A", { source: "a" })] }))));
+  it("keeps a source that names a removed alternative as provenance text", () => {
+    expect(parseExperiments(doc(group({ alternatives: [alt("b", "B", { source: "gone" })] })), song).ok).toBe(true);
+  });
+  it("checks the optional label counter and track heads", () => {
+    expect(parseExperiments(doc(group({ issued: 3 })), song).ok).toBe(true);
+    bad(doc(group({ issued: -1 }))); bad(doc(group({ issued: 1.5 }))); bad(doc(group({ issued: "x" as never })));
+    const heads = Object.fromEntries(song.tracks.map(t => [t.id, { name: t.name }]));
+    const g = group(); g.base.heads = heads;
+    expect(parseExperiments(doc(g), song).ok).toBe(true);
+    const h = group(); h.base.heads = { ...heads, zz: { name: "x" } }; bad(doc(h));
+    const i = group(); i.base.heads = { [song.tracks[0].id]: "x" as never }; bad(doc(i));
+    const j = group(); j.base.heads = JSON.parse(`{"__proto__":{"x":1}}`); bad(doc(j));
   });
   it("rejects scope bars missing from the base", () => {
     bad(doc(group({ scope: { kind: "range", fromBar: "nope", toBar: song.bars[1].id!, tracks: "all" } })));

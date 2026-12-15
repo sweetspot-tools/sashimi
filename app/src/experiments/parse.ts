@@ -9,10 +9,10 @@ export function labelAt(i: number): string {
   for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
   return s;
 }
-const indexOfLabel = (l: string) => [...l].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+export const labelIndex = (l: string) => [...l].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
 
-/** L'etichetta che segue la più alta mai usata nel gruppo: toglierne una non fa riusare le sue lettere. */
-export const nextLabel = (g: Group): string => labelAt(g.alternatives.reduce((m, a) => Math.max(m, indexOfLabel(a.label)), -1) + 1);
+/** L'etichetta che segue la più alta data nel gruppo, anche a un'alternativa poi tolta: le lettere di una tolta non si riusano. */
+export const nextLabel = (g: Group): string => labelAt(Math.max(g.issued ?? 0, g.alternatives.reduce((m, a) => Math.max(m, labelIndex(a.label)), -1) + 1));
 
 // Soglie di difesa contro dati ostili, non limiti del prodotto: un documento onesto non le raggiunge mai.
 // Il numero di alternative non ha un massimo di prodotto (Spec 004); questa è solo la cintura contro un file costruito per esaurire la memoria.
@@ -21,6 +21,7 @@ export const MAX_GROUPS = 10_000;
 const MAX_VOICES = 8, MAX_BEATS = 4096, MAX_NOTES = 64, MAX_LABEL = 6;
 
 class Bad extends Error {}
+type Rec = Record<string, unknown>;
 const fail = (where: string, why: string): never => { throw new Bad(`${where}: ${why}`); };
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const isInt = (x: unknown, min = -Infinity, max = Infinity): x is number => typeof x === "number" && Number.isInteger(x) && x >= min && x <= max;
@@ -90,6 +91,11 @@ function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
     checkCells(`${where} base battuta ${id}`, (base.cells as Record<string, unknown>)[id], trackOrder as string[]);
   }
   for (const id of Object.keys(base.cells)) if (!baseBars.has(id)) fail(where, `celle di una battuta assente dalla base: ${id}`);
+  if (base.heads !== undefined) {
+    if (!isObj(base.heads)) fail(where, "proprietà delle tracce non valide");
+    checkKeys(where, base.heads as Rec);
+    for (const [t, h] of Object.entries(base.heads as Rec)) { if (!tracks.has(t) || !isObj(h)) fail(where, `proprietà di una traccia assente dalla base: ${t}`); checkKeys(where, h as Rec); }
+  }
 
   // ambito
   const sc = g.scope as Scope | undefined;
@@ -124,14 +130,15 @@ function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
     if (!isStr(a.source)) fail(`${where} alternativa ${a.label}`, "origine non valida");
     source.set(a.id, a.source as string);
   }
-  for (const [id, s] of source) if (s !== "original" && !ids.has(s)) fail(where, `alternativa ${id} derivata da una assente: ${s}`);
-  for (const id of source.keys()) { // ogni catena deve arrivare all'Originale
+  // Un'origine che non è più nel gruppo è un'alternativa tolta: resta come testo di provenienza e non è un errore.
+  for (const id of source.keys()) { // la catena termina all'Originale o a un'alternativa tolta, mai in un giro
     let cur = id, steps = 0;
-    while (cur !== "original") { if (++steps > source.size) fail(where, `catena di derivazione ciclica da ${id}`); cur = source.get(cur)!; }
+    while (cur !== "original" && source.has(cur)) { if (++steps > source.size) fail(where, `catena di derivazione ciclica da ${id}`); cur = source.get(cur)!; }
   }
   for (const a of alts as Alternative[]) checkAlternative(where, a, baseBars, [...tracks]);
   if (g.active !== "original" && !(typeof g.active === "string" && ids.has(g.active))) fail(where, "alternativa attiva assente dal gruppo");
   if (g.olderOriginal !== undefined && typeof g.olderOriginal !== "boolean") fail(where, "olderOriginal non valido");
+  if (g.issued !== undefined && !isInt(g.issued, 0, 1_000_000)) fail(where, "contatore delle etichette non valido");
 }
 
 function checkAlternative(gw: string, a: Alternative, baseBars: Map<string, Bar>, tracks: string[]) {

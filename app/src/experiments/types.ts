@@ -26,10 +26,16 @@ export interface Alternative {
 }
 
 /** La fotografia dell'Originale a cui le modifiche del gruppo sono riferite. */
-export interface BaseSnapshot { revision: string; bars: Bar[]; cells: Record<BarId, Record<TrackId, Beat[][]>>; trackOrder: TrackId[] }
+export interface BaseSnapshot {
+  revision: string; bars: Bar[]; cells: Record<BarId, Record<TrackId, Beat[][]>>; trackOrder: TrackId[];
+  /** Proprietà di ogni traccia (nome, corde, volume...) al momento della base: senza le celle, perché quelle sono in `cells`. */
+  heads?: Record<TrackId, Record<string, unknown>>;
+}
 
 export interface Group {
   id: string; name: string; scope: Scope; base: BaseSnapshot; alternatives: Alternative[];
   active: string | "original"; olderOriginal?: boolean;
+  /** Quante etichette il gruppo ha già dato: una etichetta di un'alternativa tolta non si riassegna. */
+  issued?: number;
 }
 export interface Experiments { groups: Group[] }

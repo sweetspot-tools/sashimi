@@ -149,7 +149,7 @@ export function shapeError(song: unknown): string | null {
   return null;
 }
 
-const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+export const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, "0");
 /** Dà un'identità a ogni battuta e traccia che non ne ha. Una copia che porta l'identità di un'altra ne riceve una nuova: la prima in ordine la tiene. */
 export function ensureIds(song: Song) {
   for (const list of [song.bars, song.tracks] as { id?: string }[][]) {
