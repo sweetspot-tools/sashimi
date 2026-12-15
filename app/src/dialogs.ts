@@ -2,6 +2,8 @@ import { commands, enabled, keyLabel, tip } from "./commands";
 
 export interface Field { id: string; label: string; value: string; type?: "text" | "number"; min?: number; max?: number; options?: [string, string][] }
 const dlg = () => document.getElementById("dialog") as HTMLDialogElement;
+/** La finestra condivisa, per chi la compone da sé. */
+export const dialogHost = dlg;
 export const h = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const back = () => document.getElementById("score-scroll")!.focus({ preventScroll: true });
 

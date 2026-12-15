@@ -281,7 +281,14 @@ asynchronous remotes remain functional without a live service.
 
 ## Remaining design work
 
-- Prototype overlaid and side-by-side semantic comparison.
+- Prototype overlaid and side-by-side semantic comparison. **Done (2026-12-15).** Both layouts were built on the same `Change[]`
+  (`app/src/history/compare.ts`, `compareView.ts`, Playwright `app/e2e/compare.mjs`, screenshots from that run in
+  `docs/specs/evidence/005-compare-overlay.png` and `005-compare-side-by-side.png`: the demo song after a one-note edit in bar 2). Decision: keep both. The overlay is the default for
+  edits that leave the structure alone (notes, rhythm, techniques, text, tempo); side-by-side is chosen when measures are inserted
+  or removed, a section moves, the meter changes, repeats or endings differ, or a track is added or removed. The user can switch
+  either way. Every change carries a glyph and a word (`+ added`, `− removed`, `~ changed`, `↦ moved`); colour only reinforces it.
+  The overlay draws the marks of both sides on the new score, because the structure is the same. Side-by-side scrolls the two
+  scores in proportion, which is enough while the two sides have similar length; aligning by bar is future work.
 - Define compact History and Changes received information architecture.
 - Specify dependency expansion for partial acceptance and revert.
 - Define signing-key lifecycle and trust presentation.

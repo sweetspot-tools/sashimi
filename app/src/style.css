@@ -2147,3 +2147,171 @@ dialog.montage {
 .exp-list button:disabled { color: var(--muted); cursor: default; }
 .exp-list button.action.first { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; padding-top: 7px; }
 .exp-square.queued::after { content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--salmon); border: 1px solid var(--raise); }
+
+/* ---------- confronto tra due stati (history/compareView.ts) ---------- */
+dialog.compare {
+  width: min(1280px, 96vw);
+  height: min(860px, 92vh);
+  padding: 14px 16px;
+  box-sizing: border-box;
+}
+
+dialog.compare[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compare header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.compare header h2 {
+  margin: 0;
+}
+
+.compare header>span {
+  color: var(--muted);
+  flex: 1;
+}
+
+.cmp-switch {
+  display: flex;
+  gap: 2px;
+}
+
+.compare button[aria-pressed="true"] {
+  background: var(--on);
+}
+
+.cmp-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+
+.cmp-panes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.cmp-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cmp-pane h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cmp-stage {
+  flex: 1;
+  min-height: 0;
+  contain: strict;
+  position: relative;
+  background: var(--desk);
+  overflow: hidden;
+}
+
+.cmp-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+
+.cmp-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-anchor: none;
+  overflow: auto;
+  padding: 18px 24px;
+}
+
+.cmp-sheet {
+  margin: 0 auto;
+}
+
+.compare aside {
+  width: 290px;
+  flex: none;
+  overflow: auto;
+}
+
+.cmp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cmp-list button {
+  width: 100%;
+  text-align: left;
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+
+.cmp-list small {
+  display: block;
+  color: var(--muted);
+}
+
+.cmp-m {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.cmp-m.added {
+  background: #2e7d32;
+}
+
+.cmp-m.removed {
+  background: #b3261e;
+}
+
+.cmp-m.changed {
+  background: #8a5a00;
+}
+
+.cmp-m.moved {
+  background: #1e5fb4;
+}
+
+.cmp-legend,
+.cmp-none {
+  margin: 0;
+  color: var(--muted);
+}
+
+.compare button {
+  padding: 5px 11px;
+  border-radius: 6px;
+  background: var(--hover);
+  white-space: nowrap;
+}
+
+.compare button:hover {
+  background: var(--on);
+}
+
+.compare .cmp-list button {
+  white-space: normal;
+}

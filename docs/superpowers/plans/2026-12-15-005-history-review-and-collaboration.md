@@ -48,7 +48,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Review tab container | partial | `TABS` entry "review" in `app/src/main.ts`; shows only file issues and the placeholder "Commenti e proposte ricevute non sono ancora disponibili" |
 | Stable identities for notes, beats, bars, tracks | done | `Bar.id`, `Track.id`, `Beat.id`, `Note.id`: `ensureIds` in `app/src/model.ts` (called by `sync`, `edit`, `open.ts`, `runExperiment`), `stripIds` and `findNote` in `app/src/history/ids.ts` |
 | Revisions, authors, named milestones, filters | done | `RevisionLog`, `summarize` in `app/src/history/revisions.ts` over the Rust window of plan 003 (`crates/formats/src/history.rs`); clean-close hook is wired in Task 14 |
-| Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts`; compare view model and playback comparison not started |
+| Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts`; compare view model delivered: `app/src/history/compare.ts` (`chooseLayout`, `marksFor`, `compareOpen`, `playbackPlan`) and the Compare window `app/src/history/compareView.ts`; the buttons that play the comparison are not wired to the Player yet |
 | Revert and dependency expansion | not started | only linear undo (`undo`, `redo` in `state.ts`) |
 | Comments and discussion audit | not started | none |
 | Permissions, modes, remote, Keep my version | not started | none; the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
@@ -181,16 +181,16 @@ export function chooseLayout(changes: Change[]): CompareLayout;
 export function marksFor(changes: Change[]): Map<Id, Mark>;
 export function playbackPlan(a: Song, b: Song, mode: "before" | "after" | "alternate"): { song: Song; bars: [number, number] }[];
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `chooseLayout returns overlay for note, rhythm, technique and text changes`.
   - `chooseLayout returns side-by-side when a measure is inserted, a section moved, the meter changed, or repeat paths differ`.
   - `every mark carries a glyph and a text label so color is never the only distinction`.
   - `playbackPlan alternate interleaves before and after of the changed bar range, before first`.
   - `comparison is read-only`: `compareOpen(a, b)` does not touch `st.undo` or `st.dirty`.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- compare` fails: module not found.
-- [ ] **Step 3: Implement `chooseLayout`, `marksFor`, `playbackPlan` in `app/src/history/compare.ts`; draw glyphs plus text in `render.ts` for the overlay layout; side-by-side renders two `ScoreView` instances (`app/src/view.ts`) with synchronized scroll.** Notation and tablature use the same `Change[]`. Prototype gate: record screenshots and a decision in the spec; fall back to side-by-side only if the overlay proves too complex.
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- compare && pnpm --dir app exec vite build`. Playwright script: open demo song, edit bar 2, open Compare against the previous revision, assert a `[data-mark="~"]` element with text "changed" is present and `st.dirty` is unchanged.
-- [ ] **Step 5: Commit**: `git add app/src/history/compare.ts app/src/history/compare.test.ts app/src/render.ts app/src/main.ts && git commit -m "feat: compare view model with non-color markers"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- compare` fails: module not found.
+- [x] **Step 3: Implement `chooseLayout`, `marksFor`, `playbackPlan` in `app/src/history/compare.ts`; draw glyphs plus text in `render.ts` for the overlay layout; side-by-side renders two `ScoreView` instances (`app/src/view.ts`) with synchronized scroll.** Notation and tablature use the same `Change[]`. Prototype gate: record screenshots and a decision in the spec; fall back to side-by-side only if the overlay proves too complex.
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- compare && pnpm --dir app exec vite build`. Playwright script: open demo song, edit bar 2, open Compare against the previous revision, assert a `[data-mark="~"]` element with text "changed" is present and `st.dirty` is unchanged.
+- [x] **Step 5: Commit**: `git add app/src/history/compare.ts app/src/history/compare.test.ts app/src/render.ts app/src/main.ts && git commit -m "feat: compare view model with non-color markers"`
 
 ### Task 7: Apply changes with coherence check (Spec 005 "Incoming proposals", "Reverting")
 **Files:** Create `app/src/history/apply.ts`, `app/src/history/apply.test.ts`
