@@ -1,5 +1,5 @@
 use sashimi_audio::{Clock, Engine, Sound, Voice};
-use sashimi_formats::{Loaded, MAX_BYTES, fsio, profile};
+use sashimi_formats::{Loaded, MAX_BYTES, fsio, native::OpaqueEntry, profile};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -89,14 +89,14 @@ struct SavedFile {
 /// Writes the native document. The previous file stays intact on any failure.
 /// `expected` is the fingerprint last seen for the destination; a file changed since then is never overwritten.
 #[tauri::command(async)]
-fn save_score(path: PathBuf, identity: Option<String>, current: String, expected: Option<String>) -> Result<SavedFile, String> {
+fn save_score(path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>) -> Result<SavedFile, String> {
     let expected = match expected.as_deref() {
         // a name that gained its extension after the chooser confirmed it: an existing file of that name is not replaced
         Some("absent") if path.exists() => return Err("Esiste già un file con questo nome: scegline un altro.".into()),
         Some("absent") | None => None,
         Some(text) => Some(fsio::from_hex(text).ok_or("L'impronta del file non è valida.")?),
     };
-    let saved = sashimi_formats::native::save_score(&path, identity.as_deref(), &current, &[], expected).map_err(|e| match e {
+    let saved = sashimi_formats::native::save_score(&path, identity.as_deref(), &current, &opaque, expected).map_err(|e| match e {
         fsio::WriteError::DestinationChanged => "Il file è cambiato dopo l'ultima lettura: non è stato sovrascritto.".to_string(),
         other => format!("Non riesco a salvare: {other}. Il file precedente non è stato toccato."),
     })?;

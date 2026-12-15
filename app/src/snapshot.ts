@@ -74,8 +74,9 @@ export function snapshot(song: Song, prev: Song | null): Song {
     twin.set(t, c);
     return c;
   });
-  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks)) return prev;
-  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks };
+  const opaque = prev?.opaque && same(prev.opaque, song.opaque) ? prev.opaque : song.opaque && copy(song.opaque);
+  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque) return prev;
+  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}) };
 }
 
 /** Brano modificabile da una fotografia. `now` dev'essere appena stato fotografato: se ne riusa ciò che coincide. */
@@ -92,7 +93,7 @@ export function restore(snap: Song, now: Song): Song {
     return n;
   };
   return {
-    title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw),
+    title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw), ...(snap.opaque ? { opaque: copy(snap.opaque) } : {}),
     tracks: snap.tracks.map(t => { const { bars, ...head } = t, n = { ...copy(head), bars: bars.map(b => thaw<Cell>(b)) } as Track; twin.set(n, t); return n; }),
   };
 }

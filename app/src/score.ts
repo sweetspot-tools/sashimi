@@ -14,7 +14,7 @@ export interface SourceProfile {
   readOnly: boolean;
 }
 
-function canonical(v: unknown): unknown {
+export function canonical(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(canonical);
   if (v && typeof v === "object") {
     const o: Record<string, unknown> = {};
@@ -28,7 +28,8 @@ function canonical(v: unknown): unknown {
 }
 
 /** Testo canonico del brano: chiavi ordinate, campi `undefined` omessi. */
-export const serializeScore = (song: Song): string => JSON.stringify(canonical(song));
+/** I dati opachi non fanno parte del testo: stanno a parte nel contenitore, con la loro validità. */
+export const serializeScore = (song: Song): string => { const { opaque: _opaque, ...rest } = song; return JSON.stringify(canonical(rest)); };
 
 const BAD = "Il file non è un documento Sashimi valido";
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

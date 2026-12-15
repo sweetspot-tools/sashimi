@@ -4,6 +4,7 @@ import { message } from "./dialogs";
 import { LossChoice, reviewLoss } from "./lossdialog";
 import { LossReport, TargetSupport, analyzeLoss, fullSupport } from "./loss";
 import { Capabilities, SaveOp, SessionFlags, activeAfter, ensureExtension, planSave } from "./save";
+import type { OpaqueBlock } from "./opaque";
 import { SourceProfile, serializeScore } from "./score";
 import * as S from "./state";
 import { st } from "./state";
@@ -16,7 +17,7 @@ export interface SavedInfo { path: string; fingerprint: string; identity: string
 /** Ciò che serve dal sistema: scegliere un percorso, scrivere, avvisare. Si sostituisce nei test. */
 export interface SaveIo {
   choosePath(suggested: string): Promise<string | null>;
-  save(a: { path: string; identity: string | null; current: string; expected: string | null }): Promise<SavedInfo>;
+  save(a: { path: string; identity: string | null; current: string; expected: string | null; opaque: OpaqueBlock[] }): Promise<SavedInfo>;
   report(title: string, text: string): void;
   /** La finestra delle perdite. */
   review?(r: LossReport): Promise<LossChoice>;
@@ -74,7 +75,7 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
       expected = path === chosen ? null : "absent";
       identity = null; // un nuovo file è un nuovo documento: ha un'identità sua
     }
-    const saved = await sys.save({ path, identity, current, expected });
+    const saved = await sys.save({ path, identity, current, expected, opaque: st.song.opaque ?? [] });
     if (op === "saveCopy") { st.hint = `Copia salvata in «${base(saved.path)}»`; return S.refresh(); }
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };

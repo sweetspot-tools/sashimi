@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
+import { attachOpaque } from "./opaque";
 import { SaveIo, resetSession, runSave, session } from "./savefile";
 import { SourceProfile } from "./score";
 import * as S from "./state";
@@ -8,7 +9,7 @@ import { st } from "./state";
 const external: SourceProfile = { path: "/m/a.gp5", format: "gp5", version: "5.10", fingerprint: "11".repeat(32), identity: null, readOnly: true };
 const native: SourceProfile = { path: "/m/b.score", format: "score", version: "1", fingerprint: "22".repeat(32), identity: "doc-1", readOnly: false };
 
-interface Calls { chose: string[]; saved: { path: string; identity: string | null; current: string; expected: string | null }[]; reports: string[] }
+interface Calls { chose: string[]; saved: Parameters<SaveIo["save"]>[0][]; reports: string[] }
 function fakeIo(over: Partial<SaveIo> = {}, answer: string | null = "/m/new.score"): [SaveIo, Calls] {
   const calls: Calls = { chose: [], saved: [], reports: [] };
   const io: SaveIo = {
@@ -91,6 +92,15 @@ describe("runSave", () => {
     const [io] = fakeIo({ save: async a => { edit(); return { path: a.path, fingerprint: "44".repeat(32), identity: "doc-1" }; } });
     await runSave("save", io);
     expect(st.dirty).toBe(true);
+  });
+  it("sends the opaque blocks next to the song text, not inside it", async () => {
+    open(native);
+    attachOpaque(st.song, [{ source: "gp5@5.10", track: 0, bar: 0, payload: "AQ==" }]);
+    S.refresh(true);
+    const [io, c] = fakeIo();
+    await runSave("save", io);
+    expect(c.saved[0].opaque).toEqual(st.song.opaque);
+    expect(c.saved[0].current).not.toContain("opaque");
   });
   it("cancelling the chooser writes nothing", async () => {
     open(null);

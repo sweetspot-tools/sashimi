@@ -6,6 +6,8 @@ export const Q = 20160; // unità per semiminima: divisibile per 64esimi, terzin
 export type Duration = 1 | 2 | 4 | 8 | 16 | 32 | 64;
 export type Slide = "shift" | "legato" | "in" | "out";
 
+import type { OpaqueBlock } from "./opaque";
+
 export interface Note {
   s: number; // corda, 0 = la più acuta
   f: number;
@@ -85,6 +87,8 @@ export interface Song {
   artist: string;
   bars: Bar[];
   tracks: Track[];
+  /** Dati della sorgente non interpretati, per un giro di andata e ritorno nello stesso formato. */
+  opaque?: OpaqueBlock[];
 }
 
 export const beatTicks = (b: Beat) => {

@@ -48,11 +48,15 @@ export function ensureExtension(name: string, ext = ".score"): string {
 }
 
 const sameRefs = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const sameOpaque = (a: Song, b: Song) => {
+  const x = a.opaque ?? [], y = b.opaque ?? [];
+  return x === y || (x.length === y.length && x.every((p, i) => p.valid === y[i].valid && p.bar === y[i].bar && p.track === y[i].track && p.barHash === y[i].barHash && p.payload === y[i].payload && p.source === y[i].source));
+};
 /**
  * Il brano è diverso da quello salvato? Si confrontano i riferimenti delle fotografie: una battuta con lo stesso riferimento ha lo stesso contenuto,
  * quindi tornare con "annulla" al punto salvato dà "non modificato". Senza un punto di confronto non c'è nulla da perdere.
  */
 export function isDirty(song: Song, saved: Song | null): boolean {
   if (!saved || song === saved) return false;
-  return song.title !== saved.title || song.artist !== saved.artist || !sameRefs(song.bars, saved.bars) || !sameRefs(song.tracks, saved.tracks);
+  return song.title !== saved.title || song.artist !== saved.artist || !sameRefs(song.bars, saved.bars) || !sameRefs(song.tracks, saved.tracks) || !sameOpaque(song, saved);
 }

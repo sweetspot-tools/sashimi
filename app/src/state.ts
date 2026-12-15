@@ -6,6 +6,7 @@ import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen,
 import { restore, snapshot } from "./snapshot";
 import type { SourceProfile } from "./score";
 import { isDirty } from "./save";
+import { revalidate } from "./opaque";
 import type { Category } from "./loss";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
@@ -104,7 +105,8 @@ export function edit(label: string, fn: () => void): void {
   }
   const also = propagate(st.song, before, after, st.anchor ? [st.cur, st.anchor] : [st.cur]);
   if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
-  tidyLinks(st.song); sync();
+  tidyLinks(st.song);
+  revalidate(st.song); sync();
   st.undo.push({ song: before, cur, anchor, structural, label });
   st.rev++;
   if (st.undo.length > 1000) st.undo.shift();

@@ -7,12 +7,13 @@ import { st } from "./state";
 import { Song, ensureIds } from "./model";
 import { linkTwins } from "./sections";
 import type { SourceProfile } from "./score";
+import type { OpaqueBlock } from "./opaque";
 import { confirmDialog, message } from "./dialogs";
 import { player } from "./player";
 import { resetSession } from "./savefile";
 
-/** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` lo usa il Task 12. */
-export interface Opened { name: string; song: Song; format: string; issues: S.Issue[]; source: SourceProfile; opaque?: unknown[] }
+/** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
+export interface Opened { name: string; song: Song; format: string; issues: S.Issue[]; source: SourceProfile; opaque?: OpaqueBlock[] }
 
 export function load(o: Opened) {
   if (player.playing) player.stop();
@@ -20,6 +21,7 @@ export function load(o: Opened) {
   resetSession();
   if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
   ensureIds(o.song);
+  if (o.opaque?.length) o.song.opaque = o.opaque;
   Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.refresh(true);
