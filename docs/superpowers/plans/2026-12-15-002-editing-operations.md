@@ -140,13 +140,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts app/src/model.ts app/src/snapshot.ts app/src/commands.ts`; `feat: separate clear, delete note and delete beat commands`.
 
 ### Task 9: Clipboard payload types
+**Evidence:** commit 73ee47e
 **Files:** Modify `app/src/clipboard.ts`, `app/src/state.ts` (`copy`, `copyAll`, `cut`), tests `app/src/clipboard.test.ts` (create). Spec: Clipboard payload types.
 **Interfaces:** Consumes `Selection`. Produces `type Payload = { kind: "fragment"; span: number; parts: Part[] } | { kind: "track-measure"; bars: number; parts: Part[] } | { kind: "block"; bars: Bar[]; parts: Part[] } | { kind: "section-ref"; link?: string; snapshot: boolean }`, `Part = { track: Track; voices: { at: number; beat: Beat }[][] }` (offsets in ticks from the span start, the "exact rational offsets"), `copyPayload(song: Song, sel: Selection, tracks: number[]): Payload`, and `st.clipboard: Payload | null` replacing `clip`, `clipFrom`, `clipAll`.
-- [ ] **Step 1: Write the failing tests**: `all beats of a complete bar copy as a fragment, not a block` (select 4 quarters of bar 1 with `level: "range"`: `kind === "fragment"`, `span === 80640`); `a structural measure selection copies a block` (`selectStructuralMeasure(1,1)`: `kind === "block"`, `bars.length === 1`, one `Part` per track); `fragment parts keep exact offsets` (beats q, e, e: offsets `[0, 20160, 30240]`); `copying with scope current gives one part, scope all gives all tracks and the same span`.
-- [ ] **Step 2: Run** `pnpm --dir app test clipboard.test.ts`; expected FAIL: `copyPayload is not a function`.
-- [ ] **Step 3: Implement** `copyPayload` in `clipboard.ts`; delete the completeness test `whole = a.beat === 0 && ...` in `copyAll`; `copy` and `copyAll` become `copyPayload` calls with scope `current` or `all`; `takeSlice` and `Slice.whole` are removed once Task 14 and Task 19 replace their users. The pasted independent content must get new identities: no `link` or `section` on copied bars.
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/clipboard.ts app/src/clipboard.test.ts app/src/state.ts`; `refactor: typed clipboard payloads from explicit selections`.
+- [x] **Step 1: Write the failing tests**: `all beats of a complete bar copy as a fragment, not a block` (select 4 quarters of bar 1 with `level: "range"`: `kind === "fragment"`, `span === 80640`); `a structural measure selection copies a block` (`selectStructuralMeasure(1,1)`: `kind === "block"`, `bars.length === 1`, one `Part` per track); `fragment parts keep exact offsets` (beats q, e, e: offsets `[0, 20160, 30240]`); `copying with scope current gives one part, scope all gives all tracks and the same span`.
+- [x] **Step 2: Run** `pnpm --dir app test clipboard.test.ts`; expected FAIL: `copyPayload is not a function`.
+- [x] **Step 3: Implement** `copyPayload` in `clipboard.ts`; delete the completeness test `whole = a.beat === 0 && ...` in `copyAll`; `copy` and `copyAll` become `copyPayload` calls with scope `current` or `all`; `takeSlice` and `Slice.whole` are removed once Task 14 and Task 19 replace their users. The pasted independent content must get new identities: no `link` or `section` on copied bars.
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/clipboard.ts app/src/clipboard.test.ts app/src/state.ts`; `refactor: typed clipboard payloads from explicit selections`.
 
 ### Task 10: Destination mapping
 **Files:** Modify `app/src/clipboard.ts`, `app/src/model.ts` (`Note.unassigned?: number`, concert MIDI), `app/src/snapshot.ts` (`NOTE` record), `app/src/render.ts` (draw an unassigned note as its pitch name in the warning color). Tests `app/src/clipboard.test.ts`. Spec: Destination mapping.
