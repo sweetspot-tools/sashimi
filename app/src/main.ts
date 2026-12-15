@@ -16,6 +16,7 @@ import { MENU, openContext } from "./context";
 import { hue, linkedImpact, sections } from "./sections";
 import { performance_ } from "./audio";
 import { applySwitch, switchPlan } from "./experiments/playback";
+import { drawScopeCue, initExperimentUi, updateSquare } from "./experiments/ui";
 import { LOCALE_CONFIG, getLocale, setLocale, t } from "./i18n";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -63,6 +64,7 @@ const MENUS: [string, string[]][] = [
   ["menu.measure", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "swapSection", "editHere", "editHereTrack", "freeze", "unfreeze", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "duplicateMeasures", "delBar"]],
   ["menu.note", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
   ["menu.techniques", byGroup("Tecniche").map(c => c.id)],
+  ["menu.experiments", byGroup("Esperimenti").map(c => c.id)],
   ["menu.sound", ["play", "playStart", "-", "toStart", "prevBar", "nextBar", "toEnd", "-", "loop", "metro", "countIn"]],
   ["menu.view", ["viewTrack", "viewScore", "-", "showBoth", "showStaff", "showTab", "-", "panel-roll", "panel-instrument", "panel-keyboard", "-", "layWide", "layPage", "-", "sidebar", "overview", "-", "customize", "profSide", "profTop", "-", "themeAuto", "themeLight", "themeDark", "-", "zoomIn", "zoomOut", "zoomReset"]],
   ["menu.help", ["search", "shortcuts"]],
@@ -211,6 +213,7 @@ drawTransport();
 /* ---------- partitura ---------- */
 const ids = () => (prefs.view === "score" ? st.song.tracks.map((_, i) => i).filter(i => st.song.tracks[i].visible) : [st.cur.track]);
 const view = new ScoreView(scoreEl, scroller, $("page") as HTMLCanvasElement);
+initExperimentUi(view);
 function drawScore() {
   const z = prefs.zoom / 100, list = ids(), wide = prefs.layout === "wide";
   app.dataset.layout = prefs.layout;
@@ -252,6 +255,8 @@ view.tint = c => {
   }
 };
 view.over = c => {
+  updateSquare();
+  drawScopeCue(c, (track, bar) => { const q = view.box(track, bar); return q && { x0: q.x0, x1: q.x1, y: boxBottom(q) + 12 }; }, view.visibleBars());
   const b = view.box(st.cur.track, st.cur.bar);
   if (b) {
     const { x, top, bottom } = cursorAt(b);

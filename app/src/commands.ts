@@ -11,6 +11,9 @@ import { runSave } from "./savefile";
 import { openArrange } from "./arrange";
 import { isFrozen, sections } from "./sections";
 import { customizing, toggleCustomize } from "./customize";
+import * as X from "./experiments/actions";
+import { openSelector } from "./experiments/ui";
+import { ex } from "./experiments/store";
 
 export interface Command {
   id: string; label: string; group: string;
@@ -184,6 +187,19 @@ add("File",
   { id: "saveCopy", label: "Salva una copia…", run: () => void runSave("saveCopy"), words: "duplica file senza cambiare il documento aperto" },
   { id: "pdf", label: "Esporta PDF…", soon: "Non ancora disponibile" },
   { id: "midi", label: "Esporta MIDI…", soon: "Non ancora disponibile" },
+);
+add("Esperimenti",
+  { id: "exp-new", label: "Nuovo esperimento o alternativa", key: "Ctrl+Alt+n", run: X.newExperiment, words: "alternativa variante prova versione gruppo ambito" },
+  { id: "exp-next", label: "Alternativa successiva", key: "Ctrl+Alt+PageDown", run: () => X.stepExperiment(1), off: () => !X.groupHere()?.alternatives.length, words: "esperimento prossima cambia originale" },
+  { id: "exp-prev", label: "Alternativa precedente", key: "Ctrl+Alt+PageUp", run: () => X.stepExperiment(-1), off: () => !X.groupHere()?.alternatives.length, words: "esperimento precedente cambia originale" },
+  { id: "exp-open", label: "Apri il selettore delle alternative", key: "Ctrl+Alt+x", run: openSelector, off: () => !X.groupHere(), words: "esperimento quadratino elenco alternative" },
+  { id: "exp-select", label: "Scegli alternativa…", run: X.chooseExperiment, off: () => !X.groupHere(), words: "esperimento attiva originale" },
+  { id: "exp-rename", label: "Rinomina alternativa…", run: X.renameActive, off: () => X.groupHere()?.active === "original" || !X.groupHere(), words: "esperimento nome" },
+  { id: "exp-delete", label: "Elimina alternativa", run: X.deleteActive, off: () => X.groupHere()?.active === "original" || !X.groupHere(), words: "esperimento togli" },
+  { id: "exp-extend", label: "Estendi l'ambito alla selezione", run: X.extendScope, off: () => !X.groupHere() || !st.anchor, words: "esperimento allarga" },
+  { id: "exp-apply", label: "Applica senza consolidare", run: X.applyExperiment, off: () => X.groupHere()?.active !== "original" || !X.groupHere()?.alternatives.length, words: "esperimento riattiva alternativa confronto" },
+  { id: "exp-consolidate", label: "Consolida l'alternativa attiva", run: X.consolidateActive, off: () => !X.groupHere() || X.groupHere()!.active === "original", words: "esperimento promuovi originale chiudi gruppo" },
+  { id: "exp-originals", label: "Tutti gli Originali", run: () => void X.allOriginals(), off: () => player.playing || !ex.exp.groups.some(g => g.active !== "original"), words: "esperimento torna originale tutte" },
 );
 add("Traccia",
   { id: "newTrack", label: "Aggiungi traccia…", run: () => trackDialog(null) },

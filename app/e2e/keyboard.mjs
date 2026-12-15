@@ -12,7 +12,8 @@ const PORT = 5198, URL = `http://localhost:${PORT}/`;
 
 export const REQUIRED = ["delNote", "clearBeat", "clearSelection", "clearMeasure", "delBeat", "delBar", "insBar", "pasteBlock", "duplicateMeasures",
   "selExpand", "selReduce", "selStructural", "paste", "copy", "cut", "copyAll", "dupSection", "varSection", "detachSection", "delSection",
-  "swapSection", "freeze", "unfreeze", "editHere", "entryStep"];
+  "swapSection", "freeze", "unfreeze", "editHere", "entryStep",
+  "exp-new", "exp-next", "exp-prev", "exp-open", "exp-select", "exp-consolidate", "exp-originals", "exp-extend", "exp-apply"];
 
 const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: app, stdio: "ignore" });
 const stop = () => server.kill();
