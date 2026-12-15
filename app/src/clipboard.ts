@@ -15,13 +15,13 @@ interface Event { t: number; size: number; b: Beat; held: boolean }
 const EPS = 2;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-type Value = Pick<Beat, "d" | "dots" | "tup">;
+export type Value = Pick<Beat, "d" | "dots" | "tup">;
 const values = (tup?: [number, number]) => ([1, 2, 4, 8, 16, 32, 64] as Duration[]).flatMap((d): Value[] => [{ d, dots: 1, ...(tup && { tup }) }, { d, ...(tup && { tup }) }]);
 const ticksOf = (v: Value) => beatTicks({ ...v, notes: [] });
 const bySize = (v: Value[]) => v.map(x => ({ x, t: ticksOf(x) })).sort((a, b) => b.t - a.t);
 const STRAIGHT = bySize(values()), MIXED = bySize([...values(), ...values([3, 2])]);
 /** Scompone una durata in figure. */
-function figures(t: number): Value[] {
+export function figures(t: number): Value[] {
   for (const set of [STRAIGHT, MIXED]) {
     const out: Value[] = [];
     let left = t;

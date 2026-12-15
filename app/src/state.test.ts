@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, expandSelection, selectStructural, typedSelection } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, expandSelection, extendToGroups, selectStructural, typedSelection } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -153,5 +153,20 @@ describe("expanding the selection", () => {
     expect(typedSelection()).toMatchObject({ level: "measure", from: { bar: 1 }, to: { bar: 2 } });
     st.cur.bar = 3;
     expect(typedSelection().level).toBe("range");
+  });
+});
+
+describe("atomic groups in the selection", () => {
+  beforeEach(() => reset(songOf([[[[bt(4), bt(8, "6/0", { tup: [3, 2] }), bt(8, "", { tup: [3, 2] }), bt(8, "", { tup: [3, 2] }), bt(2)]]]])));
+  it("a selection inside a triplet is extended to the whole group and says so", () => {
+    st.cur.beat = 2;
+    expect(extendToGroups()).toBe(true);
+    expect([st.anchor?.beat, st.cur.beat]).toEqual([1, 3]);
+    expect(st.hint).toBe("Selezione estesa al gruppo");
+  });
+  it("a selection of plain quarters is left alone", () => {
+    st.cur.beat = 0;
+    expect(extendToGroups()).toBe(false);
+    expect(st.anchor).toBeNull();
   });
 });

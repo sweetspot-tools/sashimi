@@ -1,5 +1,5 @@
 import { OpResult, Prepared, execute } from "./engine";
-import { Selection, TrackScope, selectStructuralMeasure } from "./selection";
+import { Selection, TrackScope, expandAtomic, selectStructuralMeasure } from "./selection";
 import { Slice, putSlice, takeSlice } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
@@ -185,6 +185,21 @@ export function reduceSelection() {
   else { st.anchor = null; st.structural = null; refresh(); }
 }
 const selectBar = () => { if (!voice().length) return; st.anchor = { bar: st.cur.bar, beat: 0 }; st.cur.beat = voice().length - 1; refresh(); };
+/** Allarga la selezione corrente ai gruppi irregolari che taglia e lo dice nella riga di stato. Rende vero se ha cambiato qualcosa. */
+export function extendToGroups(): boolean {
+  const r = expandAtomic(st.song, st.cur.track, typedSelection(), st.cur.voice);
+  if (!r.expanded) return false;
+  const index = (bar: number, tick: number, end: boolean) => {
+    let t = 0, last = 0;
+    voice(bar).forEach((b, i) => { if (end ? t < tick - 1 : t <= tick + 1) last = i; t += beatTicks(b); });
+    return last;
+  };
+  st.anchor = { bar: r.sel.from.bar, beat: index(r.sel.from.bar, r.sel.from.tick, false) };
+  Object.assign(st.cur, { bar: r.sel.to.bar, beat: index(r.sel.to.bar, r.sel.to.tick, true) });
+  st.hint = "Selezione estesa al gruppo";
+  refresh();
+  return true;
+}
 /** Con selezione: tutte le note. Senza: la nota sotto il cursore, altrimenti tutto l'accordo. */
 export function targetNotes(): Note[] {
   if (st.anchor) return selection().flatMap(x => x.b.notes);
