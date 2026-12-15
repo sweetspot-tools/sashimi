@@ -185,6 +185,7 @@ export function activeAfter(op: SaveOp, file: SourceProfile | null, written: Sou
 
 ### Task 9: Wire Save, Save As, Save a Copy to native files; honest dirty state
 **Spec sections:** Direct file lifecycle (Save As verifies before becoming active; failed write leaves previous file intact).
+**Evidence:** commit b1b0791
 **Files:** Modify `app/src-tauri/src/lib.rs` (commands `save_score`, `choose_save_path`), `app/src/commands.ts` (remove `soon: IMPORT` from `save`, `saveAs`; add `saveCopy`), `app/src/state.ts` (`savedSnap`, `isDirty`), `app/src/open.ts` (`guard` text, window close guard), `app/src/save.ts`; Test `app/src/save.test.ts`
 **Interfaces:** Consumes `planSave`, `serializeScore`, `native::pack`, `fsio::write_atomic`. Produces
 ```rust
@@ -196,11 +197,11 @@ export function ensureExtension(name: string, ext?: string): string;       // de
 export function isDirty(song: Song, saved: Song | null): boolean;          // compares snapshot references
 export async function runSave(op: SaveOp): Promise<void>;
 ```
-- [ ] **Step 1: Write the failing tests**: `ensure_extension_appends_when_missing`; `ensure_extension_accepts_uppercase_score` (`"A.SCORE"` is kept); `ensure_extension_handles_spaces_and_non_ascii` (`"Così com'è"` becomes `"Così com'è.score"`); `dirty_is_false_after_undo_to_saved_snapshot` (edit, save, edit, undo: `isDirty` is false, using `snapshot()` reference equality); `dirty_is_true_after_new_edit_following_save`.
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement `ensureExtension`, `isDirty`, `runSave`; add `save_score` in `lib.rs`** (pack, `write_atomic` with `expected` fingerprint, verify closure calls `native::unpack` and compares `current`); on success set `st.file` to the written `SourceProfile` only for Save and Save As and record `savedSnap`; replace `st.dirty` writes with `isDirty`; `guard` text offers Save; register a window-close confirmation using the same guard.
-- [ ] **Step 4: Run test to verify it passes** (`pnpm --dir app test`, `tsc --noEmit`, `cargo test` in `app/src-tauri` if tests exist there, else `cargo check`). Manual Playwright/Tauri check: edit, Ctrl+S, close and reopen; the title dot disappears after save and returns after the next edit.
-- [ ] **Step 5: Commit** (`feat: save and save as native score files`)
+- [x] **Step 1: Write the failing tests**: `ensure_extension_appends_when_missing`; `ensure_extension_accepts_uppercase_score` (`"A.SCORE"` is kept); `ensure_extension_handles_spaces_and_non_ascii` (`"Così com'è"` becomes `"Così com'è.score"`); `dirty_is_false_after_undo_to_saved_snapshot` (edit, save, edit, undo: `isDirty` is false, using `snapshot()` reference equality); `dirty_is_true_after_new_edit_following_save`.
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement `ensureExtension`, `isDirty`, `runSave`; add `save_score` in `lib.rs`** (pack, `write_atomic` with `expected` fingerprint, verify closure calls `native::unpack` and compares `current`); on success set `st.file` to the written `SourceProfile` only for Save and Save As and record `savedSnap`; replace `st.dirty` writes with `isDirty`; `guard` text offers Save; register a window-close confirmation using the same guard.
+- [x] **Step 4: Run test to verify it passes** (`pnpm --dir app test`, `tsc --noEmit`, `cargo test` in `app/src-tauri` if tests exist there, else `cargo check`). Manual Playwright/Tauri check: edit, Ctrl+S, close and reopen; the title dot disappears after save and returns after the next edit.
+- [x] **Step 5: Commit** (`feat: save and save as native score files`)
 
 ### Task 10: Write-side loss analysis
 **Spec sections:** Loss analysis; Conservative round trip (category vocabulary).
