@@ -3,7 +3,7 @@ import { makeIdGen } from "./ids";
 import type { Id, Result, Score, SectionDef, StructureGroup, Track, Voice } from "./types";
 
 const fail = (code: string, message: string): Result<never> => ({ ok: false, error: { code, message } });
-const next = (s: Score): { score: Score; ids: ReturnType<typeof makeIdGen> } => {
+export const forkScore = (s: Score): { score: Score; ids: ReturnType<typeof makeIdGen> } => {
   const score = structuredClone(s);
   score.revision = s.revision + 1;
   return { score, ids: makeIdGen(`r${score.revision}`) };
@@ -19,7 +19,7 @@ export function groupOf(s: Score, trackId: Id): StructureGroup {
 
 /** Aggiunge una traccia al gruppo indicato, o al primo. Nessun contenuto: la traccia tace in ogni misura. */
 export function addTrack(s: Score, track: Track, groupId?: Id): Result<Score> {
-  const gid = groupId ?? s.groups[0]?.id, { score } = next(s);
+  const gid = groupId ?? s.groups[0]?.id, { score } = forkScore(s);
   const g = score.groups.find(x => x.id === gid);
   if (!g) return fail("GROUP_UNKNOWN", "the group does not exist");
   if (score.tracks.some(t => t.id === track.id)) return fail("TRACK_EXISTS", "the track is already in the score");
@@ -39,7 +39,7 @@ export function detachTracks(s: Score, trackIds: Id[]): Result<{ score: Score; g
   if (!trackIds.length || trackIds.some(t => !s.tracks.some(x => x.id === t))) return fail("TRACK_UNKNOWN", "a track does not exist");
   const origin = groupOf(s, trackIds[0]);
   if (trackIds.some(t => groupOf(s, t).id !== origin.id)) return fail("DIFFERENT_GROUPS", "the tracks come from different groups");
-  const { score, ids } = next(s), groupId = ids("g") as Id;
+  const { score, ids } = forkScore(s), groupId = ids("g") as Id;
   for (const d of score.sections) {
     const from = d.segments[origin.id], map = new Map<Id, Id>();
     const measures = from.measures.map(m => { const id = ids("m") as Id; map.set(m.id, id); return { ...m, id }; });
@@ -61,7 +61,7 @@ export function moveTrackToGroup(s: Score, trackId: Id, groupId: Id): Result<Sco
   if (origin.id === groupId) return { ok: true, value: s };
   const clash = (d: SectionDef) => d.segments[origin.id].measures.length !== d.segments[groupId].measures.length;
   if (s.sections.some(clash)) return fail("STRUCTURE_DIFFERS", "the groups have a different number of measures in a section");
-  const { score } = next(s);
+  const { score } = forkScore(s);
   for (const d of score.sections) {
     const map = new Map<Id, Id>(), target = d.segments[groupId].measures;
     d.segments[origin.id].measures.forEach((m, i) => map.set(m.id, target[i].id));
