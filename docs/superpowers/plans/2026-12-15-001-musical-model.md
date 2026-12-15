@@ -181,9 +181,10 @@ it("retune keep=position changes concert pitch and keeps string/fret", () => {})
 - [x] **Step 5: Commit** `git add app/src/core/pitch.ts app/src/core/pitch.test.ts && git commit -m "feat(core): instrument context, fingering diagnostics, non-destructive retune"`
 
 ### Task 7: Structure groups: shared by default, detach, rejoin
+**Evidence:** commit d4818a9
 **Files:** Create `app/src/core/groups.ts`; Test `app/src/core/groups.test.ts`
 **Interfaces:** Consumes `Score`, `Result`, `makeIdGen`. Produces `addTrack(s: Score, track: Track, groupId?: Id): Result<Score>` (default group = first), `detachTracks(s: Score, trackIds: Id[]): Result<{ score: Score; groupId: Id }>`, `moveTrackToGroup(s: Score, trackId: Id, groupId: Id): Result<Score>`, `groupOf(s: Score, trackId: Id): StructureGroup`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("two tracks added by default share one group", () => { const s = addAll(score0(), [t1, t2]); expect(s.groups).toHaveLength(1); });
 it("detaching one track creates a second group with independent copies of every section segment", () => {
@@ -198,10 +199,10 @@ it("track content is kept for the detached track", () => { /* content[t2][newMea
 it("unknown track id leaves the score untouched", () => expect(detachTracks(s, ["nope" as Id])).toMatchObject({ ok: false }));
 it("a track is in exactly one group", () => { /* after moveTrackToGroup count of groups containing t2 is 1 */ });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/groups`
-- [ ] **Step 3: Implement** in `app/src/core/groups.ts`; detach copies segments per section with fresh measure ids and re-keys the moved tracks' content (also inside `SectionInstance.trackOverrides`); removes empty groups.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/groups.ts app/src/core/groups.test.ts && git commit -m "feat(core): structure groups with detach and rejoin"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/groups`
+- [x] **Step 3: Implement** in `app/src/core/groups.ts`; detach copies segments per section with fresh measure ids and re-keys the moved tracks' content (also inside `SectionInstance.trackOverrides`); removes empty groups.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/groups.ts app/src/core/groups.test.ts && git commit -m "feat(core): structure groups with detach and rejoin"`
 
 ### Task 8: Linked song sections and arrangement in the prototype
 **Evidence:** `app/src/sections.ts:blocks/sections/assemble/propagate/lockedChange/linkTwins/carve`, `app/src/state.ts:moveSection/addSection(variation)/removeSection/detachSection/makeSection/renameSection`, `app/src/arrange.ts:openArrange` (dialog with move, linked duplicate, variation, detach, delete), `setRepeat` in `model.ts`, commits 327e746 and e48157f. Linked occurrences are kept equal by copying content (`propagate`), not by sharing one definition. Atomicity and undo via `state.ts:edit`.
