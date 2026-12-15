@@ -6,6 +6,7 @@ import { h, message } from "./dialogs";
 import { INSTRUMENTS, presetsFor } from "./track";
 import { blank, changeLibrary, library, put, readLibrary, reason } from "./library";
 import { player } from "./player";
+import { resetSession } from "./savefile";
 
 const open = (title: string, body: string, ok: string) => {
   const d = document.getElementById("dialog") as HTMLDialogElement;
@@ -66,9 +67,11 @@ export async function newScoreDialog() {
     }
     if (player.playing) player.stop();
     player.loop = null;
-    Object.assign(st, { file: null, song: s, undo: [], redo: [], anchor: null, play: null, dirty: false, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: s.tracks[0].strings.length - 1 } });
+    resetSession();
+    Object.assign(st, { file: null, song: s, undo: [], redo: [], anchor: null, play: null, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: s.tracks[0].strings.length - 1 } });
     (document.getElementById("dialog") as HTMLDialogElement).close();
     S.refresh(true);
+    S.markSaved();
   });
   get("title").select();
 }

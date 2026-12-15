@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Capabilities, SessionFlags, activeAfter, planSave } from "./save";
+import { Capabilities, SessionFlags, activeAfter, ensureExtension, isDirty, planSave } from "./save";
+import { bt, songOf } from "./fixtures";
+import * as S from "./state";
+import { st } from "./state";
 import { SourceProfile } from "./score";
 
 const caps = (over: Partial<Capabilities> = {}): Capabilities => ({ detect: true, read: true, preserveUnknown: false, writeSame: true, writeOtherVersion: false, lossAnalysis: true, validateByReread: true, ...over });
@@ -47,5 +50,61 @@ describe("planSave", () => {
   it("recovery_level_document_can_only_save_as", () => {
     expect(planSave("save", file(), caps(), false, flags({ recoveryLevel: true }))).toEqual({ kind: "suspended", reason: "recovery" });
     expect(planSave("saveAs", file(), caps(), false, flags({ recoveryLevel: true })).kind).toBe("chooseTarget");
+  });
+});
+
+describe("ensureExtension", () => {
+  it("ensure_extension_appends_when_missing", () => {
+    expect(ensureExtension("Brano")).toBe("Brano.score");
+    expect(ensureExtension("Mr. Brightside")).toBe("Mr. Brightside.score");
+    expect(ensureExtension("a.gp5")).toBe("a.gp5.score");
+  });
+  it("ensure_extension_accepts_uppercase_score", () => {
+    expect(ensureExtension("A.SCORE")).toBe("A.SCORE");
+    expect(ensureExtension("a.Score")).toBe("a.Score");
+  });
+  it("ensure_extension_handles_spaces_and_non_ascii", () => {
+    expect(ensureExtension("Così com'è")).toBe("Così com'è.score");
+    expect(ensureExtension("  due  spazi  ")).toBe("due  spazi.score");
+    expect(ensureExtension("曲")).toBe("曲.score");
+  });
+  it("uses another extension when asked, and never stacks an empty name", () => {
+    expect(ensureExtension("x", ".scorep")).toBe("x.scorep");
+    expect(ensureExtension("")).toBe("Senza titolo.score");
+    expect(ensureExtension(".score")).toBe("Senza titolo.score");
+  });
+});
+
+describe("isDirty", () => {
+  const fresh = () => {
+    st.song = songOf([[[[bt(4, "6/0"), bt(4, "5/2")]]]]);
+    st.undo = []; st.redo = []; st.anchor = null; st.cur = { track: 0, bar: 0, voice: 0, beat: 0, s: 5 };
+    S.refresh(true); S.markSaved();
+  };
+  const bump = (to: number) => S.edit("nota", () => { st.song.tracks[0].bars[0][0][0].notes[0].f = to; });
+  it("a document with nothing changed is not dirty", () => {
+    fresh();
+    expect(st.dirty).toBe(false);
+    expect(isDirty(S.snap, S.snap)).toBe(false);
+    expect(isDirty(S.snap, null)).toBe(false);
+  });
+  it("dirty_is_false_after_undo_to_saved_snapshot", () => {
+    fresh();
+    bump(3); S.markSaved();
+    bump(7);
+    expect(st.dirty).toBe(true);
+    S.undo();
+    expect(st.dirty).toBe(false);
+    S.redo();
+    expect(st.dirty).toBe(true);
+  });
+  it("dirty_is_true_after_new_edit_following_save", () => {
+    fresh();
+    bump(3); S.markSaved();
+    expect(st.dirty).toBe(false);
+    bump(4);
+    expect(st.dirty).toBe(true);
+    S.undo(); S.undo();
+    expect(st.dirty).toBe(true); // before the saved point: different from what is on disk
   });
 });

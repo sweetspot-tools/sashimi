@@ -197,3 +197,40 @@ pub fn peek_schema(bytes: &[u8]) -> Option<u32> {
     f.take(4096).read_to_end(&mut data).ok()?;
     serde_json::from_slice::<Meta>(&data).ok().map(|m| m.schema)
 }
+
+/// A document written to disk: where, the fingerprint of the bytes, and the identity it carries.
+#[derive(Debug)]
+pub struct Saved {
+    pub path: std::path::PathBuf,
+    pub fingerprint: crate::fsio::Fingerprint,
+    pub identity: String,
+}
+
+/// A fresh document identity: unique per call within and across processes, with no personal data in it.
+pub fn new_identity(seed: &str) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let text = format!("{seed}|{now}|{}|{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed));
+    crate::fsio::to_hex(&crate::fsio::fingerprint(text.as_bytes()))[..32].to_string()
+}
+
+/// Packs and writes a native document. The container is re-read and compared with what was meant to be written
+/// before it replaces anything, and `expected` guards against a file that changed since it was last seen.
+pub fn save_score(
+    dest: &std::path::Path,
+    identity: Option<&str>,
+    current: &str,
+    opaque: &[OpaqueEntry],
+    expected: Option<crate::fsio::Fingerprint>,
+) -> std::result::Result<Saved, crate::fsio::WriteError> {
+    use crate::fsio::{WriteError, write_atomic};
+    let id = identity.map(str::to_owned).unwrap_or_else(|| new_identity(&dest.to_string_lossy()));
+    let doc = NativeDoc { id: id.clone(), schema: SCHEMA, current: current.to_owned(), opaque: opaque.to_vec(), extra: BTreeMap::new() };
+    let bytes = pack(&doc).map_err(WriteError::Verify)?;
+    let fingerprint = write_atomic(dest, &bytes, expected, &|written| {
+        let back = unpack(written)?;
+        if back == doc { Ok(()) } else { Err("il documento riletto non coincide con quello da scrivere".into()) }
+    })?;
+    Ok(Saved { path: dest.to_path_buf(), fingerprint, identity: id })
+}

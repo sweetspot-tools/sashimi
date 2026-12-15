@@ -5,6 +5,7 @@ import { Payload, copyPayload } from "./clipboard";
 import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import type { SourceProfile } from "./score";
+import { isDirty } from "./save";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
@@ -38,7 +39,9 @@ export const st = {
   /** La prossima modifica vale solo per l'occorrenza sotto il cursore: tutta, o solo la traccia corrente. */
   only: null as "full" | "tracks" | null,
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
-  dirty: false,
+  /** Fotografia del brano com'era all'ultimo salvataggio (o all'apertura): il confronto per "modifiche non salvate". */
+  saved: null as Song | null,
+  get dirty(): boolean { return isDirty(snap, this.saved); },
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
   rev: 0,
   file: null as { name: string; format: string; issues: Issue[]; source: SourceProfile | null } | null,
@@ -59,7 +62,10 @@ const notify = (doc: boolean) => { ring(); listener(doc); };
 export function sounding(hear: () => void, change: () => void) { sound = hear; change(); ring(); }
 /** Fotografia del brano disegnata a schermo: si aggiorna a ogni modifica. */
 export let snap: Song = snapshot(st.song, null);
+st.saved = snap;
 const sync = () => (snap = snapshot(st.song, snap));
+/** Segna come salvato lo stato dato, di norma quello appena fotografato. */
+export const markSaved = (s: Song = snap) => { st.saved = s; };
 export const refresh = (doc = false) => { if (doc) sync(); if (!st.anchor) st.structural = null; notify(doc); };
 
 export const track = (): Track => st.song.tracks[st.cur.track];
@@ -102,7 +108,6 @@ export function edit(label: string, fn: () => void): void {
   st.rev++;
   if (st.undo.length > 1000) st.undo.shift();
   st.redo = [];
-  st.dirty = true;
   clamp();
   notify(true);
 }
@@ -111,7 +116,7 @@ function swap(from: typeof st.undo, to: typeof st.undo) {
   if (!e) return;
   to.push({ song: sync(), cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label });
   st.song = restore(e.song, st.song);
-  st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.dirty = true; st.rev++;
+  st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.rev++;
   clamp();
   refresh(true);
 }

@@ -77,6 +77,42 @@ fn startup_file() -> Result<Option<OpenedFile>, String> {
     std::env::args_os().nth(1).map(|p| read(Path::new(&p))).transpose()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedFile {
+    path: String,
+    /// sha256 of the bytes now on disk, in hexadecimal.
+    fingerprint: String,
+    identity: String,
+}
+
+/// Writes the native document. The previous file stays intact on any failure.
+/// `expected` is the fingerprint last seen for the destination; a file changed since then is never overwritten.
+#[tauri::command(async)]
+fn save_score(path: PathBuf, identity: Option<String>, current: String, expected: Option<String>) -> Result<SavedFile, String> {
+    let expected = match expected.as_deref() {
+        // a name that gained its extension after the chooser confirmed it: an existing file of that name is not replaced
+        Some("absent") if path.exists() => return Err("Esiste già un file con questo nome: scegline un altro.".into()),
+        Some("absent") | None => None,
+        Some(text) => Some(fsio::from_hex(text).ok_or("L'impronta del file non è valida.")?),
+    };
+    let saved = sashimi_formats::native::save_score(&path, identity.as_deref(), &current, &[], expected).map_err(|e| match e {
+        fsio::WriteError::DestinationChanged => "Il file è cambiato dopo l'ultima lettura: non è stato sovrascritto.".to_string(),
+        other => format!("Non riesco a salvare: {other}. Il file precedente non è stato toccato."),
+    })?;
+    Ok(SavedFile { path: saved.path.to_string_lossy().into_owned(), fingerprint: fsio::to_hex(&saved.fingerprint), identity: saved.identity })
+}
+
+/// Shows the system "save as" chooser; `None` when it is cancelled.
+#[tauri::command(async)]
+fn choose_save_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
+    let picked = app.dialog().file().set_title("Salva con nome").set_file_name(&suggested).add_filter("Partitura Sashimi", &["score"]).blocking_save_file();
+    match picked {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
 fn library_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok(dir.join("library.json"))
@@ -155,7 +191,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Engine::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
+            open_path, choose_and_open, startup_file, save_score, choose_save_path, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

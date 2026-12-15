@@ -1,4 +1,5 @@
 // Dove va a finire un salvataggio: una decisione pura sullo stato del documento, senza interfaccia e senza file.
+import { Song } from "./model";
 import { SourceProfile } from "./score";
 
 export type SaveOp = "save" | "saveAs" | "saveCopy";
@@ -35,4 +36,23 @@ export function planSave(op: SaveOp, file: SourceProfile | null, caps: Capabilit
 /** Il documento attivo dopo una scrittura riuscita e verificata: una copia non lo cambia. */
 export function activeAfter(op: SaveOp, file: SourceProfile | null, written: SourceProfile): SourceProfile | null {
   return op === "saveCopy" ? file : written;
+}
+
+/** Nome con l'estensione richiesta, quale che sia il modo in cui è stato scritto: maiuscole, spazi e caratteri non ASCII restano com'erano. */
+export function ensureExtension(name: string, ext = ".score"): string {
+  const stem = name.trim();
+  const has = stem.toLowerCase().endsWith(ext.toLowerCase());
+  const body = has ? stem.slice(0, stem.length - ext.length) : stem;
+  if (!body.trim()) return `Senza titolo${ext}`;
+  return has ? stem : `${stem}${ext}`;
+}
+
+const sameRefs = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+/**
+ * Il brano è diverso da quello salvato? Si confrontano i riferimenti delle fotografie: una battuta con lo stesso riferimento ha lo stesso contenuto,
+ * quindi tornare con "annulla" al punto salvato dà "non modificato". Senza un punto di confronto non c'è nulla da perdere.
+ */
+export function isDirty(song: Song, saved: Song | null): boolean {
+  if (!saved || song === saved) return false;
+  return song.title !== saved.title || song.artist !== saved.artist || !sameRefs(song.bars, saved.bars) || !sameRefs(song.tracks, saved.tracks);
 }
