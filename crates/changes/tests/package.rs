@@ -20,6 +20,7 @@ fn sample() -> Package {
         comments: vec![json!({"id": "th1", "state": "open", "comments": []})],
         author: Declared { name: "Ada".into(), email: None },
         reply: None,
+        signature: None,
         context: json!({"bars": [{"id": "b1"}], "tracks": [{"id": "t1", "bars": [[[{"id": "bt1", "notes": [{"id": "n1", "s": 0, "f": 3}]}]]]}]}),
     }
 }

@@ -4,3 +4,4 @@
 //! Nothing else is accepted, and what is accepted is never run, extracted or turned into a path.
 
 pub mod package;
+pub mod sign;

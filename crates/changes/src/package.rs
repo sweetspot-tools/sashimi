@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io::{Cursor, Read, Write};
 use zip::write::SimpleFileOptions;
@@ -70,6 +71,16 @@ pub enum Base {
     Fingerprint(String),
 }
 
+/// A signature as the file carries it: the signer's public key and the signature, both in hexadecimal. A package that was read has
+/// had its signature checked against its own content, so a signature that is present is valid for that content; whether the
+/// signer is someone the reader knows is decided later.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageSignature {
+    pub key: String,
+    pub sig: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Package {
     pub identity: String,
@@ -82,6 +93,9 @@ pub struct Package {
     /// Present when the package answers a proposal: decisions, notes and the resulting revision. Never the whole score.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<Value>,
+    /// Present when the author signed the package. Never a secret: only the public key and the signature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<PackageSignature>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -92,6 +106,8 @@ pub enum PackageError {
     DanglingReference(String),
     ForbiddenEntry(String),
     Malformed(String),
+    /// A signature that does not match the content it travels with.
+    BadSignature,
 }
 
 impl std::fmt::Display for PackageError {
@@ -102,6 +118,7 @@ impl std::fmt::Display for PackageError {
             PackageError::UnknownOperation(op) => write!(f, "Il pacchetto contiene un'operazione sconosciuta: «{}».", op.escape_default()),
             PackageError::DanglingReference(id) => write!(f, "Il pacchetto cita qualcosa che non contiene: «{}».", id.escape_default()),
             PackageError::ForbiddenEntry(name) => write!(f, "Il pacchetto contiene una voce non ammessa: «{}».", name.escape_default()),
+            PackageError::BadSignature => write!(f, "La firma del pacchetto non corrisponde al suo contenuto."),
             PackageError::Malformed(why) => write!(f, "Il pacchetto è danneggiato: {why}."),
         }
     }
@@ -120,6 +137,8 @@ struct Manifest {
     revisions: Vec<RevisionRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature: Option<PackageSignature>,
 }
 
 fn malformed<T: std::fmt::Display>(why: T) -> PackageError {
@@ -144,10 +163,38 @@ fn json_bytes<T: Serialize>(v: &T) -> Vec<u8> {
     serde_json::to_vec(&canonical(serde_json::to_value(v).expect("a package value serializes"))).expect("a package value serializes")
 }
 
+fn manifest_of(p: &Package, signed: bool) -> Manifest {
+    Manifest {
+        format: FORMAT.into(),
+        schema: SCHEMA,
+        identity: p.identity.clone(),
+        base: p.base.clone(),
+        author: p.author.clone(),
+        revisions: p.revisions.clone(),
+        reply: p.reply.clone(),
+        signature: if signed { p.signature.clone() } else { None },
+    }
+}
+
+fn parts_of(p: &Package, signed: bool) -> [(&'static str, Vec<u8>); 4] {
+    [(MANIFEST, json_bytes(&manifest_of(p, signed))), (CHANGES, json_bytes(&p.changes)), (COMMENTS, json_bytes(&p.comments)), (CONTEXT, json_bytes(&p.context))]
+}
+
+/// What a signature covers: the four entries as `write_package` canonicalizes them, the signature itself left out, each with its
+/// length so that no content can move from one entry to the next. The same content always has the same digest.
+pub fn digest(p: &Package) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(b"sashimi-scorec-v1\0");
+    for (_, data) in parts_of(p, false) {
+        h.update((data.len() as u64).to_le_bytes());
+        h.update(&data);
+    }
+    h.finalize().into()
+}
+
 /// Deterministic: fixed order and timestamps. Deflated, because JSON compresses well and a package is sent, not opened often.
 pub fn write_package(p: &Package) -> Vec<u8> {
-    let manifest = Manifest { format: FORMAT.into(), schema: SCHEMA, identity: p.identity.clone(), base: p.base.clone(), author: p.author.clone(), revisions: p.revisions.clone(), reply: p.reply.clone() };
-    let parts = [(MANIFEST, json_bytes(&manifest)), (CHANGES, json_bytes(&p.changes)), (COMMENTS, json_bytes(&p.comments)), (CONTEXT, json_bytes(&p.context))];
+    let parts = parts_of(p, true);
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, data) in parts {
         let options = SimpleFileOptions::default()
@@ -323,5 +370,7 @@ pub fn read_package(bytes: &[u8], limits: &Limits) -> Result<Package, PackageErr
         return Err(malformed("la risposta non è un oggetto"));
     }
     validate_changes(&changes, &context)?;
-    Ok(Package { identity: manifest.identity, base: manifest.base, revisions: manifest.revisions, changes, comments, author: manifest.author, context, reply: manifest.reply })
+    let package = Package { identity: manifest.identity, base: manifest.base, revisions: manifest.revisions, changes, comments, author: manifest.author, context, reply: manifest.reply, signature: manifest.signature };
+    crate::sign::check_signature(&package)?;
+    Ok(package)
 }

@@ -5,6 +5,7 @@
 // Questo modulo non decide chi può farlo: lo chiede a `authorize` (`integrate-proposal`) chi lo chiama.
 import type { Song } from "../model";
 import { newId } from "../model";
+import { blocks, frozenViolation } from "../sections";
 import { ApplyResult, applyChanges } from "./apply";
 import { checkThreads } from "./comments";
 import { ChangeGroup, groupChanges } from "./diff";
@@ -34,6 +35,18 @@ export interface Proposal {
   result?: RevisionRef;
 }
 
+/** `applyChanges`, and a section the song has frozen is not changed either: unfreezing is a decision of the person who reviews. */
+function applyGuarded(local: Song, changes: ChangeGroup["changes"]): ApplyResult {
+  const r = applyChanges(local, changes);
+  if (!r.ok) return r;
+  const frozen = frozenViolation(local, r.song);
+  if (!frozen) return r;
+  // the change to blame is the first one that lands in the section that would change
+  const at = blocks(r.song).find(b => b.from === frozen.from), inside = new Set(r.song.bars.slice(at?.from ?? frozen.from, (at?.to ?? frozen.from) + 1).map(b => b.id));
+  const culprit = changes.find(c => (c.barId !== undefined && inside.has(c.barId)) || inside.has(c.target)) ?? changes[0];
+  return { ok: false, reason: "incoherent", change: culprit?.id ?? "", detail: `The section ${frozen.name ? `«${frozen.name}»` : "at bar " + (frozen.from + 1)} is frozen: unfreeze it to accept changes to it` };
+}
+
 const groups = new WeakMap<ScorecPackage, ChangeGroup[]>();
 /** I gruppi di modifiche della proposta, nello stesso ordine e con le stesse chiavi ogni volta. */
 export function groupsOf(p: Proposal): ChangeGroup[] {
@@ -56,7 +69,7 @@ export function openProposal(pkg: ScorecPackage, local: Song, identity: string):
   // the changes that cannot be mapped are found one group at a time, starting from the one the refusal names
   let rest = all;
   while (rest.length) {
-    const r = applyChanges(local, rest.flatMap(g => g.changes));
+    const r = applyGuarded(local, rest.flatMap(g => g.changes));
     if (r.ok) break;
     const culprit = rest.find(g => g.changes.some(c => c.id === r.change)) ?? rest[0];
     p.stale.set(culprit.key, r.detail);
@@ -97,7 +110,7 @@ const previewKey = (p: Proposal, local: Song) => `${fingerprint(local)}|${toAppl
 /** Che cosa darebbe l'applicazione dei gruppi accettati, senza toccare nulla. L'applicazione la richiede. */
 export function previewAccepted(p: Proposal, local: Song): ApplyResult {
   p.previewed = previewKey(p, local);
-  return applyChanges(local, toApply(p).flatMap(g => g.changes));
+  return applyGuarded(local, toApply(p).flatMap(g => g.changes));
 }
 
 const ref = (r: Revision): RevisionRef => ({ id: r.id, parent: r.parent, at: r.at, author: declared(r.author), summary: r.summary });
@@ -108,7 +121,7 @@ export function applyAccepted(p: Proposal, local: Song, log: RevisionLog, author
   const todo = toApply(p);
   if (!todo.length) return { error: "Nothing accepted to apply" };
   if (p.previewed !== previewKey(p, local)) return { error: "Preview the result before applying it" };
-  const r = applyChanges(local, todo.flatMap(g => g.changes));
+  const r = applyGuarded(local, todo.flatMap(g => g.changes));
   if (!r.ok) return { error: r.detail };
   const revision = log.guard(local, author, at, () => log.commit(r.song, "auto", author, at));
   if (!revision) return { error: "The accepted changes do not change the song" };

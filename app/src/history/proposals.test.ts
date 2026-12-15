@@ -65,6 +65,20 @@ describe("openProposal", () => {
     const o2 = open(pkg, local2);
     expect(o2.unmappable).toHaveLength(1);
   });
+  it("changes to a frozen section are stale until the section is unfrozen, like any edit made by hand", () => {
+    const { a, pkg } = scenario(), local = clone(a);
+    local.bars[6].section = "B"; local.bars[6].frozen = true;
+    const o = open(pkg, local);
+    const frozen = groupsOf(o.proposal).find(g => g.changes.some(c => c.barId === a.bars[8].id))!;
+    expect(o.unmappable).toEqual([frozen.key]);
+    expect(o.proposal.stale.get(frozen.key)).toMatch(/frozen/i);
+    expect(() => decide(o.proposal, [frozen.key], "accepted")).toThrow(/frozen/i);
+    // the others are not held back
+    expect(accept(o.proposal, local, keys(o.proposal).filter(k => k !== frozen.key)).ok).toBe(true);
+    // unfrozen, nothing is stale
+    delete local.bars[6].frozen;
+    expect(open(pkg, local).unmappable).toEqual([]);
+  });
   it("a package whose comments are malformed is refused", () => {
     const { a, pkg } = scenario();
     const bad = { ...pkg, comments: [{ id: "t", nonsense: true } as unknown as Thread] };

@@ -36,6 +36,11 @@ export interface ScorecPackage {
   context: { fingerprint: string; song: Song };
   /** Presente solo in un pacchetto che risponde a una proposta. */
   reply?: ScorecReply;
+  /**
+   * La firma, se il pacchetto è firmato: chiave pubblica e firma in esadecimale. Un pacchetto letto da un file l'ha già avuta controllata
+   * contro il proprio contenuto da `crates/changes`: se c'è, è valida. Se chi la firma sia qualcuno che si conosce lo decide `trustOf`.
+   */
+  signature?: { key: string; sig: string };
 }
 
 /* SHA-256. Le costanti sono le parti frazionarie delle radici dei primi numeri primi, calcolate qui e provate con i vettori di prova pubblicati. */
