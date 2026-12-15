@@ -321,6 +321,7 @@ export function shouldCapture(changedSince: number | null, lastCapture: number |
 
 ### Task 16: Application lock and external-change guard
 **Spec sections:** Remote behavior (last paragraph); Native working copies (external source changes).
+**Evidence:** commit 9ec2416
 **Files:** Create `crates/formats/src/lock.rs`; Modify `app/src-tauri/src/lib.rs`, `app/src/save.ts` (feeds `SessionFlags`); Test `crates/formats/tests/lock.rs`, `app/src/save.test.ts`
 **Interfaces:** Produces
 ```rust
@@ -328,11 +329,11 @@ pub enum Access { ReadWrite(Lock), ReadOnly { holder_pid: u32 } }
 pub fn acquire(score: &Path, lock_dir: &Path) -> io::Result<Access>;   // Lock releases on Drop; stale lock of a dead pid is taken over
 pub fn changed_on_disk(path: &Path, known: Fingerprint) -> io::Result<bool>;
 ```
-- [ ] **Step 1: Write the failing tests**: `second_opener_is_read_only`; `lock_released_on_drop`; `stale_lock_of_dead_process_is_taken_over`; `changed_on_disk_detects_foreign_write`; TS `external_change_offers_compare_merge_copy_or_reject` (planner yields `suspended` and the dialog option list has exactly those four choices).
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement `acquire`, `changed_on_disk`**; the frontend polls `changed_on_disk` on window focus and before every save.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: single-writer lock and external change detection`)
+- [x] **Step 1: Write the failing tests**: `second_opener_is_read_only`; `lock_released_on_drop`; `stale_lock_of_dead_process_is_taken_over`; `changed_on_disk_detects_foreign_write`; TS `external_change_offers_compare_merge_copy_or_reject` (planner yields `suspended` and the dialog option list has exactly those four choices).
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement `acquire`, `changed_on_disk`**; the frontend polls `changed_on_disk` on window focus and before every save.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: single-writer lock and external change detection`)
 
 ### Task 17: Recovery-mode opening (second handling level)
 **Spec sections:** Imperfect and damaged inputs. Delivered part: refused level and unsupported-construct reporting (Task 1, 2, `Song::validate`).
