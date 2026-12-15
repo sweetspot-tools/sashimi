@@ -375,19 +375,20 @@ it("parity: demo song bar starts equal performance_ starts", () => {});
 - [x] **Step 5: Commit** `git add app/src/core/clock.ts app/src/core/clock.test.ts app/src/core/compile.ts && git commit -m "feat(core): derived clock time and per-pass marker occurrences"`
 
 ### Task 16: Combined vs solo playback range and player wiring
+**Evidence:** commit b80c8c5
 **Files:** Create `app/src/core/playback.ts`; Modify `app/src/audio.ts` (replace `performance_` body by an adapter), `app/src/track.ts` (`remap` keeps unplayable notes); Test `app/src/core/playback.test.ts`
 **Interfaces:** Consumes `PerformancePlan`, `withClock`, `fromSong`. Produces `playbackRange(plan: PerformancePlan, mode: "combined" | { solo: Id }): { occurrences: Occurrence[]; stoppedAt: Rat | null; diagnostic: Diagnostic | null }`, `toOccurrences(song: Song): { bar: number; start: number; dur: number; spq: number }[]` (same shape as `audio.ts:Occurrence`).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("combined playback stops at the first incompatible sync point with SYNC_MISMATCH", () => { expect(r.stoppedAt).toEqual(rat(4)); expect(r.diagnostic!.code).toBe("SYNC_MISMATCH"); });
 it("solo playback of either group plays to its own end", () => { expect(playbackRange(plan, { solo: gA }).stoppedAt).toBeNull(); });
 it("toOccurrences(demoSong()) equals performance_(demoSong()) for bar, start and dur", () => {});
 it("tempo from Bar.tempo is preserved: bar 8 of the demo starts at 116 bpm", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/playback`
-- [ ] **Step 3: Implement** `playbackRange` and `toOccurrences` in `app/src/core/playback.ts`; make `performance_` call `toOccurrences`; remove the `order.length < 5000` guard; apply the Task 6b retain-and-diagnose rule in `remap`. Verify `pnpm --dir app exec tsc --noEmit && pnpm --dir app exec vite build`.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test` all green plus the type check and build above.
-- [ ] **Step 5: Commit** `git add app/src/core/playback.ts app/src/core/playback.test.ts app/src/audio.ts app/src/track.ts && git commit -m "feat(core): playback range and player uses compiled plan"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/playback`
+- [x] **Step 3: Implement** `playbackRange` and `toOccurrences` in `app/src/core/playback.ts`; make `performance_` call `toOccurrences`; remove the `order.length < 5000` guard; apply the Task 6b retain-and-diagnose rule in `remap`. Verify `pnpm --dir app exec tsc --noEmit && pnpm --dir app exec vite build`.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test` all green plus the type check and build above.
+- [x] **Step 5: Commit** `git add app/src/core/playback.ts app/src/core/playback.test.ts app/src/audio.ts app/src/track.ts && git commit -m "feat(core): playback range and player uses compiled plan"`
 
 ### Task 17a: Atomic undoable edits in the prototype
 **Evidence:** `app/src/state.ts:edit/undo/redo` (before and after snapshots, 1000 entries, one undo step per edit including `propagate` to linked occurrences, rollback in the `lockedChange` branch), `app/src/snapshot.ts:snapshot/restore` (structural sharing), commit 8d14eae and 327e746
