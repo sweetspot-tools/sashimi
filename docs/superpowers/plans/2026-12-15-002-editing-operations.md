@@ -310,10 +310,11 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts`; `feat: undo restores selection and caret`.
 
 ### Task 27: Keyboard reachability of every editing command
+**Evidence:** commit 028523c
 **Files:** Create `app/e2e/keyboard.mjs` (Playwright script). Modify `app/src/commands.ts` (keys and labels). Spec: Keyboard-first requirement.
 **Interfaces:** Consumes `window.sashimi.cmd` (exposed in dev by `main.ts`) and the Ctrl+K search (`dialogs.ts:openSearch`). Produces the list `REQUIRED` of command ids: `delNote clearBeat clearSelection clearMeasure delBeat delBar insBar pasteBlock duplicateMeasures selExpand selReduce selStructural paste copy cut copyAll dupSection varSection detachSection delSection swapSection freeze unfreeze editHere entryStep`.
-- [ ] **Step 1: Write the failing check** in `app/e2e/keyboard.mjs`: start `pnpm --dir app dev`, open the page, for each id in `REQUIRED` assert `sashimi.cmd(id)` exists and either has a `key` or appears when typing its label after `Ctrl+k` and pressing Enter runs it; assert no two commands share a `key`; assert Escape from every dialog (`form`, arrange, track settings) returns focus to `#score-scroll`.
-- [ ] **Step 2: Run** `node app/e2e/keyboard.mjs`; expected FAIL listing the ids with neither a key nor a search entry.
-- [ ] **Step 3: Implement** provisional keys for `clearBeat`, `clearSelection`, `swapSection`, `freeze`, `unfreeze`, `editHere` in `commands.ts` (final bindings are deferred by the spec; shortcut customization stays in `customize.ts`/a later interface spec); register missing section commands in the Ctrl+K list.
-- [ ] **Step 4: Run** `node app/e2e/keyboard.mjs`; expected `OK n commands`.
-- [ ] **Step 5: Commit** `git add app/e2e/keyboard.mjs app/src/commands.ts`; `test: check keyboard reachability of editing commands`.
+- [x] **Step 1: Write the failing check** in `app/e2e/keyboard.mjs`: start `pnpm --dir app dev`, open the page, for each id in `REQUIRED` assert `sashimi.cmd(id)` exists and either has a `key` or appears when typing its label after `Ctrl+k` and pressing Enter runs it; assert no two commands share a `key`; assert Escape from every dialog (`form`, arrange, track settings) returns focus to `#score-scroll`.
+- [x] **Step 2: Run** `node app/e2e/keyboard.mjs`; expected FAIL listing the ids with neither a key nor a search entry.
+- [x] **Step 3: Implement** provisional keys for `clearBeat`, `clearSelection`, `swapSection`, `freeze`, `unfreeze`, `editHere` in `commands.ts` (final bindings are deferred by the spec; shortcut customization stays in `customize.ts`/a later interface spec); register missing section commands in the Ctrl+K list.
+- [x] **Step 4: Run** `node app/e2e/keyboard.mjs`; expected `OK n commands`.
+- [x] **Step 5: Commit** `git add app/e2e/keyboard.mjs app/src/commands.ts`; `test: check keyboard reachability of editing commands`.
