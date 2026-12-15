@@ -352,6 +352,7 @@ pub enum Level { Normal, Recovery, Refused }
 
 ### Task 18: Revision policy (pure rules)
 **Spec sections:** Optional versioning.
+**Evidence:** commit 76f1b57
 **Files:** Create `crates/formats/src/history.rs`; Test `crates/formats/tests/history.rs`
 **Interfaces:** Produces
 ```rust
@@ -363,11 +364,11 @@ pub fn safety_required(op: Op) -> bool;                                 // Op::{
 pub fn is_synchronized(commit: &str, remote_ref_target: Option<&str>) -> bool;
 pub fn retained(revs: &[Revision], w: &Window, has_remote: bool, tips_and_merge: &[String]) -> BTreeSet<String>;
 ```
-- [ ] **Step 1: Write the failing tests**: `clean_close_creates_one_automatic_revision_for_many_saves`; `unchanged_composition_creates_none`; `identical_state_never_duplicates`; `safety_revision_before_remote_apply_restore_convert`; `recovered_revision_is_marked_recovered`; `fetch_or_unconfirmed_push_is_not_synchronized` (`is_synchronized("a", None)`, `is_synchronized("a", Some("b"))` false; equal ids true); `window_keeps_current_plus_four_preceding_synchronized`; `unpushed_branch_tips_and_merge_data_always_retained`; `named_revision_without_remote_retained`; `synced_named_may_be_remote_only_when_remote_exists`; `offline_pinned_always_retained`.
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement the five items in `history.rs`**
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: revision creation and retention rules`)
+- [x] **Step 1: Write the failing tests**: `clean_close_creates_one_automatic_revision_for_many_saves`; `unchanged_composition_creates_none`; `identical_state_never_duplicates`; `safety_revision_before_remote_apply_restore_convert`; `recovered_revision_is_marked_recovered`; `fetch_or_unconfirmed_push_is_not_synchronized` (`is_synchronized("a", None)`, `is_synchronized("a", Some("b"))` false; equal ids true); `window_keeps_current_plus_four_preceding_synchronized`; `unpushed_branch_tips_and_merge_data_always_retained`; `named_revision_without_remote_retained`; `synced_named_may_be_remote_only_when_remote_exists`; `offline_pinned_always_retained`.
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement the five items in `history.rs`**
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: revision creation and retention rules`)
 
 ### Task 19: Storage prototype for the packed shallow history
 **Spec sections:** Remaining decisions; Optional versioning (container). The spec requires this evidence before container mechanics are fixed.
