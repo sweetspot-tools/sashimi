@@ -94,6 +94,20 @@ describe("change sets", () => {
     const all = Object.fromEntries(base.tracks.map(t => [t.id, cell()]));
     expect(() => apply(base, [{ op: "insertBar", after: null, bar: { id: base.bars[0].id!, ts: [4, 4], key: 0 }, cells: all }])).toThrow(ChangeError);
   });
+  it("lenient apply skips ops whose ids the song no longer has and fills tracks the insert never saw", () => {
+    const base = make(), t0 = base.tracks[0].id;
+    const ghost: Op[] = [{ op: "cell", bar: "zz", track: t0, cell: cell(5) }, { op: "deleteBar", bar: "zz" }, { op: "barProps", bar: "zz", patch: { tempo: 9 } },
+      { op: "insertBar", after: "zz", bar: { id: "n0", ts: [4, 4], key: 0 }, cells: {} }, { op: "cell", bar: base.bars[1].id!, track: t0, cell: cell(5) }];
+    const out = apply(base, ghost, true);
+    expect(out.bars.length).toBe(base.bars.length);
+    expect(out.tracks[0].bars[1][0][0].notes[0].f).toBe(5);
+    const ins: Op = { op: "insertBar", after: base.bars[0].id!, bar: { id: "n1", ts: [4, 4], key: 0 }, cells: { [t0]: cell(2), gone: cell(3) } };
+    const two = apply(base, [ins], true);
+    expect(two.bars[1].id).toBe("n1");
+    expect(two.tracks[0].bars[1][0][0].notes[0].f).toBe(2);
+    expect(two.tracks[1].bars[1]).toEqual([[]]);
+    expect(() => apply(base, ghost)).toThrow(ChangeError);
+  });
   it("diff refuses a scope whose bars are not in the base", () => {
     const base = make();
     expect(() => diff(base, clone(base), { kind: "range", fromBar: "zz", toBar: base.bars[1].id!, tracks: "all" })).toThrow(ChangeError);

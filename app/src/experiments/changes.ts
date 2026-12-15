@@ -97,8 +97,12 @@ export function diff(base: Song, result: Song, scope: Scope): ChangeSet {
   return out;
 }
 
-/** Un brano nuovo: `base` con le modifiche applicate. Non tocca `base` e non ne condivide nulla. */
-export function apply(base: Song, changes: ChangeSet): Song {
+/**
+ * Un brano nuovo: `base` con le modifiche applicate. Non tocca `base` e non ne condivide nulla.
+ * Con `lenient` le modifiche che citano ciò che nel brano non c'è più (battute o tracce tolte dopo) si saltano, e le tracce
+ * nate dopo l'inserimento ricevono una cella vuota: serve a mostrare un'alternativa su un Originale cambiato.
+ */
+export function apply(base: Song, changes: ChangeSet, lenient = false): Song {
   needIds(base, "base");
   const song = clone(base);
   const bar = (id: unknown) => { const i = song.bars.findIndex(b => b.id === id); return i < 0 ? bad(`battuta sconosciuta ${String(id)}`) : i; };
@@ -107,6 +111,11 @@ export function apply(base: Song, changes: ChangeSet): Song {
     for (const [k, v] of Object.entries(p)) { if (v === null) delete target[k]; else target[k] = clone(v); }
   };
   for (const o of changes) {
+    try { step(o); } catch (e) { if (!lenient || !(e instanceof ChangeError)) throw e; }
+  }
+  return song;
+
+  function step(o: Op) {
     switch (o.op) {
       case "cell": { const b = bar(o.bar); track(o.track).bars[b] = clone(o.cell); break; }
       case "barProps": patch(song.bars[bar(o.bar)] as unknown as Rec, o.patch); break;
@@ -114,15 +123,16 @@ export function apply(base: Song, changes: ChangeSet): Song {
       case "insertBar": {
         const at = o.after === null ? 0 : bar(o.after) + 1;
         if (song.bars.some(b => b.id === o.bar.id)) bad(`identità di battuta già presente ${o.bar.id}`);
-        for (const t of song.tracks) if (!o.cells[t.id]) bad(`l'inserimento non ha la cella della traccia ${t.id}`);
-        for (const k of Object.keys(o.cells)) track(k);
+        if (!lenient) {
+          for (const t of song.tracks) if (!o.cells[t.id]) bad(`l'inserimento non ha la cella della traccia ${t.id}`);
+          for (const k of Object.keys(o.cells)) track(k);
+        }
         song.bars.splice(at, 0, clone(o.bar));
-        for (const t of song.tracks) t.bars.splice(at, 0, clone(o.cells[t.id]));
+        for (const t of song.tracks) t.bars.splice(at, 0, o.cells[t.id] ? clone(o.cells[t.id]) : [[]]);
         break;
       }
       case "deleteBar": { const b = bar(o.bar); song.bars.splice(b, 1); for (const t of song.tracks) t.bars.splice(b, 1); break; }
       default: bad(`operazione sconosciuta ${String((o as { op?: unknown }).op)}`);
     }
   }
-  return song;
 }
