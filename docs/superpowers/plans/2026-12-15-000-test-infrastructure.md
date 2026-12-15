@@ -31,7 +31,7 @@
 | Vitest installed, `test` script | done | `app/package.json` script `test` |
 | First tests over existing pure logic | done | `app/src/sections.test.ts`, `app/src/model.test.ts` |
 | Rust crate tests | partial | `cargo test` in `crates/formats` passes 3 tests in `tests/robustness.rs`. `crates/audio` needs `libasound2-dev` to build, absent in the cloud container |
-| CI runs the tests | written, not yet run on GitHub | `.github/workflows/test.yml` |
+| CI runs the tests | done, green on commit 731f1de | `.github/workflows/test.yml` |
 
 ### Task 1: Vitest and the first pure-logic tests
 
@@ -61,6 +61,6 @@
 - Produces: a workflow named `test` that runs on every push and pull request.
 
 - [x] **Step 1: Run `cargo test` in `crates/formats` and `crates/audio`** and record which pass. Result: formats passes 3 tests, audio needs the ALSA headers.
-- [x] **Step 2: Write the workflow** with three jobs: app tests and type check on Node 22 with pnpm 10, `cargo test` for `crates/formats`, `cargo test` for `crates/audio`.
-- [ ] **Step 3: Push a branch** and verify the workflow turns green with `gh api repos/sweetspot-tools/sashimi/actions/runs --jq '.workflow_runs[0].conclusion'`. Expected: `success`.
-- [ ] **Step 4: Commit** `git add .github/workflows/test.yml && git commit -m "ci: run app and crate tests"`.
+- [x] **Step 2: Write the workflow** with three jobs: app tests and type check on Node 24 with pnpm 12 as in `release.yml`, `cargo test` for `crates/formats`, `cargo test` for `crates/audio`.
+- [x] **Step 3: Push a branch** and verify the workflow turns green with `gh api repos/sweetspot-tools/sashimi/actions/runs --jq '.workflow_runs[0].conclusion'`. Expected: `success`.
+- [x] **Step 4: Commit** `git add .github/workflows/test.yml && git commit -m "ci: run app and crate tests"`.
