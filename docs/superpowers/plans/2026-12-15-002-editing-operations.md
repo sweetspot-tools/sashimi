@@ -76,13 +76,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** (8d14eae)
 
 ### Task 3: Entry step caret advance
+**Evidence:** commit f8b6ed5
 **Files:** Modify `app/src/state.ts`, `app/src/main.ts`. Test `app/src/state.test.ts`. Spec: Caret and direct tablature entry.
 **Interfaces:** Consumes `setFret`. Produces `prefs.entryStep: "stay" | "next"` (default `"stay"`, keeps current behavior) and `advanceAfterEntry()`; the caret keeps `cur.s` and `cur.voice`.
-- [ ] **Step 1: Write the failing test** `with entryStep next the caret moves to the following beat on the same string`: bar `[q q]`, `cur = {bar:0, beat:0, s:5}`, `setFret(3)`; expect `st.cur.beat === 1`, `st.cur.s === 5`, `st.cur.voice === 0`, `st.song.bars.length` unchanged. Second test `entry on the last beat of a full bar never creates a bar`: full bar, `setFret` on the last beat keeps `bars.length`.
-- [ ] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `expected 0 to be 1`.
-- [ ] **Step 3: Implement `advanceAfterEntry(): void` in `app/src/state.ts`**, called at the end of `setFret` when `prefs.entryStep === "next"`; it must not call `addBar` (unlike `moveBeat`). Add a command `entryStep` in `commands.ts` group "Modifica" to toggle the preference.
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts app/src/commands.ts`; `feat: configurable caret advance after tablature entry`.
+- [x] **Step 1: Write the failing test** `with entryStep next the caret moves to the following beat on the same string`: bar `[q q]`, `cur = {bar:0, beat:0, s:5}`, `setFret(3)`; expect `st.cur.beat === 1`, `st.cur.s === 5`, `st.cur.voice === 0`, `st.song.bars.length` unchanged. Second test `entry on the last beat of a full bar never creates a bar`: full bar, `setFret` on the last beat keeps `bars.length`.
+- [x] **Step 2: Run** `pnpm --dir app test state.test.ts`; expected FAIL: `expected 0 to be 1`.
+- [x] **Step 3: Implement `advanceAfterEntry(): void` in `app/src/state.ts`**, called at the end of `setFret` when `prefs.entryStep === "next"`; it must not call `addBar` (unlike `moveBeat`). Add a command `entryStep` in `commands.ts` group "Modifica" to toggle the preference.
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts app/src/commands.ts`; `feat: configurable caret advance after tablature entry`.
 
 ### Task 4: Command engine, revision and central impact policy
 **Files:** Create `app/src/engine.ts`, `app/src/engine.test.ts`. Modify `app/src/state.ts` (`st.rev`). Spec: Command engine; Safety and preview policy.
