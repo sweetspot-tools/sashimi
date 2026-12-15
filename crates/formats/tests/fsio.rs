@@ -85,3 +85,55 @@ fn fingerprint_hex_roundtrips_and_rejects_garbage() {
     assert_eq!(from_hex("zz"), None);
     assert_eq!(from_hex(&text[..62]), None);
 }
+
+#[test]
+fn a_dangling_symlink_is_written_through_and_stays_a_link() {
+    let d = dir("dangling");
+    let target = d.join("real.score");
+    let link = d.join("link.score");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    assert!(!target.exists());
+    write_atomic(&link, b"nuovo", None, &ok).unwrap();
+    assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link is still a link");
+    assert_eq!(fs::read(&target).unwrap(), b"nuovo");
+}
+
+#[test]
+fn two_saves_of_one_file_in_one_process_do_not_trip_over_each_other() {
+    let d = dir("concurrent");
+    let dest = d.join("a.score");
+    fs::write(&dest, b"old").unwrap();
+    let threads: Vec<_> = (0..8)
+        .map(|i| {
+            let dest = dest.clone();
+            std::thread::spawn(move || {
+                for n in 0..20 {
+                    write_atomic(&dest, format!("{i}-{n}").as_bytes(), None, &ok).expect("each save succeeds on its own temporary");
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+    assert!(leftovers(&d).is_empty(), "{:?}", leftovers(&d));
+    assert!(String::from_utf8(fs::read(&dest).unwrap()).unwrap().contains('-'));
+}
+
+#[test]
+fn a_read_only_directory_fails_cleanly_and_keeps_the_original() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("readonly");
+    let dest = d.join("a.score");
+    fs::write(&dest, b"old").unwrap();
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o555)).unwrap();
+    let probe = fs::write(d.join("probe"), b"x").is_ok();
+    let result = write_atomic(&dest, b"nuovo", None, &ok);
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o755)).unwrap();
+    if probe {
+        return; // running as root: permissions do not apply, nothing to check
+    }
+    assert!(result.is_err());
+    assert_eq!(fs::read(&dest).unwrap(), b"old");
+    assert!(leftovers(&d).is_empty());
+}

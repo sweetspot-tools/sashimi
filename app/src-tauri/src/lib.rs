@@ -64,7 +64,7 @@ fn choose_and_open(app: tauri::AppHandle) -> Result<Option<OpenedFile>, String> 
         .dialog()
         .file()
         .set_title("Apri una tablatura")
-        .add_filter("Tablature", &["score", "gp", "gpx", "gp5"])
+        .add_filter("Tablature", &["score", "SCORE", "gp", "GP", "gpx", "GPX", "gp5", "GP5"])
         .add_filter("Tutti i file", &["*"])
         .blocking_pick_file();
     match picked {
@@ -201,7 +201,11 @@ fn recovery_saved(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String
 
 #[tauri::command(async)]
 fn recovery_closed(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String) -> Result<(), String> {
-    with_ring(&app, &rings, &key, false, |r| r.on_closure())
+    with_ring(&app, &rings, &key, false, |r| r.on_closure())?;
+    // the ring is let go: if the same document is opened again it starts with no closure mark, so a save alone cannot delete its states
+    let scoped = recovery::scoped_key(launch(), &key);
+    rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?.remove(&scoped);
+    Ok(())
 }
 
 #[derive(Serialize)]

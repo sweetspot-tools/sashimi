@@ -64,6 +64,25 @@ impl Drop for Temp {
     }
 }
 
+/// A link that points nowhere: the path it leads to, so the file is created there and the link stays. At most eight hops.
+fn follow_dangling(dest: &Path) -> Result<PathBuf, WriteError> {
+    let mut at = dest.to_path_buf();
+    for _ in 0..8 {
+        match fs::symlink_metadata(&at) {
+            Ok(m) if m.file_type().is_symlink() => {
+                let to = fs::read_link(&at)?;
+                at = if to.is_absolute() { to } else { at.parent().unwrap_or(Path::new(".")).join(to) };
+            }
+            _ => break,
+        }
+    }
+    // the directory may itself be reached through links: resolve what exists of it
+    match (at.parent().map(fs::canonicalize), at.file_name()) {
+        (Some(Ok(dir)), Some(name)) => Ok(dir.join(name)),
+        _ => Ok(at),
+    }
+}
+
 /// Replaces `dest` with `bytes`. The temporary lives beside the resolved destination so the rename never crosses a filesystem.
 /// `expected` is the fingerprint the caller last saw (`None` for "do not check"). `verify` gets the bytes re-read from the temporary.
 pub fn write_atomic(
@@ -72,21 +91,25 @@ pub fn write_atomic(
     expected: Option<Fingerprint>,
     verify: &dyn Fn(&[u8]) -> Result<(), String>,
 ) -> Result<Fingerprint, WriteError> {
-    // a symlink is followed: the link stays, its target changes
+    // a symlink is followed: the link stays, its target changes, also when the target does not exist yet
     let real = match fs::canonicalize(dest) {
         Ok(p) => p,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => dest.to_path_buf(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => follow_dangling(dest)?,
         Err(e) => return Err(e.into()),
     };
     let dir = real.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let name = real.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "percorso senza nome di file"))?;
-    let tmp = dir.join(format!(".{}.{}.tmp", name.to_string_lossy(), std::process::id()));
+    // unique per call, so two saves of one file in one process never share a temporary
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = dir.join(format!(".{}.{}.{}.tmp", name.to_string_lossy(), std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    // armed only once this call created the file: it must never delete a temporary that belongs to someone else
     let mut guard = Temp(tmp.clone(), true);
     {
-        let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
     }
+    drop(f);
     let back = fs::read(&tmp)?;
     if back != bytes {
         return Err(WriteError::Verify("il file temporaneo non coincide con ciò che si doveva scrivere".into()));

@@ -154,3 +154,16 @@ fn two_launches_never_share_a_ring_for_one_document() {
     assert_eq!(two.pending(at(20)).len(), 1, "closing one window leaves the other's states alone");
 }
 
+#[test]
+fn a_ring_opened_again_after_closure_does_not_remember_the_closure() {
+    let d = dir("reopen");
+    let mut ring = Ring::open(&d, Policy::default()).unwrap();
+    ring.capture(&doc(1), at(0)).unwrap();
+    ring.on_closure().unwrap();
+    drop(ring);
+    // the document is opened again: its ring is made anew, so a save alone does not delete states of a document that is open
+    let mut again = Ring::open(&d, Policy::default()).unwrap();
+    again.on_verified_save().unwrap();
+    assert_eq!(again.pending(at(10)).len(), 1);
+}
+

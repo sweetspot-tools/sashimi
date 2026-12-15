@@ -38,17 +38,36 @@ pub fn lock_path(score: &Path, lock_dir: &Path) -> PathBuf {
     lock_dir.join(format!("{}.lock", &to_hex(&fingerprint(key.as_bytes()))[..32]))
 }
 
+/// The owner written in a lock file: `pid` and, when known, the start time of that process (field 22 of its `stat`).
+fn read_owner(path: &Path) -> Option<(u32, Option<u64>)> {
+    let text = fs::read_to_string(path).ok()?;
+    let mut parts = text.split_whitespace();
+    let pid = parts.next()?.parse().ok()?;
+    Some((pid, parts.next().and_then(|t| t.parse().ok())))
+}
 fn read_pid(path: &Path) -> Option<u32> {
-    fs::read_to_string(path).ok()?.trim().parse().ok()
+    read_owner(path).map(|(pid, _)| pid)
 }
 
-fn alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+/// When a process started, in clock ticks since boot. The pid alone is not enough: a pid is reused after the process exits.
+fn start_time(pid: u32) -> Option<u64> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // the command name sits in parentheses and may hold spaces: count fields after the last ")"
+    let after = &stat[stat.rfind(')')? + 1..];
+    after.split_whitespace().nth(19)?.parse().ok()
+}
+
+fn alive(pid: u32, started: Option<u64>) -> bool {
+    match (Path::new(&format!("/proc/{pid}")).exists(), started) {
+        (false, _) => false,
+        (true, Some(then)) => start_time(pid) == Some(then),
+        (true, None) => true,
+    }
 }
 
 fn stale(path: &Path) -> bool {
-    match read_pid(path) {
-        Some(pid) => !alive(pid),
+    match read_owner(path) {
+        Some((pid, started)) => !alive(pid, started),
         None => fs::metadata(path)
             .and_then(|m| m.modified())
             .ok()
@@ -65,7 +84,11 @@ pub fn acquire(score: &Path, lock_dir: &Path) -> io::Result<Access> {
     for _ in 0..2 {
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(mut f) => {
-                f.write_all(pid.to_string().as_bytes())?;
+                let owner = match start_time(pid) {
+                    Some(t) => format!("{pid} {t}"),
+                    None => pid.to_string(),
+                };
+                f.write_all(owner.as_bytes())?;
                 f.sync_all()?;
                 return Ok(Access::ReadWrite(Lock { path, pid }));
             }

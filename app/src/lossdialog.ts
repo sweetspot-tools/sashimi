@@ -31,7 +31,7 @@ export function reviewLoss(r: LossReport): Promise<LossChoice> {
   const rows = lossRows(r);
   const body = `<p>Questo formato non sa portare tutto. Il file nativo .score non perde nulla.</p><ul class="issues">${rows.map((x, i) =>
     `<li><button type="button" data-row="${i}" title="Vai al primo punto"><b>${WORD[x.category]}</b><span>${h(x.label)}</span><small>${h(x.where)}</small></button></li>`).join("")}</ul>`;
-  return choiceDialog<LossChoice>("Che cosa si perde salvando", body, [["cancel", "Annulla"], ["saveNative", "Salva una copia nativa…"], ["accept", "Salva comunque", true]], "cancel", e => {
+  return choiceDialog<LossChoice>("Che cosa si perde salvando", body, [["cancel", "Annulla"], ["saveNative", "Salva con nome in formato nativo…"], ["accept", "Salva comunque", true]], "cancel", e => {
     const b = (e.target as Element).closest<HTMLElement>("[data-row]");
     if (b) goTo(...rows[+b.dataset.row!].goto);
   });

@@ -85,7 +85,15 @@ function capsOf(file: SourceProfile | null): Capabilities {
 }
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
+let busy = false;
+/** Un solo salvataggio alla volta: il tasto tenuto premuto non avvia due scritture sullo stesso file. */
 export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
+  if (busy) return;
+  busy = true;
+  try { await save(op, io); } finally { busy = false; }
+}
+
+async function save(op: SaveOp, io?: SaveIo): Promise<void> {
   if (!io && !isTauri()) return void message("Salva", "Il salvataggio dei file funziona nell'applicazione, non nel browser.");
   const sys = io ?? tauriIo;
   const file = st.file?.source ?? null;
@@ -96,7 +104,7 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
   if (plan.kind === "suspended") {
     if (plan.reason !== "externalChange" || !sys.chooseExternal) return sys.report("Salvataggio sospeso", WHY[plan.reason]);
     const choice = await sys.chooseExternal();
-    if (choice === "copy") return runSave("saveCopy", io);
+    if (choice === "copy") return save("saveCopy", io);
     if (choice === "reject" && file) return sys.reload?.(file.path);
     if (choice === "compare" || choice === "merge") sys.report("Non ancora disponibile", "Confrontare e unire arrivano con il browser delle revisioni. Per ora puoi salvare una copia del tuo lavoro o ricaricare il file.");
     return;
@@ -104,7 +112,7 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
   if (plan.kind === "reviewLoss") {
     const choice = await (sys.review ?? reviewLoss)(loss!);
     if (choice === "cancel") return;
-    if (choice === "saveNative") return runSave("saveAs", io);
+    if (choice === "saveNative") return save("saveAs", io);
     // dopo la prima accettazione i salvataggi della sessione non chiedono più
     session.lossAccepted = true;
     plan = { kind: "write", target: "source" };

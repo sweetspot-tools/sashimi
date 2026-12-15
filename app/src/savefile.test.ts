@@ -183,5 +183,19 @@ describe("runSave", () => {
     expect(c.saved[0].identity).toBe("doc-1");
     expect(c.saved[0].expected).toBe(native.fingerprint);
   });
+  it("a second Save while one is running is ignored, so auto-repeat cannot start two writes", async () => {
+    open(native); edit();
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const [io, c] = fakeIo({ save: async a => { await gate; c.saved.push(a); return { path: a.path, fingerprint: "33".repeat(32), identity: "doc-1" }; } });
+    const first = runSave("save", io);
+    await runSave("save", io);
+    release();
+    await first;
+    expect(c.saved).toHaveLength(1);
+    // and the next Save, once the first is done, works
+    edit();
+    await runSave("save", fakeIo({}, null)[0]);
+  });
 });
 

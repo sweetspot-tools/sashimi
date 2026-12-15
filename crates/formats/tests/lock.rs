@@ -71,3 +71,25 @@ fn changed_on_disk_detects_foreign_write() {
     fs::remove_file(&score).unwrap();
     assert!(changed_on_disk(&score, known).unwrap(), "a vanished file counts as changed");
 }
+
+#[test]
+fn a_lock_whose_pid_was_reused_by_another_process_is_taken_over() {
+    let d = dir("reused");
+    let score = d.join("a.score");
+    fs::write(&score, b"x").unwrap();
+    let locks = d.join("locks");
+    fs::create_dir_all(&locks).unwrap();
+    // our own pid is alive, but the lock was written by a process that started at another time: the pid was reused
+    fs::write(lock_path(&score, &locks), format!("{} 1", std::process::id())).unwrap();
+    assert!(matches!(acquire(&score, &locks).unwrap(), Access::ReadWrite(_)));
+}
+
+#[test]
+fn a_lock_we_wrote_ourselves_still_holds() {
+    let d = dir("own");
+    let score = d.join("a.score");
+    fs::write(&score, b"x").unwrap();
+    let _held = acquire(&score, &d.join("locks")).unwrap();
+    assert!(matches!(acquire(&score, &d.join("locks")).unwrap(), Access::ReadOnly { .. }));
+}
+
