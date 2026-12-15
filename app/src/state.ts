@@ -12,6 +12,7 @@ import { route } from "./experiments/route";
 import { summary } from "./experiments/scope";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
+import type { Author } from "./history/revisions";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 import { detectLocale, type Locale } from "./i18n";
 
@@ -28,6 +29,8 @@ export const prefs = {
   // strumenti: preferiti, nascosti, gruppi chiusi, righe di gruppi e pulsanti spostati dall'utente
   pinned: [] as string[], hidden: [] as string[], closed: [] as string[], rows: [] as string[][], tools: {} as Record<string, string[]>,
   locale: detectLocale() as Locale,
+  /** Chi firma le revisioni e i commenti di questo documento. */
+  author: { name: "Me" } as Author,
 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}")); } catch { /* preferenze illeggibili: valori iniziali */ }
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));

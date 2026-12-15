@@ -47,7 +47,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Immutable snapshots with structural sharing (diff substrate) | done | `snapshot`, `restore` in `app/src/snapshot.ts`, commit 2dfa2de |
 | Review tab container | partial | `TABS` entry "review" in `app/src/main.ts`; shows only file issues and the placeholder "Commenti e proposte ricevute non sono ancora disponibili" |
 | Stable identities for notes, beats, bars, tracks | done | `Bar.id`, `Track.id`, `Beat.id`, `Note.id`: `ensureIds` in `app/src/model.ts` (called by `sync`, `edit`, `open.ts`, `runExperiment`), `stripIds` and `findNote` in `app/src/history/ids.ts` |
-| Revisions, authors, named milestones, filters | partial | Rust side delivered by plan 003 (`crates/formats/src/history.rs`: `History`, `Kind`, `Window`, `retained`, `safety_required`); no TypeScript revision type in `app/src` |
+| Revisions, authors, named milestones, filters | done | `RevisionLog`, `summarize` in `app/src/history/revisions.ts` over the Rust window of plan 003 (`crates/formats/src/history.rs`); clean-close hook is wired in Task 14 |
 | Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts`; compare view model and playback comparison not started |
 | Revert and dependency expansion | not started | only linear undo (`undo`, `redo` in `state.ts`) |
 | Comments and discussion audit | not started | none |
@@ -158,7 +158,7 @@ export class RevisionLog {
 }
 export function summarize(changes: Change[]): string;   // e.g. "3 notes changed in Chorus, Guitar 1, bars 9-12"
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `commit of an identical state returns null` and `undo back to an earlier committed state does not create a duplicate` (Review Focus 5).
   - `commit records author, at, sessionMs and affected sections, tracks, bars from the diff`.
   - `rename keeps song reference identical and changes only title and description` (`expect(after.song).toBe(before.song)`).
@@ -166,10 +166,10 @@ export function summarize(changes: Change[]): string;   // e.g. "3 notes changed
   - `list filters by author, track, section and period` with three revisions.
   - `kind "safety" is created before restore` (hook used by Tasks 8 and 12).
   - `summarize` for a one-fret edit returns a non-empty English string naming section and track.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- revisions` fails: module not found.
-- [ ] **Step 3: Implement `RevisionLog`, `summarize` in `app/src/history/revisions.ts`.** Auto revision on clean close per Spec 003 (the close hook is wired in Task 14; this task provides `commit` only). Author comes from `prefs.author` with default `{ name: "Me" }`.
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- revisions`.
-- [ ] **Step 5: Commit**: `git add app/src/history/revisions.ts app/src/history/revisions.test.ts app/src/state.ts && git commit -m "feat: musical revisions with authors, milestones and filters"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- revisions` fails: module not found.
+- [x] **Step 3: Implement `RevisionLog`, `summarize` in `app/src/history/revisions.ts`.** Auto revision on clean close per Spec 003 (the close hook is wired in Task 14; this task provides `commit` only). Author comes from `prefs.author` with default `{ name: "Me" }`.
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- revisions`.
+- [x] **Step 5: Commit**: `git add app/src/history/revisions.ts app/src/history/revisions.test.ts app/src/state.ts && git commit -m "feat: musical revisions with authors, milestones and filters"`
 
 ### Task 6: Compare view model (Spec 005 "Comparing musical states")
 **Files:** Create `app/src/history/compare.ts`, `app/src/history/compare.test.ts`; Modify `app/src/render.ts` (draw markers on the canvas score), `app/src/main.ts`
