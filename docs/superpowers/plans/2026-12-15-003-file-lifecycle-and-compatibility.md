@@ -382,13 +382,14 @@ pub fn retained(revs: &[Revision], w: &Window, has_remote: bool, tips_and_merge:
 - [x] **Step 5: Commit** (`feat: history storage prototype with measured budgets`)
 
 ### Task 20: Versioned `.score` and history embedding
+**Evidence:** commit fcc5b87
 **Files:** Modify `crates/formats/src/native.rs`, `crates/formats/src/history.rs`; Test `crates/formats/tests/native_history.rs`
 **Interfaces:** Consumes Task 19 decision, `retained`. Produces `NativeDoc.history: Option<History>` with `pub fn commit(&mut self, state: Fingerprint, kind: Kind) -> RevisionId`, `pub fn compact(&mut self, w: &Window)`.
-- [ ] **Step 1: Write the failing tests**: `unversioned_document_has_no_history_entry`; `versioned_stays_versioned_on_ordinary_save`; `compact_never_drops_unpushed_work_even_above_size_target`; `corrupt_object_graph_rejected`; `embedded_hooks_and_config_are_ignored` (a fixture with `hooks/` and `config` containing `core.fsmonitor`: unpack succeeds, nothing executed, entries not extracted).
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement history embedding in `native.rs`**
-- [ ] **Step 4: Run test to verify it passes** (`cargo test`)
-- [ ] **Step 5: Commit** (`feat: versioned score documents with bounded history`)
+- [x] **Step 1: Write the failing tests**: `unversioned_document_has_no_history_entry`; `versioned_stays_versioned_on_ordinary_save`; `compact_never_drops_unpushed_work_even_above_size_target`; `corrupt_object_graph_rejected`; `embedded_hooks_and_config_are_ignored` (a fixture with `hooks/` and `config` containing `core.fsmonitor`: unpack succeeds, nothing executed, entries not extracted).
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement history embedding in `native.rs`**
+- [x] **Step 4: Run test to verify it passes** (`cargo test`)
+- [x] **Step 5: Commit** (`feat: versioned score documents with bounded history`)
 
 ### Task 21: Detach and owner deletion of version history
 **Spec sections:** Detaching and deleting version history.
