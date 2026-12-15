@@ -109,6 +109,7 @@ pub fn write_atomic(dest: &Path, bytes: &[u8], expected: Option<Fingerprint>,
 - [x] **Step 6: Commit** (`git add crates/formats`; `feat: atomic verified file replacement`)
 
 ### Task 5: Adapter capability profiles and format identity
+**Evidence:** commit 6eeb3a4
 **Files:** Create `crates/formats/src/profile.rs`; Modify `crates/formats/src/lib.rs`; Test `crates/formats/tests/profile.rs`
 **Interfaces:** Consumes `open`. Produces
 ```rust
@@ -119,11 +120,11 @@ pub struct Capabilities { pub detect: bool, pub read: bool, pub preserve_unknown
 pub fn detect(bytes: &[u8]) -> Option<FormatId>;      // content first
 pub fn capabilities(id: &FormatId) -> Capabilities;
 ```
-- [ ] **Step 1: Write the failing tests**: `detect_ignores_extension` (gp5 bytes are `Gp5` whatever the path); `existing_readers_are_read_only` (`capabilities` for Gp5, Gpx, Gp has `read && !write_same`); `score_declares_every_capability` (all seven `true`); `unknown_bytes_detect_none`.
-- [ ] **Step 2: Run test to verify it fails** (`cargo test --test profile`, unresolved import)
-- [ ] **Step 3: Implement `detect` and `capabilities` in `profile.rs`**, and make `open` call `detect` so there is one signature table. Writers from plan 008 flip `write_same` per family.
-- [ ] **Step 4: Run test to verify it passes** (also `cargo test` for the whole crate)
-- [ ] **Step 5: Commit** (`feat: declare adapter capability profiles`)
+- [x] **Step 1: Write the failing tests**: `detect_ignores_extension` (gp5 bytes are `Gp5` whatever the path); `existing_readers_are_read_only` (`capabilities` for Gp5, Gpx, Gp has `read && !write_same`); `score_declares_every_capability` (all seven `true`); `unknown_bytes_detect_none`.
+- [x] **Step 2: Run test to verify it fails** (`cargo test --test profile`, unresolved import)
+- [x] **Step 3: Implement `detect` and `capabilities` in `profile.rs`**, and make `open` call `detect` so there is one signature table. Writers from plan 008 flip `write_same` per family.
+- [x] **Step 4: Run test to verify it passes** (also `cargo test` for the whole crate)
+- [x] **Step 5: Commit** (`feat: declare adapter capability profiles`)
 
 ### Task 6: Native `.score` container (unversioned)
 **Spec sections:** Direct file lifecycle; Optional versioning (unversioned document); Security and integrity.
