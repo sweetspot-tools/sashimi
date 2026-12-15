@@ -224,13 +224,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** (e2289f0)
 
 ### Task 18: Flow-construct expansion and the section-boundary rule
+**Evidence:** commit 2c448b0
 **Files:** Modify `app/src/ops.ts`, `app/src/state.ts` (`deleteBar`), tests `app/src/ops.test.ts`. Spec: Structural measure insertion and duplication.
 **Interfaces:** Consumes `Bar.repeatStart`, `Bar.repeatEnd`, `Bar.ending`, `Bar.section`. Produces `expandConstruct(song: Song, from: number, to: number): { from: number; to: number; expanded: boolean }` and `crossesSection(song: Song, from: number, to: number): boolean`. A repeat construct runs from a `repeatStart` (or the section start when absent) to its `repeatEnd`, and includes the immediately following bars that carry `ending`.
-- [ ] **Step 1: Write the failing tests** on `demoSong()`: `selecting bars 5..6 inside the repeat 4..7 expands to 4..7` (`expanded === true`); `a selection already covering 4..7 is unchanged`; `alternate endings are included` (bar 7 `repeatEnd`, bars 8 and 9 `ending: [1]` and `[2]`: range 6..7 expands to 4..9); `crossesSection(2, 5)` is true (Intro to Strofa), `crossesSection(4, 7)` false; `deleteBar over half a repeat deletes the whole construct` (state test: select bar 6, `deleteBar()`: bars 4..7 removed, no orphan `repeatEnd` remains, `bars.length === 12`).
-- [ ] **Step 2: Run** `pnpm --dir app test ops.test.ts state.test.ts`; expected FAIL: `expandConstruct is not a function`, and `expected 15 to be 12`.
-- [ ] **Step 3: Implement** both functions in `ops.ts`; `deleteBar` and the future block copy call `expandConstruct` and show the expansion in `st.hint` before executing (the confirmation uses `requiresPreview` from Task 4 with `discards`).
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts`; `feat: expand structural selections around repeat constructs`.
+- [x] **Step 1: Write the failing tests** on `demoSong()`: `selecting bars 5..6 inside the repeat 4..7 expands to 4..7` (`expanded === true`); `a selection already covering 4..7 is unchanged`; `alternate endings are included` (bar 7 `repeatEnd`, bars 8 and 9 `ending: [1]` and `[2]`: range 6..7 expands to 4..9); `crossesSection(2, 5)` is true (Intro to Strofa), `crossesSection(4, 7)` false; `deleteBar over half a repeat deletes the whole construct` (state test: select bar 6, `deleteBar()`: bars 4..7 removed, no orphan `repeatEnd` remains, `bars.length === 12`).
+- [x] **Step 2: Run** `pnpm --dir app test ops.test.ts state.test.ts`; expected FAIL: `expandConstruct is not a function`, and `expected 15 to be 12`.
+- [x] **Step 3: Implement** both functions in `ops.ts`; `deleteBar` and the future block copy call `expandConstruct` and show the expansion in `st.hint` before executing (the confirmation uses `requiresPreview` from Task 4 with `discards`).
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts`; `feat: expand structural selections around repeat constructs`.
 
 ### Task 19: Structural measure block insert and duplicate
 **Files:** Modify `app/src/ops.ts`, `app/src/state.ts`, `app/src/commands.ts`. Test `app/src/ops.test.ts`. Spec: Structural measure insertion and duplication.
