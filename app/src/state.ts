@@ -6,7 +6,7 @@ import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen,
 import { restore, snapshot } from "./snapshot";
 import type { SourceProfile } from "./score";
 import { isDirty } from "./save";
-import type { Experiments } from "./experiments/types";
+import type { Experiments, RevisionRecord } from "./experiments/types";
 import { workingView } from "./experiments/view";
 import { route } from "./experiments/route";
 import { summary } from "./experiments/scope";
@@ -36,7 +36,7 @@ export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.string
 export interface Structural { from: number; to: number; anchor: { bar: number; beat: number }; at: { bar: number; beat: number } }
 /** Un passo annullabile: il brano di prima, dov'era il cursore e quale selezione c'era. */
 /** `original` e `exp` sono il documento com'era: con esperimenti attivi `song` è la vista di lavoro, l'Originale è `original`. */
-export interface Entry { song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: Structural | null; label: string; original: Song; exp: Experiments }
+export interface Entry { song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: Structural | null; label: string; original: Song; exp: Experiments; history: RevisionRecord[] }
 export const st = {
   song: demoSong(),
   cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 5 } as Cursor,
@@ -76,7 +76,7 @@ st.saved = snap;
  * Esperimenti del documento. `original` è ciò che si salva e si esporta; `exp` sono i gruppi; `st.song` resta la vista di lavoro,
  * quindi disegno, cursore e riproduzione non cambiano. Senza alternative attive la vista è l'Originale e `original` è `snap`.
  */
-export const ex: { original: Song; exp: Experiments; history: unknown[] } = { original: snap, exp: { groups: [] }, history: [] };
+export const ex: { original: Song; exp: Experiments; history: RevisionRecord[] } = { original: snap, exp: { groups: [] }, history: [] };
 const anyActive = () => ex.exp.groups.some(g => g.active !== "original");
 const sync = () => {
   snap = snapshot(st.song, snap);
@@ -115,7 +115,7 @@ export function edit(label: string, fn: () => void): void {
   if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
   const experimenting = ex.exp.groups.length > 0;
   if (experimenting) ensureIds(st.song); // con esperimenti ogni battuta si cita per identità
-  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp };
+  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp, history: ex.history };
   const there = experimenting ? new Set<object>([...st.song.bars, ...st.song.tracks]) : null;
   fn();
   tidyLinks(st.song);
@@ -176,13 +176,13 @@ export function workingSong(): Song {
  * Una modifica agli esperimenti (creare, attivare, togliere, consolidare) come un solo passo annullabile.
  * `fn` riceve Originale e gruppi e restituisce i nuovi; se lancia, o se la combinazione non è compatibile, non cambia nulla.
  */
-export function runExperiment(label: string, fn: (o: Song, e: Experiments) => { original: Song; exp: Experiments }): boolean {
+export function runExperiment(label: string, fn: (o: Song, e: Experiments) => { original: Song; exp: Experiments; revision?: RevisionRecord }): boolean {
   rejected = null;
-  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp };
-  let original: Song, exp: Experiments, working: Song;
+  const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp, history: ex.history };
+  let original: Song, exp: Experiments, working: Song, revision: RevisionRecord | undefined;
   try {
     const next = fn(was.original, was.exp);
-    exp = next.exp;
+    exp = next.exp; revision = next.revision;
     original = next.original === was.original ? was.original : snapshot(next.original, was.original);
     working = workingView(original, exp);
   } catch (e) {
@@ -192,6 +192,7 @@ export function runExperiment(label: string, fn: (o: Song, e: Experiments) => { 
   }
   if (original === was.original && exp === was.exp) return true;
   ex.original = original; ex.exp = exp;
+  if (revision) ex.history = [...ex.history, revision];
   snap = anyActive() ? snapshot(working, snap) : original; // senza attive la vista è l'Originale: `original` è già una fotografia
   st.song = restore(snap, st.song);
   if (!anyActive()) ex.original = snap;
@@ -207,8 +208,8 @@ function swap(from: typeof st.undo, to: typeof st.undo) {
   const e = from.pop();
   if (!e) return;
   const now = sync();
-  to.push({ song: now, cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label, original: ex.original, exp: ex.exp });
-  ex.original = e.original; ex.exp = e.exp;
+  to.push({ song: now, cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label, original: ex.original, exp: ex.exp, history: ex.history });
+  ex.original = e.original; ex.exp = e.exp; ex.history = e.history;
   st.song = restore(e.song, st.song);
   st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.rev++;
   clamp();

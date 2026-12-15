@@ -39,3 +39,6 @@ export interface Group {
   issued?: number;
 }
 export interface Experiments { groups: Group[] }
+
+/** La traccia di una alternativa consolidata: il gruppo chiuso resta intero, perché la cronologia delle revisioni possa riaprirlo. */
+export interface RevisionRecord { name: string; groupId: string; altId: string; label: string; closedGroup: Group; author: string; at: number }
