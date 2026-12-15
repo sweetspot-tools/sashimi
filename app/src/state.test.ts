@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
-import { Beat } from "./model";
+import { Beat, demoSong } from "./model";
 import { sections } from "./sections";
 import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste } from "./state";
 
@@ -278,5 +278,29 @@ describe("paste over a selection replaces", () => {
     paste();
     expect(JSON.stringify(st.song)).toBe(before);
     expect(st.hint).toMatch(/strutturale/i);
+  });
+});
+
+describe("deleting bars inside a repeat", () => {
+  beforeEach(() => reset(demoSong()));
+  it("deleteBar over half a repeat deletes the whole construct and says so", () => {
+    Object.assign(st.cur, { bar: 6, beat: 0 });
+    deleteBar();
+    expect(st.song.bars).toHaveLength(12);
+    expect(st.song.bars.some(b => b.repeatEnd)).toBe(false);
+    expect(st.song.bars.some(b => b.repeatStart)).toBe(false);
+    expect(st.song.tracks.every(t => t.bars.length === 12)).toBe(true);
+    expect(st.hint).toMatch(/ripetizione/i);
+  });
+  it("a bar outside any repeat deletes alone", () => {
+    Object.assign(st.cur, { bar: 2, beat: 0 });
+    deleteBar();
+    expect(st.song.bars).toHaveLength(15);
+  });
+  it("the whole construct comes back with one undo", () => {
+    Object.assign(st.cur, { bar: 5, beat: 0 });
+    deleteBar(); undo();
+    expect(st.song.bars).toHaveLength(16);
+    expect(st.song.bars[7].repeatEnd).toBe(2);
   });
 });

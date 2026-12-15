@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { Payload, copyPayload } from "./clipboard";
-import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan, replaceWithPayload } from "./ops";
-import { newTrack } from "./model";
+import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan, replaceWithPayload, expandConstruct, crossesSection } from "./ops";
+import { demoSong, newTrack } from "./model";
 import { Selection, expandAtomic } from "./selection";
 
 const e3 = (notes = ""): Beat => bt(8, notes, { tup: [3, 2] });
@@ -386,5 +386,41 @@ describe("replace paste into a content selection", () => {
     expect(s.tracks[0].bars[0][0].map(b => b.notes[0]?.s)).toEqual([5, 4, 3, 2]);
     expect(s.tracks[0].bars[0][1][0].notes[0]).toMatchObject({ s: 0, f: 9 });
     expect(s.tracks[0].bars[0][1]).toHaveLength(4);
+  });
+});
+
+describe("flow constructs and section boundaries", () => {
+  it("selecting bars inside a repeat expands to the whole repeat", () => {
+    expect(expandConstruct(demoSong(), 5, 6)).toEqual({ from: 4, to: 7, expanded: true });
+    expect(expandConstruct(demoSong(), 7, 7)).toEqual({ from: 4, to: 7, expanded: true });
+  });
+  it("a selection already covering the construct is unchanged", () => {
+    expect(expandConstruct(demoSong(), 4, 7)).toEqual({ from: 4, to: 7, expanded: false });
+  });
+  it("a selection away from any construct is unchanged", () => {
+    expect(expandConstruct(demoSong(), 0, 2)).toEqual({ from: 0, to: 2, expanded: false });
+    expect(expandConstruct(demoSong(), 9, 10)).toEqual({ from: 9, to: 10, expanded: false });
+  });
+  it("alternate endings that follow the repeat are part of it", () => {
+    const s = demoSong();
+    s.bars[8].ending = [1]; s.bars[9].ending = [2];
+    expect(expandConstruct(s, 6, 7)).toEqual({ from: 4, to: 9, expanded: true });
+    expect(expandConstruct(s, 9, 9)).toEqual({ from: 4, to: 9, expanded: true });
+  });
+  it("a repeat without an explicit start begins at its section start", () => {
+    const s = demoSong();
+    delete s.bars[4].repeatStart;
+    expect(expandConstruct(s, 6, 6)).toEqual({ from: 4, to: 7, expanded: true });
+  });
+  it("a selection that touches the construct from outside grows to include it and anything it then meets", () => {
+    const s = demoSong();
+    s.bars[2].repeatStart = true; s.bars[3].repeatEnd = 2;
+    expect(expandConstruct(s, 3, 5)).toEqual({ from: 2, to: 7, expanded: true });
+  });
+  it("crossesSection is true when a section begins after the first selected bar", () => {
+    expect(crossesSection(demoSong(), 2, 5)).toBe(true);
+    expect(crossesSection(demoSong(), 4, 7)).toBe(false);
+    expect(crossesSection(demoSong(), 0, 3)).toBe(false);
+    expect(crossesSection(demoSong(), 4, 8)).toBe(true);
   });
 });

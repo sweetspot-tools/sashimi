@@ -1,5 +1,5 @@
 import { OpResult, Prepared, execute } from "./engine";
-import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, replaceWithPayload } from "./ops";
+import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote, expandConstruct, insertPayload, replaceWithPayload } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, copyPayload } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
@@ -414,8 +414,10 @@ export const insertBar = (after = false) => edit("Inserisci battuta", () => {
 });
 export const appendBar = () => edit("Aggiungi battuta", () => addBar(st.song.bars.length));
 export function deleteBar() {
-  const [a, z] = ends(), n = Math.min(z.bar - a.bar + 1, st.song.bars.length - 1);
+  const [s0, s1] = ends(), x = expandConstruct(st.song, s0.bar, s1.bar), a = { ...s0, bar: x.from }, n = Math.min(x.to - x.from + 1, st.song.bars.length - 1);
   if (n < 1) return;
+  // l'allargamento si dice prima di eseguire, e si annulla con una sola mossa
+  if (x.expanded) st.hint = `Una ripetizione si cancella intera: battute ${x.from + 1}–${x.to + 1}`;
   edit(n > 1 ? "Elimina battute" : "Elimina battuta", () => {
     const gone = st.song.bars.splice(a.bar, n);
     if (a.bar === 0 && !st.song.bars[0].tempo) st.song.bars[0].tempo = gone.reduce((t, b) => b.tempo ?? t, gone[0].tempo);

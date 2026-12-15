@@ -235,3 +235,40 @@ export function replaceWithPayload(song: Song, p: Payload, sel: Selection, opts:
   const caret = place(song, prep, sel.from.bar, sel.from.tick, voice, ref, room, opts.voice) ?? { bar: sel.from.bar, voice, beat: 0 };
   return { ok: true, caret, diagnostics: [...prep.diagnostics, ...overflowIn(song, sel.from.bar, sel.from.bar + prep.cuts.length - 2, tracks)] };
 }
+
+/** Le costruzioni di flusso: da un inizio di ripetizione (o dall'inizio della sezione) alla chiusura, con i finali che la seguono subito. */
+function constructs(song: Song): { from: number; to: number }[] {
+  const bars = song.bars, out: { from: number; to: number }[] = [];
+  bars.forEach((b, i) => {
+    if (!b.repeatEnd) return;
+    let from = i;
+    while (from > 0 && !bars[from].repeatStart && !bars[from].section) from--;
+    let to = i;
+    while (bars[to + 1]?.ending) to++;
+    out.push({ from, to });
+  });
+  return out;
+}
+
+/**
+ * Allarga le battute da `from` a `to` finché contengono per intero ogni ripetizione e ogni finale che toccano.
+ * Chi copia o cancella deve mostrare l'allargamento prima di eseguire.
+ */
+export function expandConstruct(song: Song, from: number, to: number): { from: number; to: number; expanded: boolean } {
+  const all = constructs(song);
+  let a = from, z = to, again = true;
+  while (again) {
+    again = false;
+    for (const c of all) {
+      if (c.from > z || c.to < a || (a <= c.from && z >= c.to)) continue;
+      a = Math.min(a, c.from); z = Math.max(z, c.to); again = true;
+    }
+  }
+  return { from: a, to: z, expanded: a !== from || z !== to };
+}
+
+/** Vero se una sezione del brano comincia dopo la prima battuta scelta: un blocco di battute non può attraversare il confine. */
+export function crossesSection(song: Song, from: number, to: number): boolean {
+  for (let i = from + 1; i <= Math.min(to, song.bars.length - 1); i++) if (song.bars[i].section) return true;
+  return false;
+}
