@@ -294,9 +294,10 @@ it("is deterministic", () => expect(expandFlow(m)).toEqual(expandFlow(m)));
 - [x] **Step 5: Commit** `git add app/src/core/flow.ts app/src/core/flow.test.ts && git commit -m "feat(core): repeat and ending expansion with diagnostics and pass numbers"`
 
 ### Task 12: Synchronization anchors and mismatch validation
+**Evidence:** commit 1746b01
 **Files:** Create `app/src/core/sync.ts`; Test `app/src/core/sync.test.ts`
 **Interfaces:** Consumes `expandFlow`, `performed`, `Rat`. Produces `interface Anchor { id: Id; syncId: string; measureId: Id; offset: Rat }`, `interface AnchorOccurrence { syncId: string; groupId: Id; at: Rat; instancePath: Id[]; nth: number }`, `anchorOccurrences(s: Score): Map<Id, AnchorOccurrence[]>` (per group, in performance order, with implicit `score-start`, `score-end`, and per-instance `entry`/`exit`), `validateSync(s: Score): { mismatches: SyncMismatch[]; firstIncompatible: Rat | null; diagnostics: Diagnostic[] }`, `interface SyncMismatch { syncId: string; nth: number; early: Id; late: Id; by: Rat; paths: Record<Id, number[]> }`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("different meters with equal expanded duration agree", () => { /* G1: 2 bars 6/8, G2: 2 bars 3/4 between entry and exit */ expect(validateSync(s).mismatches).toEqual([]); });
 it("4 bars of 4/4 against 4 bars of 3/4 mismatch by 1 whole; group B arrives early", () => {
@@ -309,10 +310,10 @@ it("linked instances give one syncId several occurrences with distinct instance 
 it("validation never edits the score", () => { expect(s).toEqual(structuredClone(s)); });
 it("firstIncompatible is the start of the first mismatching span", () => {});
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/sync`
-- [ ] **Step 3: Implement** in `app/src/core/sync.ts`; compare cumulative expanded rational positions between consecutive shared anchors; no time stretching or padding.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/sync.ts app/src/core/sync.test.ts && git commit -m "feat(core): synchronization anchors and mismatch validation"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/sync`
+- [x] **Step 3: Implement** in `app/src/core/sync.ts`; compare cumulative expanded rational positions between consecutive shared anchors; no time stretching or padding.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/sync.ts app/src/core/sync.test.ts && git commit -m "feat(core): synchronization anchors and mismatch validation"`
 
 ### Task 13: Global tempo map on segment coordinates
 **Evidence (partial):** `Bar.tempo` in `app/src/model.ts` and the backward tempo search in `app/src/audio.ts:performance_` give bar-start tempo changes, commit 8d14eae. The unchecked steps cover the spec addressing and diagnostics.
