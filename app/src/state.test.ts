@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, expandSelection, extendToGroups, selectStructural, typedSelection } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -168,5 +168,49 @@ describe("atomic groups in the selection", () => {
     st.cur.beat = 0;
     expect(extendToGroups()).toBe(false);
     expect(st.anchor).toBeNull();
+  });
+});
+
+describe("clear and delete", () => {
+  beforeEach(() => reset(songOf([[[[bt(4, "6/0"), bt(4, "6/0 5/2"), bt(4, "6/0"), bt(4, "6/0")]]]])));
+  it("clearSelection preserves time", () => {
+    st.anchor = { bar: 0, beat: 1 }; st.cur.beat = 2;
+    clearSelection();
+    const v = st.song.tracks[0].bars[0][0];
+    expect(v).toHaveLength(4);
+    expect(ticks(v)).toBe(80640);
+    expect(v.map(b => b.notes.length)).toEqual([1, 0, 0, 1]);
+    expect(st.undo).toHaveLength(1);
+  });
+  it("Delete with a selection clears, it does not delete beats", () => {
+    st.anchor = { bar: 0, beat: 0 }; st.cur.beat = 3;
+    removeNote();
+    expect(st.song.tracks[0].bars[0][0]).toHaveLength(4);
+    expect(st.song.tracks[0].bars[0][0].every(b => b.notes.length === 0)).toBe(true);
+  });
+  it("Delete without a selection removes only the note on the cursor string", () => {
+    st.cur.beat = 1; st.cur.s = 4;
+    removeNote();
+    expect(st.song.tracks[0].bars[0][0][1].notes).toEqual([{ s: 5, f: 0 }]);
+    expect(st.song.tracks[0].bars[0][0]).toHaveLength(4);
+  });
+  it("Delete on a string without a note does nothing", () => {
+    st.cur.beat = 0; st.cur.s = 2;
+    removeNote();
+    expect(st.song.tracks[0].bars[0][0][0].notes).toHaveLength(1);
+    expect(st.undo).toHaveLength(0);
+  });
+  it("Delete on an empty beat does nothing, only delete beat shortens the voice", () => {
+    st.cur.beat = 1; st.cur.s = 4;
+    removeNote(); removeNote();
+    expect(st.song.tracks[0].bars[0][0]).toHaveLength(4);
+  });
+  it("makeRest marks an authored rest, clearing does not", () => {
+    st.cur.beat = 2;
+    makeRest();
+    expect(st.song.tracks[0].bars[0][0][2]).toMatchObject({ notes: [], rest: true });
+    st.cur.beat = 0;
+    clearSelection();
+    expect(st.song.tracks[0].bars[0][0][0].rest).toBeUndefined();
   });
 });

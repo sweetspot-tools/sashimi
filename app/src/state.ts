@@ -1,5 +1,6 @@
 import { OpResult, Prepared, execute } from "./engine";
-import { Selection, TrackScope, expandAtomic, selectStructuralMeasure } from "./selection";
+import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote } from "./ops";
+import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Slice, putSlice, takeSlice } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
@@ -234,7 +235,7 @@ export function togglePitch(midi: number) {
   const p = place(midi);
   if (!p) { st.hint = `${noteName(t, midi)} non è suonabile qui: nessuna corda libera la raggiunge`; return refresh(); }
   st.cur.s = p.s;
-  edit("Inserisci nota", () => { const b = ensureBeat(); b.notes.push(p); b.notes.sort((a, c) => c.s - a.s); });
+  edit("Inserisci nota", () => { const b = ensureBeat(); delete b.rest; b.notes.push(p); b.notes.sort((a, c) => c.s - a.s); });
 }
 /** Piano roll: inserisce a un istante della battuta, riempiendo di pause fino a lì. */
 export function insertAt(bar: number, tick: number, midi: number) {
@@ -277,6 +278,7 @@ export function setFret(f: number, s = st.cur.s) {
   st.cur.s = s;
   edit("Inserisci nota", () => {
     const b = ensureBeat(), n = b.notes.find(x => x.s === s);
+    delete b.rest;
     if (n) { n.f = f; delete n.tie; } else b.notes.push({ s, f });
     b.notes.sort((a, c) => c.s - a.s);
   });
@@ -299,7 +301,7 @@ export function setTuplet(t?: [number, number]) {
   st.tup = t && String(now) === String(t) ? undefined : t;
   edit("Gruppo irregolare", () => selection().forEach(x => { if (st.tup) x.b.tup = st.tup; else delete x.b.tup; }));
 }
-export function makeRest() { edit("Pausa", () => { if (!st.anchor) ensureBeat(); selection().forEach(x => (x.b.notes = [])); }); }
+export function makeRest() { edit("Pausa", () => { if (!st.anchor) ensureBeat(); selection().forEach(x => { x.b.notes = []; x.b.rest = true; }); }); }
 export function tie() {
   const all = targetNotes().length && targetNotes().every(n => n.tie);
   edit("Legatura di valore", () => {
@@ -307,17 +309,39 @@ export function tie() {
     let m = st.cur.bar, i = st.cur.beat - 1;
     while (i < 0 && m > 0) { m--; i = voice(m).length - 1; }
     const prev = voice(m)[i];
-    if (prev?.notes.length) ensureBeat().notes = prev.notes.map(n => ({ s: n.s, f: n.f, tie: true }));
+    if (prev?.notes.length) { const b = ensureBeat(); delete b.rest; b.notes = prev.notes.map(n => ({ s: n.s, f: n.f, tie: true })); }
   });
 }
+/**
+ * Tasto Elimina. Con una selezione svuota il suo tempo senza accorciare la voce. Senza, toglie la nota sulla corda del cursore
+ * e non fa altro: su un movimento vuoto o su una corda senza nota non cambia nulla. Eliminare i movimenti è `deleteBeats`.
+ */
 export function removeNote() {
-  edit("Elimina", () => {
-    if (st.anchor) return removeSelected();
-    const b = beat();
-    if (!b) return;
-    if (!b.notes.length) { voice().splice(st.cur.beat, 1); return; }
-    b.notes = note() ? b.notes.filter(n => n.s !== st.cur.s) : [];
+  if (st.anchor) return clearSelection();
+  if (!note()) return;
+  const at = { bar: st.cur.bar, voice: st.cur.voice, beat: st.cur.beat };
+  edit("Elimina nota", () => { deleteNote(st.song, st.cur.track, at, st.cur.s); });
+}
+/** Svuota la selezione, estesa prima ai gruppi irregolari che taglia. La durata non cambia e la voce non si accorcia. */
+export function clearSelection() {
+  extendToGroups();
+  const sel = typedSelection(), anchor = st.anchor;
+  edit("Cancella selezione", () => {
+    clearRange(st.song, resolveScope(st.song, sel.scope, st.cur.track), sel.from, sel.to, st.cur.voice);
+    if (anchor) { const [a] = ends(); st.cur.bar = a.bar; st.cur.beat = a.beat; }
+    st.anchor = null;
   });
+}
+/** Svuota il movimento sotto il cursore: resta il suo tempo. */
+export function clearBeat() {
+  if (!beat()) return;
+  const at = { bar: st.cur.bar, voice: st.cur.voice, beat: st.cur.beat };
+  edit("Svuota movimento", () => { opClearBeat(st.song, st.cur.track, at); });
+}
+/** Svuota il contenuto delle battute selezionate, nelle tracce dell'ambito. Non toglie battute. */
+export function clearMeasure() {
+  const [a, z] = ends(), tracks = resolveScope(st.song, { kind: "current" }, st.cur.track);
+  edit(z.bar > a.bar ? "Svuota battute" : "Svuota battuta", () => { for (let m = a.bar; m <= z.bar; m++) clearMeasureContent(st.song, tracks, m); st.anchor = null; st.cur.beat = 0; });
 }
 function removeSelected() {
   const sel = new Set(selection().map(x => x.b)), bars = new Set(selection().map(x => x.bar));

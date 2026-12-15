@@ -29,7 +29,8 @@ export interface Beat {
   d: Duration;
   dots?: number;
   tup?: [number, number];
-  notes: Note[]; // vuoto = pausa
+  notes: Note[]; // vuoto = tempo senza note
+  rest?: true; // pausa scritta dall'utente: il tempo vuoto per cancellazione non la ha
   dyn?: string;
   text?: string;
   chord?: string;

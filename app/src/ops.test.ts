@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
-import { clearRange } from "./ops";
+import { clearBeat, clearMeasureContent, clearRange, deleteNote } from "./ops";
 import { Selection, expandAtomic } from "./selection";
 
 const e3 = (notes = ""): Beat => bt(8, notes, { tup: [3, 2] });
@@ -80,5 +80,56 @@ describe("clearRange", () => {
     const s = songOf([[[[bt(4, "6/0")]]]]), before = structuredClone(s);
     expect(clearRange(s, [3], { bar: 0, tick: 0 }, { bar: 0, tick: Q4 })).toMatchObject({ ok: false });
     expect(s).toEqual(before);
+  });
+});
+
+describe("deletion hierarchy", () => {
+  it("deleteNote keeps the other chord notes", () => {
+    const s = songOf([[[[bt(4, "6/0 5/2"), bt(4)]]]]);
+    expect(deleteNote(s, 0, { bar: 0, voice: 0, beat: 0 }, 5).ok).toBe(true);
+    const v = s.tracks[0].bars[0][0];
+    expect(v[0].notes).toEqual([{ s: 4, f: 2 }]);
+    expect(v).toHaveLength(2);
+  });
+  it("deleteNote on an absent string changes nothing and is not a clear", () => {
+    const s = songOf([[[[bt(4, "6/0 5/2")]]]]), before = structuredClone(s);
+    expect(deleteNote(s, 0, { bar: 0, voice: 0, beat: 0 }, 1)).toMatchObject({ ok: false });
+    expect(s).toEqual(before);
+  });
+  it("deleteNote drops the tie of a note that continued the deleted one", () => {
+    const s = songOf([[[[bt(4, "6/0"), bt(4, "6/0")]]]]);
+    s.tracks[0].bars[0][0][1].notes[0].tie = true;
+    deleteNote(s, 0, { bar: 0, voice: 0, beat: 0 }, 5);
+    expect(s.tracks[0].bars[0][0][1].notes[0].tie).toBeUndefined();
+  });
+  it("clearBeat keeps the duration", () => {
+    const s = songOf([[[[bt(4, "6/0"), bt(4, "6/0"), bt(4, "6/0"), bt(4, "6/0")]]]]);
+    clearBeat(s, 0, { bar: 0, voice: 0, beat: 1 });
+    const v = s.tracks[0].bars[0][0];
+    expect(v).toHaveLength(4);
+    expect(ticks(v)).toBe(80640);
+    expect(v[1].notes).toEqual([]);
+    expect(v[1].rest).toBeUndefined();
+  });
+  it("clearMeasureContent only in selected tracks", () => {
+    const full = () => [[bt(4, "6/0"), bt(4, "6/0"), bt(4, "6/0"), bt(4, "6/0")]];
+    const s = songOf([[full(), full(), full(), full()], [full(), full(), full(), full()]]);
+    clearMeasureContent(s, [0], 2);
+    expect(s.tracks[0].bars[2]).toEqual([[]]);
+    expect(s.tracks[1].bars[2][0]).toHaveLength(4);
+    expect(s.bars).toHaveLength(4);
+  });
+  it("clear never changes the number of bars, delete structural measure is not reachable from it", () => {
+    const s = songOf([[[[bt(1, "6/0")]], [[bt(1, "6/0")]]]]);
+    clearMeasureContent(s, [0], 0);
+    clearBeat(s, 0, { bar: 1, voice: 0, beat: 0 });
+    expect(s.bars).toHaveLength(2);
+    expect(s.tracks[0].bars).toHaveLength(2);
+  });
+  it("clearRange can be limited to one voice", () => {
+    const s = songOf([[[[bt(1, "6/0")], [bt(1, "5/0")]]]]);
+    clearRange(s, [0], { bar: 0, tick: 0 }, { bar: 0, tick: 80640 }, 1);
+    expect(s.tracks[0].bars[0][0][0].notes).toHaveLength(1);
+    expect(s.tracks[0].bars[0][1][0].notes).toHaveLength(0);
   });
 });
