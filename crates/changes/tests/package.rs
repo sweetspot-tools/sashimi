@@ -19,6 +19,7 @@ fn sample() -> Package {
         changes: vec![json!({"id": "replace:note:n1:f", "kind": "replace", "scope": "note", "target": "n1", "field": "f", "bar": 0, "barId": "b1", "trackId": "t1", "before": 3, "after": 5})],
         comments: vec![json!({"id": "th1", "state": "open", "comments": []})],
         author: Declared { name: "Ada".into(), email: None },
+        reply: None,
         context: json!({"bars": [{"id": "b1"}], "tracks": [{"id": "t1", "bars": [[[{"id": "bt1", "notes": [{"id": "n1", "s": 0, "f": 3}]}]]]}]}),
     }
 }
@@ -68,6 +69,20 @@ fn roundtrip_write_read_is_identity() {
     assert_eq!(read_package(&bytes, &limits()).unwrap(), p);
     // the same package always packs to the same bytes
     assert_eq!(write_package(&p), bytes);
+}
+
+#[test]
+fn roundtrip_with_a_reply() {
+    let mut p = sample();
+    p.reply = Some(json!({"to": "p1", "decisions": {"g1": "accepted", "g2": "rejected"}, "notes": {"g2": "Too busy"}}));
+    assert_eq!(read_package(&write_package(&p), &limits()).unwrap(), p);
+}
+
+#[test]
+fn a_reply_must_be_an_object() {
+    let mut p = sample();
+    p.reply = Some(json!("accepted"));
+    assert!(matches!(read_package(&write_package(&p), &limits()), Err(PackageError::Malformed(_))));
 }
 
 #[test]

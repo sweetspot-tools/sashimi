@@ -13,6 +13,15 @@ import type { Author, Revision } from "./revisions";
 export type PackageBase = { revision: Id } | { fingerprint: string };
 /** Una revisione del pacchetto: chi e quando, senza la musica, che sta nelle modifiche. */
 export interface RevisionRef { id: Id; parent: Id | null; at: number; author: Author; summary: string }
+/** La risposta a una proposta: le decisioni per gruppo, le note, quanto è stato applicato e la revisione che ne è nata. Mai il brano intero. */
+export interface ScorecReply {
+  /** La proposta a cui risponde. */
+  to: Id;
+  decisions: Record<string, "accepted" | "rejected" | "undecided">;
+  notes: Record<string, string>;
+  applied: string[];
+  revision?: RevisionRef;
+}
 export interface ScorecPackage {
   /** L'identità della composizione a cui si riferisce. */
   identity: string;
@@ -25,6 +34,8 @@ export interface ScorecPackage {
   author: Author;
   /** `fingerprint` è quella del brano da cui parte la proposta: chi non ha la revisione base la confronta con la sua. */
   context: { fingerprint: string; song: Song };
+  /** Presente solo in un pacchetto che risponde a una proposta. */
+  reply?: ScorecReply;
 }
 
 /* SHA-256. Le costanti sono le parti frazionarie delle radici dei primi numeri primi, calcolate qui e provate con i vettori di prova pubblicati. */
@@ -99,7 +110,7 @@ export function minimumContext(base: Song, after: Song, changes: Change[]): Song
   };
 }
 
-const declared = (a: Author): Author => ({ name: a.name, ...(a.email !== undefined ? { email: a.email } : {}) });
+export const declared = (a: Author): Author => ({ name: a.name, ...(a.email !== undefined ? { email: a.email } : {}) });
 
 /**
  * Una proposta: le revisioni consecutive `revisions` (dalla più vecchia), a partire da `base`, lo stato che è il genitore della prima.

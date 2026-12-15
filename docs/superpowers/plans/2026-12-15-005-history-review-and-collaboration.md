@@ -52,8 +52,8 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Revert and dependency expansion | done | `planRevert`, `commitRevert` in `app/src/history/revert.ts` (new revision after a safety revision, visible expansion, atomic refusal); the History panel that calls them is Task 14 and 15; linear undo stays in `state.ts` |
 | Comments and discussion audit | partial | threads, replies, resolve and reopen, edit and removal with audit, anchor status and export stripping delivered in `app/src/history/comments.ts`; `Song.comments` travels in snapshots, is saved in `.score` and validated on read; no panel yet (Task 15), no roles yet (Task 10), no purge and no audit outside the song (Task 15) |
 | Permissions, modes, remote, Keep my version | partial | roles, modes and semantic authorization delivered in `app/src/history/permissions.ts` (`authorize`, `enforcementFor`, `validateIncoming`); no remote layer, no Keep my version yet (Tasks 16 and 17); the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
-| `.scorec` packages, validation, trust, reply | partial | format, bounded validation and builder delivered: `crates/changes` (read and write, limits, allowlist, operations, references), `app/src/history/package.ts` (`buildPackage`, `minimumContext`, `fingerprint`), Tauri commands `read_package` and `write_package`; no open flow, partial review, trust or reply yet (Tasks 12 and 13) |
-| Incoming proposals, partial review, conflicts | not started | none |
+| `.scorec` packages, validation, trust, reply | partial | format, bounded validation, builder and reply slot delivered: `crates/changes` (read and write, limits, allowlist, operations, references), `app/src/history/package.ts` (`buildPackage`, `minimumContext`, `fingerprint`), Tauri commands `read_package` and `write_package`; partial review and reply are in `proposals.ts` (Task 12); no open flow and no trust yet (Tasks 13 and 14) |
+| Incoming proposals, partial review, conflicts | partial | proposals delivered in `app/src/history/proposals.ts` (`openProposal`, `decide`, `previewAccepted`, `applyAccepted`, `closeProposal`, `buildReply`, `pending`): decisions per change group, one revision per application after a safety revision, atomic refusal, stale groups on a diverged base, replies without a score; no panel and no package-open flow yet (Task 14), no conflict model yet (Task 13) |
 | Unversioned fallback | not started | none |
 
 Prototype evidence gates from the spec ("Remaining design work"): semantic-diff prototype (Task 6), information architecture (Task 14), dependency expansion (Task 8), signing and trust (Task 13), package size (Task 11). Their outputs must be recorded in `docs/specs/005-history-review-and-collaboration.md` before the production mechanics of those tasks are frozen; the tasks below are the prototype-level mechanics.
@@ -328,7 +328,7 @@ export function closeProposal(p: Proposal, by: Author): void;
 export function buildReply(p: Proposal, author: Author): ScorecPackage;
 export function pending(ps: Proposal[]): number;
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `accept all applies every change in exactly one revision` (log length +1 plus one safety revision, neither counted as a technical commit).
   - `partial accept applies only accepted groups; rejected and undecided stay with the proposal and the proposal stays open`.
   - `proposal closes automatically when every change is decided and not before`; `closeProposal` closes with undecided left.
@@ -337,10 +337,10 @@ export function pending(ps: Proposal[]): number;
   - `buildReply carries decisions, notes and the resulting revision and no full score`.
   - `openProposal on a different composition identity is refused`; `on a diverged base opens semantic comparison, and unmappable changes are refused as stale`.
   - `pending counts open proposals for the discreet indicator`.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- proposals` fails: module not found.
-- [ ] **Step 3: Implement the functions above in `app/src/history/proposals.ts`.**
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- proposals`.
-- [ ] **Step 5: Commit**: `git add app/src/history/proposals.ts app/src/history/proposals.test.ts && git commit -m "feat: incoming proposals with partial review and reply"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- proposals` fails: module not found.
+- [x] **Step 3: Implement the functions above in `app/src/history/proposals.ts`.**
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- proposals`.
+- [x] **Step 5: Commit**: `git add app/src/history/proposals.ts app/src/history/proposals.test.ts && git commit -m "feat: incoming proposals with partial review and reply"`
 
 ### Task 13: Semantic conflicts and trust (Spec 005 "Semantic conflicts", "Attribution and trust")
 **Files:** Create `app/src/history/conflicts.ts`, `app/src/history/conflicts.test.ts`, `app/src/history/trust.ts`, `app/src/history/trust.test.ts`; Create `crates/changes/src/sign.rs`, `crates/changes/tests/sign.rs`

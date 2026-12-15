@@ -79,6 +79,9 @@ pub struct Package {
     pub comments: Vec<Value>,
     pub author: Declared,
     pub context: Value,
+    /// Present when the package answers a proposal: decisions, notes and the resulting revision. Never the whole score.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -115,6 +118,8 @@ struct Manifest {
     base: Base,
     author: Declared,
     revisions: Vec<RevisionRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reply: Option<Value>,
 }
 
 fn malformed<T: std::fmt::Display>(why: T) -> PackageError {
@@ -141,7 +146,7 @@ fn json_bytes<T: Serialize>(v: &T) -> Vec<u8> {
 
 /// Deterministic: fixed order and timestamps. Deflated, because JSON compresses well and a package is sent, not opened often.
 pub fn write_package(p: &Package) -> Vec<u8> {
-    let manifest = Manifest { format: FORMAT.into(), schema: SCHEMA, identity: p.identity.clone(), base: p.base.clone(), author: p.author.clone(), revisions: p.revisions.clone() };
+    let manifest = Manifest { format: FORMAT.into(), schema: SCHEMA, identity: p.identity.clone(), base: p.base.clone(), author: p.author.clone(), revisions: p.revisions.clone(), reply: p.reply.clone() };
     let parts = [(MANIFEST, json_bytes(&manifest)), (CHANGES, json_bytes(&p.changes)), (COMMENTS, json_bytes(&p.comments)), (CONTEXT, json_bytes(&p.context))];
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, data) in parts {
@@ -314,6 +319,9 @@ pub fn read_package(bytes: &[u8], limits: &Limits) -> Result<Package, PackageErr
     if !context.is_object() {
         return Err(malformed("il contesto non è un oggetto"));
     }
+    if manifest.reply.as_ref().is_some_and(|r| !r.is_object()) {
+        return Err(malformed("la risposta non è un oggetto"));
+    }
     validate_changes(&changes, &context)?;
-    Ok(Package { identity: manifest.identity, base: manifest.base, revisions: manifest.revisions, changes, comments, author: manifest.author, context })
+    Ok(Package { identity: manifest.identity, base: manifest.base, revisions: manifest.revisions, changes, comments, author: manifest.author, context, reply: manifest.reply })
 }
