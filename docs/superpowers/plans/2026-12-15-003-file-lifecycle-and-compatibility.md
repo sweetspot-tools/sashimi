@@ -372,13 +372,14 @@ pub fn retained(revs: &[Revision], w: &Window, has_remote: bool, tips_and_merge:
 
 ### Task 19: Storage prototype for the packed shallow history
 **Spec sections:** Remaining decisions; Optional versioning (container). The spec requires this evidence before container mechanics are fixed.
+**Evidence:** commit e6b6c4a
 **Files:** Create `crates/formats/examples/history_proto.rs`; Test: the example asserts its own budgets and prints a table
 **Interfaces:** Consumes `native::pack`, `history::retained`. Produces measured numbers: `.score` size after 200 synthetic edits with window 4 + current, save latency p95, repack-after-push size, corrupt-object rejection.
-- [ ] **Step 1: Write the failing test**: `cargo run --release --example history_proto` exits non-zero because the example does not exist; budgets coded as `const MAX_SIZE: u64 = 2 * 1024 * 1024` (assumption for "well below several megabytes", to be confirmed) and `const MAX_SAVE_MS: u128 = 200` (assumption).
-- [ ] **Step 2: Run to verify it fails**
-- [ ] **Step 3: Implement the prototype**: build a packed shallow repository without executing hooks, config or filters; compare candidates (embedded pack stored versus deflated inside the zip); the output decides whether `native.rs` gains a `history/` entry.
-- [ ] **Step 4: Run to verify budgets hold; record the numbers and chosen layout in the commit message** and update `native.rs` docs.
-- [ ] **Step 5: Commit** (`feat: history storage prototype with measured budgets`)
+- [x] **Step 1: Write the failing test**: `cargo run --release --example history_proto` exits non-zero because the example does not exist; budgets coded as `const MAX_SIZE: u64 = 2 * 1024 * 1024` (assumption for "well below several megabytes", to be confirmed) and `const MAX_SAVE_MS: u128 = 200` (assumption).
+- [x] **Step 2: Run to verify it fails**
+- [x] **Step 3: Implement the prototype**: build a packed shallow repository without executing hooks, config or filters; compare candidates (embedded pack stored versus deflated inside the zip); the output decides whether `native.rs` gains a `history/` entry.
+- [x] **Step 4: Run to verify budgets hold; record the numbers and chosen layout in the commit message** and update `native.rs` docs.
+- [x] **Step 5: Commit** (`feat: history storage prototype with measured budgets`)
 
 ### Task 20: Versioned `.score` and history embedding
 **Files:** Modify `crates/formats/src/native.rs`, `crates/formats/src/history.rs`; Test `crates/formats/tests/native_history.rs`
