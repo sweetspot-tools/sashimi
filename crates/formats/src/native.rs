@@ -1,0 +1,199 @@
+//! The native `.score` container: a zip with `meta.json`, `current.json` and `opaque.json`.
+//! Input is untrusted. Nothing is ever extracted to disk, every read is bounded, and names are matched against an allow-list.
+//! History entries are added by a later task; the exact container stays provisional until the storage prototype reports.
+
+use crate::{MAX_BYTES, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+use std::io::{Cursor, Read, Write};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
+
+/// Schema written by this version of Sashimi.
+pub const SCHEMA: u32 = 1;
+/// Archive entries accepted.
+pub const MAX_ENTRIES: usize = 64;
+/// Nesting accepted in any JSON entry.
+pub const MAX_JSON_DEPTH: usize = 128;
+
+const META: &str = "meta.json";
+const CURRENT: &str = "current.json";
+const OPAQUE: &str = "opaque.json";
+
+/// Source data Sashimi could not interpret, kept for a conservative round trip.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpaqueEntry {
+    pub source: String,
+    pub track: usize,
+    pub bar: usize,
+    pub bar_hash: String,
+    pub payload: String,
+    pub valid: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NativeDoc {
+    pub id: String,
+    pub schema: u32,
+    /// Canonical JSON of the song, kept as text: an invalid provisional state survives byte for byte.
+    pub current: String,
+    pub opaque: Vec<OpaqueEntry>,
+    /// Reserved for entries added by later schema steps. The allow-list keeps it empty for now.
+    pub extra: BTreeMap<String, Vec<u8>>,
+}
+impl NativeDoc {
+    pub fn new(id: impl Into<String>, current: impl Into<String>) -> Self {
+        NativeDoc { id: id.into(), schema: SCHEMA, current: current.into(), ..Default::default() }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Meta {
+    id: String,
+    schema: u32,
+}
+
+fn options() -> SimpleFileOptions {
+    // fixed timestamp and permissions: the same document always packs to the same bytes
+    SimpleFileOptions::default().compression_method(CompressionMethod::Stored).last_modified_time(DateTime::default()).unix_permissions(0o644)
+}
+
+/// Deterministic: sorted entries, fixed timestamps, no compression of the current state.
+pub fn pack(doc: &NativeDoc) -> Result<Vec<u8>> {
+    let meta = serde_json::to_vec(&Meta { id: doc.id.clone(), schema: doc.schema }).map_err(|e| e.to_string())?;
+    let opaque = serde_json::to_vec(&doc.opaque).map_err(|e| e.to_string())?;
+    let mut z = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in [(CURRENT, doc.current.as_bytes()), (META, &meta[..]), (OPAQUE, &opaque[..])] {
+        z.start_file(name, options()).map_err(|e| e.to_string())?;
+        z.write_all(data).map_err(|e| e.to_string())?;
+    }
+    Ok(z.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
+fn depth_ok(text: &[u8]) -> bool {
+    let (mut depth, mut in_str, mut esc) = (0usize, false, false);
+    for &c in text {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == b'\\' {
+                esc = true;
+            } else if c == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match c {
+            b'"' => in_str = true,
+            b'[' | b'{' => {
+                depth += 1;
+                if depth > MAX_JSON_DEPTH {
+                    return false;
+                }
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    true
+}
+
+const DAMAGED: &str = "Il file .score è danneggiato.";
+
+/// Names listed by the central directory, read here because the zip reader silently merges two entries of one name.
+fn central_names(bytes: &[u8]) -> Result<Vec<Vec<u8>>> {
+    let le16 = |at: usize| bytes.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize);
+    let le32 = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    // the end record sits in the last 64 KiB: 22 bytes plus a comment of at most 65535
+    let from = bytes.len().saturating_sub(22 + 65535);
+    let end = (from..bytes.len().saturating_sub(21)).rev().find(|&i| bytes[i..i + 4] == *b"PK\x05\x06").ok_or(DAMAGED)?;
+    let count = le16(end + 10).ok_or(DAMAGED)?;
+    if count > MAX_ENTRIES {
+        return Err("Il file .score contiene troppe voci.".into());
+    }
+    let mut at = le32(end + 16).ok_or(DAMAGED)?;
+    let mut names = Vec::with_capacity(count);
+    for _ in 0..count {
+        if bytes.get(at..at + 4) != Some(b"PK\x01\x02") {
+            return Err(DAMAGED.into());
+        }
+        let (n, m, k) = (le16(at + 28).ok_or(DAMAGED)?, le16(at + 30).ok_or(DAMAGED)?, le16(at + 32).ok_or(DAMAGED)?);
+        names.push(bytes.get(at + 46..at + 46 + n).ok_or(DAMAGED)?.to_vec());
+        at += 46 + n + m + k;
+    }
+    Ok(names)
+}
+
+/// Bounded, validating. A document of a newer schema is refused with a message, never half read.
+pub fn unpack(bytes: &[u8]) -> Result<NativeDoc> {
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("Il file è troppo grande per essere una partitura.".into());
+    }
+    let listed = central_names(bytes)?;
+    if listed.iter().collect::<HashSet<_>>().len() != listed.len() {
+        return Err("Il file .score contiene due voci con lo stesso nome.".into());
+    }
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| DAMAGED)?;
+    if zip.len() > MAX_ENTRIES {
+        return Err("Il file .score contiene troppe voci.".into());
+    }
+    let (mut seen, mut budget) = (HashSet::new(), MAX_BYTES);
+    let (mut meta, mut current, mut opaque) = (None, None, None);
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).map_err(|_| DAMAGED)?;
+        let name = f.name().map_err(|_| DAMAGED)?.into_owned();
+        if !seen.insert(name.clone()) {
+            return Err("Il file .score contiene due voci con lo stesso nome.".into());
+        }
+        if f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
+            return Err("Il file .score contiene un collegamento simbolico, non ammesso.".into());
+        }
+        if !matches!(name.as_str(), META | CURRENT | OPAQUE) {
+            return Err(format!("Il file .score contiene una voce non ammessa: «{}».", name.escape_default()));
+        }
+        // the declared size is checked first, so a bomb is never allocated; the read is capped anyway because the header can lie
+        if f.size() > budget {
+            return Err("Il contenuto del file .score supera la dimensione massima.".into());
+        }
+        let mut data = Vec::new();
+        f.by_ref().take(budget + 1).read_to_end(&mut data).map_err(|_| DAMAGED)?;
+        if data.len() as u64 > budget {
+            return Err("Il contenuto del file .score supera la dimensione massima.".into());
+        }
+        budget -= data.len() as u64;
+        match name.as_str() {
+            META => meta = Some(data),
+            CURRENT => current = Some(data),
+            _ => opaque = Some(data),
+        }
+    }
+    let meta: Meta = serde_json::from_slice(&meta.ok_or(DAMAGED)?).map_err(|_| DAMAGED)?;
+    if meta.schema > SCHEMA {
+        return Err(format!("Questo file è stato creato da una versione più recente di Sashimi (formato {}): aggiorna Sashimi per aprirlo.", meta.schema));
+    }
+    if meta.schema == 0 {
+        return Err(DAMAGED.into());
+    }
+    let current = current.ok_or("Il file .score non contiene lo stato corrente.")?;
+    if !depth_ok(&current) {
+        return Err("Lo stato corrente ha un annidamento troppo profondo.".into());
+    }
+    serde_json::from_slice::<serde::de::IgnoredAny>(&current).map_err(|_| "Lo stato corrente non è JSON valido.")?;
+    let current = String::from_utf8(current).map_err(|_| "Lo stato corrente non è testo UTF-8 valido.")?;
+    let opaque = match opaque {
+        Some(o) if depth_ok(&o) => serde_json::from_slice(&o).map_err(|_| DAMAGED)?,
+        Some(_) => return Err("I dati opachi hanno un annidamento troppo profondo.".into()),
+        None => Vec::new(),
+    };
+    Ok(NativeDoc { id: meta.id, schema: meta.schema, current, opaque, extra: BTreeMap::new() })
+}
+
+/// The schema a `.score` container declares, read without unpacking it. `None` when the bytes are not a native container.
+pub fn peek_schema(bytes: &[u8]) -> Option<u32> {
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).ok()?;
+    let f = zip.by_name(META).ok()?;
+    let mut data = Vec::new();
+    f.take(4096).read_to_end(&mut data).ok()?;
+    serde_json::from_slice::<Meta>(&data).ok().map(|m| m.schema)
+}

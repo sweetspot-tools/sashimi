@@ -6,6 +6,7 @@ pub mod fsio;
 mod gpif;
 mod gpx;
 pub mod model;
+pub mod native;
 pub mod profile;
 
 use model::Opened;
@@ -26,6 +27,7 @@ pub fn open(bytes: &[u8]) -> Result<Opened> {
         Some(Family::Gp) => gpif::parse(&zip_score(bytes)?, "Guitar Pro 7/8 (.gp)")?,
         Some(Family::Gpx) => gpif::parse(&gpx::score(bytes)?, "Guitar Pro 6 (.gpx)")?,
         Some(Family::Gp5) => gp5::parse(bytes)?,
+        Some(Family::Score) => return Err("Un file .score è un documento nativo: si apre con il suo lettore, non con un adattatore esterno.".into()),
         _ => return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into()),
     };
     opened.song.validate()?;

@@ -30,7 +30,11 @@ pub struct Capabilities {
 pub fn detect(bytes: &[u8]) -> Option<FormatId> {
     let id = |family, version: &str| Some(FormatId { family, version: version.into() });
     if bytes.starts_with(b"PK\x03\x04") {
-        id(Family::Gp, "7")
+        // a zip with a native `meta.json` is a score; any other zip is a Guitar Pro candidate
+        match crate::native::peek_schema(bytes) {
+            Some(schema) => id(Family::Score, &schema.to_string()),
+            None => id(Family::Gp, "7"),
+        }
     } else if bytes.starts_with(b"BCFZ") || bytes.starts_with(b"BCFS") {
         id(Family::Gpx, "6")
     } else if bytes.get(1..20) == Some(b"FICHIER GUITAR PRO ") {
