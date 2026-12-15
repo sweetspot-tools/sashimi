@@ -46,12 +46,12 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Session-local operation list | done | `st.undo` and `edit` in `app/src/state.ts`; "Cronologia di questa sessione" list in `app/src/main.ts` (review tab), commit 8d14eae |
 | Immutable snapshots with structural sharing (diff substrate) | done | `snapshot`, `restore` in `app/src/snapshot.ts`, commit 2dfa2de |
 | Review tab container | partial | `TABS` entry "review" in `app/src/main.ts`; shows only file issues and the placeholder "Commenti e proposte ricevute non sono ancora disponibili" |
-| Stable identities for notes, beats, bars, tracks | not started | `Note`, `Beat`, `Bar`, `Track` in `app/src/model.ts` have no id; `Bar.link` and `Bar.section` are names |
-| Revisions, authors, named milestones, filters | not started | no revision type anywhere in `app/src` or `crates` |
+| Stable identities for notes, beats, bars, tracks | partial | `Bar.id` and `Track.id` exist (`ensureIds`, `newId` in `app/src/model.ts`, called from `edit`, `open.ts`, `runExperiment`); `Note` and `Beat` have no id |
+| Revisions, authors, named milestones, filters | partial | Rust side delivered by plan 003 (`crates/formats/src/history.rs`: `History`, `Kind`, `Window`, `retained`, `safety_required`); no TypeScript revision type in `app/src` |
 | Semantic diff, compare, playback comparison | not started | none |
 | Revert and dependency expansion | not started | only linear undo (`undo`, `redo` in `state.ts`) |
 | Comments and discussion audit | not started | none |
-| Permissions, modes, remote, Keep my version | not started | none; no Git crate in workspace |
+| Permissions, modes, remote, Keep my version | not started | none; the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
 | `.scorec` packages, validation, trust, reply | not started | none; `crates/formats` reads gp5/gpx/gpif only |
 | Incoming proposals, partial review, conflicts | not started | none |
 | Unversioned fallback | not started | none |
@@ -59,6 +59,17 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 Prototype evidence gates from the spec ("Remaining design work"): semantic-diff prototype (Task 6), information architecture (Task 14), dependency expansion (Task 8), signing and trust (Task 13), package size (Task 11). Their outputs must be recorded in `docs/specs/005-history-review-and-collaboration.md` before the production mechanics of those tasks are frozen; the tasks below are the prototype-level mechanics.
 
 ---
+
+## Realignment after plans 003 and 004
+
+Decided when plan 005 was started. These rules bind the tasks below and override any task text that contradicts them.
+
+1. **Identities.** `Bar.id` and `Track.id` already exist. Task 3 only adds `id` to `Beat` and `Note`, extends the one `ensureIds` in `app/src/model.ts` to them, keeps `Id` and the helpers (`stripIds`, `findNote`) in `app/src/history/ids.ts`, and makes `edit` keep identities of objects that existed before the edit (the `keep` set) for beats and notes in every document, not only when experiments exist.
+2. **The document history works on the Original.** Revisions, diff, compare, apply, revert and comments address the Original (`originalNow()` in `app/src/state.ts`), never the working view `st.song`, which can carry an active alternative. With no active alternative the two are the same song.
+3. **Experiments are not part of a revision yet.** `.score` cannot hold experiment groups (plan 003 ruling, Spec 003), so `Revision.song` is the Original only. `Revision` gets an optional `experiments?: unknown` slot that the log stores and never interprets; filling it is the follow-up that writes the experiment loader (`parseExperiments` has no caller until then). Cost: restoring a revision does not bring back experiments.
+4. **One user-facing revision list.** `RevisionLog` (Task 5) is the only list the History panel shows. `ex.history` (`RevisionRecord`, plan 004) stays experiment provenance. Consolidating an alternative into the Original is one edit of the Original, so it produces exactly one `RevisionLog` revision whose summary may cite the record. No panel merges the two lists.
+5. **Plan 003 has landed.** The Rust window and retention (`History`, `Window`, `retained`, `safety_required`) and the Git-backed pack exist. The TypeScript `RevisionLog.prune` of Task 5 must call or mirror `retained` and must not invent a second rule. Task 16 consumes `crates/formats` instead of the temporary bare repository, and the "stand-ins" note under Open points is closed by that.
+6. **Debt from plan 003 closed here.** Compare and merge choices of the disk-change dialog report "not yet available" and keep Save suspended (plan 003 ruling). Task 14 wires them to Compare (Task 6) and, for merge, to Task 12 apply.
 
 ### Task 1: Session operation list
 **Evidence:** `app/src/state.ts:edit`, `app/src/state.ts:st.undo`, `app/src/main.ts` review tab list `ol.hist`, commit 8d14eae
@@ -80,19 +91,23 @@ Prototype evidence gates from the spec ("Remaining design work"): semantic-diff 
 - [x] **Step 4: Run test to verify it passes**
 - [x] **Step 5: Commit**
 
-### Task 3: Stable identities (Spec 005 "Anchor shared discussions to stable musical identities"; Spec 001 "Stable identity and operations")
-**Files:** Create `app/src/history/ids.ts`, `app/src/history/ids.test.ts`; Modify `app/src/model.ts` (add `id?: Id` to `Note`, `Beat`, `Bar`, `Track`), `app/src/snapshot.ts` (add `id` to the `NOTE`, `BEAT` field tables, `noteDiffers`, `beatDiffers`), `app/src/state.ts` (`edit` calls `ensureIds(st.song)` after `tidyLinks`), `app/src/clipboard.ts` (paste calls `stripIds` on the copied beats)
-**Interfaces:** Produces `export type Id = string`, `newId(): Id`, `ensureIds(song: Song): void`, `stripIds(beats: Beat[]): Beat[]`, `findNote(song: Song, id: Id): { track: number; bar: number; voice: number; beat: number; note: number } | null`.
+### Task 3: Stable identities for notes and beats (Spec 005 "Anchor shared discussions to stable musical identities"; Spec 001 "Stable identity and operations")
+**Scope after realignment:** bars and tracks already have ids. This task adds them to `Beat` and `Note` and the helpers history needs.
+**Files:** Create `app/src/history/ids.ts`, `app/src/history/ids.test.ts`; Modify `app/src/model.ts` (add `id?: string` to `Note` and `Beat`; `ensureIds` also covers every beat and note, with the same `keep` rule), `app/src/snapshot.ts` (add `id` to the `NOTE` and `BEAT` field tables, `noteDiffers`, `beatDiffers`), `app/src/state.ts` (`edit` builds the `keep` set from bars, tracks, beats and notes for every document), `app/src/sections.ts` (`propagate` keeps the ids of the occurrence it overwrites when beat and note positions match), `app/src/clipboard.ts` (paste calls `stripIds` on the copied beats)
+**Interfaces:** Produces in `ids.ts`: `export type Id = string`, `stripIds(beats: Beat[]): Beat[]`, `findNote(song: Song, id: Id): { track: number; bar: number; voice: number; beat: number; note: number } | null`, and re-exports `ensureIds`, `newId` from `../model`.
 - [ ] **Step 1: Write the failing test** in `ids.test.ts`:
   - `ensureIds assigns unique ids to every bar, track, beat and note and is idempotent`: call twice on `demoSong()`, collect all ids, assert `new Set(ids).size === ids.length` and second call changes nothing.
-  - `ids survive snapshot and restore`: `ensureIds(s); const a = snapshot(s, null); const r = restore(a, s);` assert `r.tracks[0].bars[0][0][0].notes[0].id === s.tracks[0].bars[0][0][0].notes[0].id`.
+  - `a copy placed before the original does not take its identity` (beats and notes, with `keep`).
+  - `ids survive snapshot and restore`: `ensureIds(s); const a = snapshot(s, null); const r = restore(a, s);` assert the first note id is equal.
   - `ids survive undo and redo`: through `edit`, `undo`, `redo` the id of an untouched note is unchanged (Review Focus 4).
   - `stripIds removes ids from pasted beats so a pasted copy gets a new identity`: after paste, `findNote(song, oldId)` still points at the original location only.
+  - `an edit in a linked section keeps the ids of the other occurrences when the shape matches, and no id repeats in the song`.
+  - `an alternative edit keeps the ids of the notes it does not touch` (route round trip over a working view).
   - `snapshot throws at load when a field is missing from the table` is already guaranteed by the `Record<keyof Note, 1>` type: assert `tsc --noEmit` passes.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- ids` fails: module `./ids` not found.
-- [ ] **Step 3: Implement `ensureIds`, `newId` (UUID v4 via `crypto.randomUUID`), `stripIds`, `findNote` in `app/src/history/ids.ts`; extend the snapshot tables.**
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- ids && pnpm --dir app exec tsc --noEmit`.
-- [ ] **Step 5: Commit**: `git add app/src/history app/src/model.ts app/src/snapshot.ts app/src/state.ts app/src/clipboard.ts && git commit -m "feat: stable identities for notes, beats, bars and tracks"`
+- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- ids` fails.
+- [ ] **Step 3: Implement the items above.**
+- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test && pnpm --dir app exec tsc --noEmit`. Existing tests that compare whole songs with `toEqual` may need `id` stripped; fix those tests, not the model.
+- [ ] **Step 5: Commit**: `git add app/src && git commit -m "feat: stable identities for notes and beats"`
 
 ### Task 4: Semantic diff (Spec 005 "Comparing musical states")
 **Files:** Create `app/src/history/diff.ts`, `app/src/history/diff.test.ts`
@@ -445,4 +460,4 @@ export function divergence(local: Id | null, primary: Id): "in-sync" | "divergen
 
 - Overlay versus side-by-side: Task 6 builds both; the spec allows falling back to side-by-side only.
 - Dependency expansion rules (Task 8), signing-key lifecycle (Task 13), and package size budget (Task 11) are evidence-driven; this plan implements the minimum rule and records measurements.
-- Spec 003 container and safety-window mechanics are not planned here; Tasks 5, 15, and 16 use stand-ins and must be reconciled when that plan lands.
+- Spec 003 container and safety-window mechanics landed with plan 003; Tasks 5, 15 and 16 consume them (see Realignment, rule 5).
