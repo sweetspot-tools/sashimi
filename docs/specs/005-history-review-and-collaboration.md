@@ -301,7 +301,15 @@ asynchronous remotes remain functional without a live service.
   `revert.test.ts`. Open: the structural ring can pull in more than the user expects (a re-added measure brings the earlier content of
   every track), so the interface must show the expansion before confirming.
 - Define signing-key lifecycle and trust presentation.
-- Measure .scorec size across realistic histories.
+- Measure .scorec size across realistic histories. Prototype result, on a synthetic history (a song of 40 bars and 3 tracks, 31,469 bytes
+  as `.score` text, 7,155 deflated; every revision adds one note): a proposal of 1 revision is 2,019 bytes of JSON, 746 deflated; 3 revisions,
+  4,203 and 1,250; 10 revisions, 11,856 and 2,782; 50 revisions, 47,822 and 9,507; 200 revisions, 95,877 and 14,160. The size grows with the
+  number of changes (about 0.5 KB of JSON and 70 bytes deflated per change) while the context stops at the whole song (40 bars after 50
+  revisions), so a package never carries more than the song plus its changes, and deflate gives four to seven times less. No budget is fixed
+  yet. The reader's limits are far above this (32 MiB the file, 128 MiB declared uncompressed, 100,000 changes, 16 entries) and can only be
+  tightened once real histories exist. Open: edits that restructure bars carry whole bars in their changes, so the measure must be repeated
+  on real histories after Task 16. Evidence: `app/src/history/package.test.ts` (`size is recorded, not asserted`, run with `--silent=false`),
+  `crates/changes/tests/package.rs`.
 - Design real-time collaboration after asynchronous collaboration is proven.
 
 ## Approval

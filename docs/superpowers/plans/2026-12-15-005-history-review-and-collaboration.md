@@ -52,7 +52,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Revert and dependency expansion | done | `planRevert`, `commitRevert` in `app/src/history/revert.ts` (new revision after a safety revision, visible expansion, atomic refusal); the History panel that calls them is Task 14 and 15; linear undo stays in `state.ts` |
 | Comments and discussion audit | partial | threads, replies, resolve and reopen, edit and removal with audit, anchor status and export stripping delivered in `app/src/history/comments.ts`; `Song.comments` travels in snapshots, is saved in `.score` and validated on read; no panel yet (Task 15), no roles yet (Task 10), no purge and no audit outside the song (Task 15) |
 | Permissions, modes, remote, Keep my version | partial | roles, modes and semantic authorization delivered in `app/src/history/permissions.ts` (`authorize`, `enforcementFor`, `validateIncoming`); no remote layer, no Keep my version yet (Tasks 16 and 17); the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
-| `.scorec` packages, validation, trust, reply | not started | none; `crates/formats` reads gp5/gpx/gpif only |
+| `.scorec` packages, validation, trust, reply | partial | format, bounded validation and builder delivered: `crates/changes` (read and write, limits, allowlist, operations, references), `app/src/history/package.ts` (`buildPackage`, `minimumContext`, `fingerprint`), Tauri commands `read_package` and `write_package`; no open flow, partial review, trust or reply yet (Tasks 12 and 13) |
 | Incoming proposals, partial review, conflicts | not started | none |
 | Unversioned fallback | not started | none |
 
@@ -300,7 +300,7 @@ pub fn read_package(bytes: &[u8], limits: &Limits) -> Result<Package, PackageErr
 pub fn write_package(p: &Package) -> Vec<u8>;
 ```
 TypeScript produces `buildPackage(base: Song, revisions: Revision[], comments: Thread[], author: Author): ScorecPackage`, `minimumContext(base: Song, after: Song, changes: Change[]): Song` (only touched scopes plus tempo and structural context), `fingerprint(song: Song): string` (SHA-256 of canonical JSON).
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - Rust `rejects_zip_bomb`: 1 KiB zip declaring 10 GiB uncompressed returns `TooLarge` before decompressing (Review Focus 3).
   - Rust `rejects_unknown_operation` returns `UnknownOperation("exec")`.
   - Rust `rejects_dangling_reference`: a change targeting an id present in neither `context` nor package returns `DanglingReference`.
@@ -309,10 +309,10 @@ TypeScript produces `buildPackage(base: Song, revisions: Revision[], comments: T
   - TS `package carries enough context to compare and play every touched bar offline`: `minimumContext` contains all bars in `changes` plus the tempo and meter of each, and `applyChanges(context, changes)` succeeds without the full base.
   - TS `package spanning three consecutive revisions is one proposal` (`revisions.length === 3`, `changes` equal `diffSongs(first.parent, last)`).
   - TS `size is recorded, not asserted`: a 200-revision fixture logs `bytes` to the test output for the package-size evidence the spec requires; no threshold exists in the spec.
-- [ ] **Step 2: Run test to verify it fails**: `cd crates/changes && cargo test` fails: package `sashimi-changes` not found; `pnpm --dir app test -- package` fails: module not found.
-- [ ] **Step 3: Implement `read_package`, `write_package` in `crates/changes/src/package.rs` (zip plus JSON entries, canonical key order, deny everything not in an allowlist); `buildPackage`, `minimumContext`, `fingerprint` in `app/src/history/package.ts`; expose `read_package` and `write_package` as Tauri commands in `app/src-tauri`.** Nothing in a package is ever evaluated or used as a path.
-- [ ] **Step 4: Run test to verify it passes**: `cd crates/changes && cargo test`; `pnpm --dir app test -- package`.
-- [ ] **Step 5: Commit**: `git add crates/changes Cargo.toml app/src/history/package.ts app/src/history/package.test.ts app/src-tauri && git commit -m "feat: scorec change package format with bounded validation"`
+- [x] **Step 2: Run test to verify it fails**: `cd crates/changes && cargo test` fails: package `sashimi-changes` not found; `pnpm --dir app test -- package` fails: module not found.
+- [x] **Step 3: Implement `read_package`, `write_package` in `crates/changes/src/package.rs` (zip plus JSON entries, canonical key order, deny everything not in an allowlist); `buildPackage`, `minimumContext`, `fingerprint` in `app/src/history/package.ts`; expose `read_package` and `write_package` as Tauri commands in `app/src-tauri`.** Nothing in a package is ever evaluated or used as a path.
+- [x] **Step 4: Run test to verify it passes**: `cd crates/changes && cargo test`; `pnpm --dir app test -- package`.
+- [x] **Step 5: Commit**: `git add crates/changes Cargo.toml app/src/history/package.ts app/src/history/package.test.ts app/src-tauri && git commit -m "feat: scorec change package format with bounded validation"`
 
 ### Task 12: Incoming proposals and partial review (Spec 005 "Incoming proposals")
 **Files:** Create `app/src/history/proposals.ts`, `app/src/history/proposals.test.ts`

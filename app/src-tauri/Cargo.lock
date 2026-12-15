@@ -74,6 +74,7 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "sashimi-audio",
+ "sashimi-changes",
  "sashimi-formats",
  "serde",
  "serde_json",
@@ -3045,6 +3046,15 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "serde",
+]
+
+[[package]]
+name = "sashimi-changes"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zip",
 ]
 
 [[package]]

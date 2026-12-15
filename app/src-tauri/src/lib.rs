@@ -1,4 +1,5 @@
 use sashimi_audio::{Clock, Engine, Sound, Voice};
+use sashimi_changes::package::{Limits, Package};
 use sashimi_formats::native::{NativeDoc, OpaqueEntry};
 use sashimi_formats::recovery::{self, Policy, Ring};
 use sashimi_formats::{Loaded, MAX_BYTES, fsio, lock, profile};
@@ -296,6 +297,37 @@ fn library_save(app: tauri::AppHandle, text: String) -> Result<(), String> {
     })
 }
 
+/// Reads a `.scorec` change package. The file is only ever read: nothing in it is extracted, run or used as a path,
+/// and its size is checked from the file's metadata before a byte of it is read.
+#[tauri::command(async)]
+fn read_package(path: PathBuf) -> Result<Package, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let fail = |e: std::io::Error| format!("Non riesco a leggere «{name}»: {e}.");
+    let limits = Limits::default();
+    let file = std::fs::File::open(&path).map_err(fail)?;
+    let meta = file.metadata().map_err(fail)?;
+    if !meta.is_file() {
+        return Err(format!("«{name}» non è un file."));
+    }
+    if meta.len() > limits.max_bytes {
+        return Err(sashimi_changes::package::PackageError::TooLarge.to_string());
+    }
+    let mut bytes = Vec::new();
+    file.take(limits.max_bytes + 1).read_to_end(&mut bytes).map_err(fail)?;
+    sashimi_changes::package::read_package(&bytes, &limits).map_err(|e| e.to_string())
+}
+
+/// Writes a `.scorec` in one step. What is written is read back and validated like any package received, so a package
+/// that would not be accepted is never left on disk.
+#[tauri::command(async)]
+fn write_package(path: PathBuf, package: Package) -> Result<(), String> {
+    let bytes = sashimi_changes::package::write_package(&package);
+    let limits = Limits::default();
+    fsio::write_atomic(&path, &bytes, None, &|back| sashimi_changes::package::read_package(back, &limits).map(|_| ()).map_err(|e| e.to_string()))
+        .map(|_| ())
+        .map_err(|e| format!("Non riesco a salvare il pacchetto: {e}"))
+}
+
 // Playback. `play`, `mix` and `halt` run in order of arrival and take microseconds; opening the output and rendering
 // voices take longer, so they run elsewhere and ahead of time.
 
@@ -343,7 +375,7 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
+            open_path, choose_and_open, startup_file, save_document, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
