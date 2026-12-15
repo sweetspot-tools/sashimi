@@ -86,6 +86,7 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/state.ts app/src/state.test.ts app/src/commands.ts`; `feat: configurable caret advance after tablature entry`.
 
 ### Task 4: Command engine, revision and central impact policy
+**Evidence:** commit a748015
 **Files:** Create `app/src/engine.ts`, `app/src/engine.test.ts`. Modify `app/src/state.ts` (`st.rev`). Spec: Command engine; Safety and preview policy.
 **Interfaces:** Produces
 `interface Diagnostic { code: string; bar?: number; track?: number; message: string }`,
@@ -94,11 +95,11 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 `interface Visible { tracks: number[]; occurrencesShown: boolean }`,
 `interface Prepared { rev: number; impact: Impact; fingerprint: string; run(song: Song): OpResult }`,
 `requiresPreview(i: Impact, v: Visible): boolean`, `execute(p: Prepared, now: { rev: number; song: Song }): OpResult`, `reprepare(old: Prepared, fresh: Prepared): "same" | "needs-preview"`.
-- [ ] **Step 1: Write the failing tests**: `rejects a command prepared for an older revision without mutation` (`rev` 3 vs 4, song deep-equal before and after, `{ok:false, stale:true}`); `reprepare accepts identical fingerprint and impact`; `reprepare demands a preview when impact.occurrences changed 1 to 3`; `requiresPreview is true for a track outside Visible.tracks`; `... false for an ordinary visible single-track edit` (all flags false); `... true for each of globalEvents, syncAnchors, implicitDetach, discards, lossy`; `an interface cannot bypass`: no parameter lowers a mandatory result.
-- [ ] **Step 2: Run** `pnpm --dir app test engine.test.ts`; expected FAIL: `Cannot find module './engine'`.
-- [ ] **Step 3: Implement** the signatures above in `app/src/engine.ts`; add `st.rev: number`, incremented in `edit()` and `swap()` on every document change; add `runPrepared(p: Prepared): void` in `state.ts` that calls `execute` then `edit(label, ...)`.
-- [ ] **Step 4: Run** the same command; expected PASS, plus `pnpm --dir app exec tsc --noEmit`.
-- [ ] **Step 5: Commit** `git add app/src/engine.ts app/src/engine.test.ts app/src/state.ts`; `feat: command engine with revisions and impact policy`.
+- [x] **Step 1: Write the failing tests**: `rejects a command prepared for an older revision without mutation` (`rev` 3 vs 4, song deep-equal before and after, `{ok:false, stale:true}`); `reprepare accepts identical fingerprint and impact`; `reprepare demands a preview when impact.occurrences changed 1 to 3`; `requiresPreview is true for a track outside Visible.tracks`; `... false for an ordinary visible single-track edit` (all flags false); `... true for each of globalEvents, syncAnchors, implicitDetach, discards, lossy`; `an interface cannot bypass`: no parameter lowers a mandatory result.
+- [x] **Step 2: Run** `pnpm --dir app test engine.test.ts`; expected FAIL: `Cannot find module './engine'`.
+- [x] **Step 3: Implement** the signatures above in `app/src/engine.ts`; add `st.rev: number`, incremented in `edit()` and `swap()` on every document change; add `runPrepared(p: Prepared): void` in `state.ts` that calls `execute` then `edit(label, ...)`.
+- [x] **Step 4: Run** the same command; expected PASS, plus `pnpm --dir app exec tsc --noEmit`.
+- [x] **Step 5: Commit** `git add app/src/engine.ts app/src/engine.test.ts app/src/state.ts`; `feat: command engine with revisions and impact policy`.
 
 ### Task 5: Typed selection and track scope
 **Files:** Create `app/src/selection.ts`, `app/src/selection.test.ts`. Modify `app/src/state.ts` (`selection()` stays as the beat list; add `typedSelection()`). Spec: Selection model (musical level, time extent, track scope, escalation).
