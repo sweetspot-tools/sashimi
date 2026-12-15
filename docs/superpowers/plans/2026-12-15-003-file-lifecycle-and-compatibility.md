@@ -223,6 +223,7 @@ Does not mutate `song` (compiled over a read, not a write; real writers from pla
 - [x] **Step 5: Commit** (`feat: semantic loss analysis by object and feature`)
 
 ### Task 11: Loss review dialog
+**Evidence:** commit b488c25
 **Files:** Modify `app/src/dialogs.ts` (or create `app/src/lossdialog.ts`), `app/src/main.ts`, `app/src/save.ts` (`lossAccepted` flag); Test `app/src/lossdialog.test.ts` for the pure part
 **Interfaces:** Consumes `LossReport`, `planSave`. Produces
 ```ts
@@ -230,11 +231,11 @@ export type LossChoice = "cancel" | "accept" | "saveNative";
 export function lossRows(r: LossReport): { label: string; where: string; category: Category; goto: [track: number, bar: number] }[];
 export function reviewLoss(r: LossReport): Promise<LossChoice>;
 ```
-- [ ] **Step 1: Write the failing tests**: `rows_are_navigable_to_first_occurrence`; `rows_sorted_lost_before_approximated`; `accept_sets_session_flag_so_next_save_is_direct`.
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement `lossRows`, `reviewLoss`** reusing the `data-issue` jump from the review pane; `saveNative` runs `runSave("saveAs")` with target `score`.
-- [ ] **Step 4: Run test to verify it passes**; Playwright step: open a gp5 with a bend, Save, expect the dialog listing "bend" with a bar link, click Annulla and check the source file is byte-identical.
-- [ ] **Step 5: Commit** (`feat: review semantic loss before a lossy save`)
+- [x] **Step 1: Write the failing tests**: `rows_are_navigable_to_first_occurrence`; `rows_sorted_lost_before_approximated`; `accept_sets_session_flag_so_next_save_is_direct`.
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement `lossRows`, `reviewLoss`** reusing the `data-issue` jump from the review pane; `saveNative` runs `runSave("saveAs")` with target `score`.
+- [x] **Step 4: Run test to verify it passes**; Playwright step: open a gp5 with a bend, Save, expect the dialog listing "bend" with a bar link, click Annulla and check the source file is byte-identical.
+- [x] **Step 5: Commit** (`feat: review semantic loss before a lossy save`)
 
 ### Task 12: Opaque round-trip data
 **Spec sections:** Conservative round trip.
