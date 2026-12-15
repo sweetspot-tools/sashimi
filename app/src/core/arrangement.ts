@@ -66,7 +66,7 @@ function copyOf(s: Score, inst: SectionInstance, ids: (kind: string) => Id): Sec
   const src = s.sections.find(d => d.id === inst.defId)!, map = new Map<Id, Id>();
   const segments = Object.fromEntries(Object.entries(src.segments).map(([g, seg]) => [g, {
     measures: seg.measures.map(m => { const id = ids("m"); map.set(m.id, id); return { ...m, id }; }),
-    anchors: seg.anchors.map(a => ({ ...a, id: ids("a") })),
+    anchors: seg.anchors.map(a => ({ ...a, id: ids("a"), measureId: map.get(a.measureId) ?? a.measureId })),
   }]));
   const fresh = (v: Voice): Voice => ({ ...structuredClone(v), id: ids("v"), beats: v.beats.map(b => ({ ...structuredClone(b), id: ids("b"), notes: b.notes.map(n => ({ ...n, id: ids("n") })) })) });
   const content = Object.fromEntries(Object.entries(src.content).map(([t, byMeasure]) => {

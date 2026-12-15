@@ -17,7 +17,8 @@ export interface Measure {
   declared?: Rat;
   repeatStart?: boolean; repeatEnd?: number; ending?: number[]; terminal?: boolean;
 }
-export interface Anchor { id: Id; offset: Rat; name?: string }
+/** Punto di sincronizzazione: stessa `syncId` in gruppi diversi significa lo stesso punto musicale. */
+export interface Anchor { id: Id; syncId: string; measureId: Id; offset: Rat }
 export interface Segment { measures: Measure[]; anchors: Anchor[] }
 export interface SectionMarker { id: Id; offset: Rat; name: string }
 export interface GlobalMarker { id: Id; name: string; position: { segment: Id; offset: Rat } }

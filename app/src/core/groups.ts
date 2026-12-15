@@ -43,7 +43,7 @@ export function detachTracks(s: Score, trackIds: Id[]): Result<{ score: Score; g
   for (const d of score.sections) {
     const from = d.segments[origin.id], map = new Map<Id, Id>();
     const measures = from.measures.map(m => { const id = ids("m") as Id; map.set(m.id, id); return { ...m, id }; });
-    d.segments[groupId] = { measures, anchors: from.anchors.map(a => ({ ...a, id: ids("a") as Id })) };
+    d.segments[groupId] = { measures, anchors: from.anchors.map(a => ({ ...a, id: ids("a") as Id, measureId: map.get(a.measureId) ?? a.measureId })) };
     for (const t of trackIds) d.content[t] = rekey(d.content[t], map);
     score.arrangement.forEach(i => { if (i.defId === d.id) for (const t of trackIds) if (i.trackOverrides?.[t]) i.trackOverrides[t] = rekey(i.trackOverrides[t], map); });
   }
