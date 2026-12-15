@@ -261,15 +261,16 @@ it("variation and full detach of a frozen section start editable", () => {});
 ### Task 11a: Repeat and alternate-ending expansion at bar level
 **Evidence:** `app/src/audio.ts:performance_` (repeatStart, repeatEnd count, `ending` pass lists), `app/src/model.ts:setRepeat`, commits 8d14eae and cc40bf3. Delivered behaviour has no test; the characterization test is Step 1 of Task 11b.
 - [x] **Step 3: Implement** `performance_` order expansion
-- [ ] **Step 1: Write the failing test** moved to 11b
-- [ ] **Step 2: Run test to verify it fails** moved to 11b
-- [ ] **Step 4: Run test to verify it passes** moved to 11b
-- [ ] **Step 5: Commit** moved to 11b
+- [x] **Step 1: Write the failing test** moved to 11b
+- [x] **Step 2: Run test to verify it fails** moved to 11b
+- [x] **Step 4: Run test to verify it passes** moved to 11b
+- [x] **Step 5: Commit** moved to 11b
 
 ### Task 11b: Flow expansion with reverse mapping and diagnostics
+**Evidence:** commit 27db1f3
 **Files:** Create `app/src/core/flow.ts`; Test `app/src/core/flow.test.ts`
 **Interfaces:** Consumes `Measure[]`, `Diagnostic`. Produces `interface BarOccurrence { measureId: Id; index: number; pass: number; repeatDepth: number }`, `expandFlow(measures: Measure[], limit?: number): { order: BarOccurrence[]; diagnostics: Diagnostic[] }` (default limit 100000, never silently truncates).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("repeat 2x over bars 4..7 of the demo expands as the prototype does", () => {
   expect(expandFlow(m16).order.map(o => o.index)).toEqual([...range(0, 7), ...range(4, 7), ...range(8, 15)]);
@@ -283,10 +284,10 @@ it("repeat count 0, negative or Infinity is FLOW_MALFORMED and expands once", ()
 it("a loop that exceeds the limit returns FLOW_NONTERMINATING with the partial order", () => {});
 it("is deterministic", () => expect(expandFlow(m)).toEqual(expandFlow(m)));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/flow`
-- [ ] **Step 3: Implement** `expandFlow` in `app/src/core/flow.ts` with the same pass/start rules as `performance_` plus diagnostics; do not mutate input.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core/flow.ts app/src/core/flow.test.ts && git commit -m "feat(core): repeat and ending expansion with diagnostics and pass numbers"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/flow`
+- [x] **Step 3: Implement** `expandFlow` in `app/src/core/flow.ts` with the same pass/start rules as `performance_` plus diagnostics; do not mutate input.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core/flow.ts app/src/core/flow.test.ts && git commit -m "feat(core): repeat and ending expansion with diagnostics and pass numbers"`
 
 ### Task 12: Synchronization anchors and mismatch validation
 **Files:** Create `app/src/core/sync.ts`; Test `app/src/core/sync.test.ts`
