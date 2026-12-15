@@ -170,13 +170,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts app/src/commands.ts`; `feat: insert paste without reflow or new measures`.
 
 ### Task 12: One common insertion span across voices and tracks
+**Evidence:** commit ee019af
 **Files:** Modify `app/src/ops.ts`. Test `app/src/ops.test.ts`. Spec: Destination mapping (common span); acceptance "preserving alignment through one common insertion span".
 **Interfaces:** Consumes `insertPayload`. Produces `payloadSpan(p: Payload): number` (maximum extent over every part and voice, in ticks).
-- [ ] **Step 1: Write the failing tests**: `payloadSpan is the maximum extent` (voice0 one half = 40320, voice1 one quarter = 20160: `40320`); `all scoped destinations shift by the span` (2 voices, each `[q q q q]`, insert at tick 0: voice0 later content starts at tick 40320, voice1 later content starts at 40320, with voice1 holding empty time from 20160 to 40320); `two tracks shift together` (scope `[0,1]`, both later contents at 40320); `a track outside the scope does not move`.
-- [ ] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `expected 20160 to be 40320`.
-- [ ] **Step 3: Implement `payloadSpan(p: Payload): number` in `app/src/ops.ts`** and pad each shorter part with empty-time beats (`rest` unset) to the span inside `insertPayload`.
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts`; `feat: align multi-part paste on one common span`.
+- [x] **Step 1: Write the failing tests**: `payloadSpan is the maximum extent` (voice0 one half = 40320, voice1 one quarter = 20160: `40320`); `all scoped destinations shift by the span` (2 voices, each `[q q q q]`, insert at tick 0: voice0 later content starts at tick 40320, voice1 later content starts at 40320, with voice1 holding empty time from 20160 to 40320); `two tracks shift together` (scope `[0,1]`, both later contents at 40320); `a track outside the scope does not move`.
+- [x] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `expected 20160 to be 40320`.
+- [x] **Step 3: Implement `payloadSpan(p: Payload): number` in `app/src/ops.ts`** and pad each shorter part with empty-time beats (`rest` unset) to the span inside `insertPayload`.
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts`; `feat: align multi-part paste on one common span`.
 
 ### Task 13: Multi-measure insert paste, atomic failure
 **Files:** Modify `app/src/ops.ts`. Test `app/src/ops.test.ts`. Spec: Paste without a selection (multi-measure content payload).
