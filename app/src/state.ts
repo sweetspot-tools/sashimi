@@ -2,7 +2,7 @@ import { OpResult, Prepared, execute } from "./engine";
 import { clearBeat as opClearBeat, clearMeasureContent, clearRange, crossesSection, deleteNote, duplicateBlock, expandConstruct, insertBlock, insertPayload, replaceWithPayload } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, copyPayload } from "./clipboard";
-import { Piece, assemble, blocks, carve, frozenViolation, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
+import { Piece, assemble, blocks, carve, frozenViolation, isFrozen, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
@@ -28,6 +28,8 @@ export const st = {
   anchor: null as { bar: number; beat: number } | null,
   /** Battute strutturali scelte con il comando apposito: l'intervallo `anchor`..`cur` le mostra, questo ne dice il livello. */
   structural: null as { from: number; to: number } | null,
+  /** La prossima modifica vale solo per l'occorrenza sotto il cursore: tutta, o solo la traccia corrente. */
+  only: null as "full" | "tracks" | null,
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
   dirty: false,
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
@@ -63,7 +65,8 @@ const full = (bar: number) => voiceTicks(voice(bar)) >= barTicks(st.song.bars[ba
 export let ask = (_t: string, _x: string, _ok: string, _yes: () => void) => {};
 export const onAsk = (f: typeof ask) => (ask = f);
 
-export function edit(label: string, fn: () => void) {
+export function edit(label: string, fn: () => void): void {
+  if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
   const before = sync(), cur = { ...st.cur };
   fn();
   tidyLinks(st.song);
@@ -73,7 +76,7 @@ export function edit(label: string, fn: () => void) {
   if (frozen) {
     // una definizione bloccata non cambia, da nessuna occorrenza: si torna indietro prima di ogni altra regola e si indica come sbloccarla
     st.song = restore(before, st.song); st.cur = cur; sync(); clamp(); refresh(true);
-    st.hint = `${frozen.name ? `«${frozen.name}»` : "La sezione"} è bloccata: Sblocca la sezione per modificarla`;
+    st.hint = frozenHint(frozen.name);
     return refresh();
   }
   const also = propagate(st.song, before, after, st.anchor ? [st.cur, st.anchor] : [st.cur]);
@@ -508,7 +511,37 @@ export function addSection(i = sectionIndex(), to = i + 1, variation = false) {
   arrange(variation ? "Duplica come variazione" : "Duplica sezione", list, to);
 }
 export function removeSection(i = sectionIndex()) { const list = sections(snap).filter((_, k) => k !== i); arrange("Elimina sezione", list, Math.max(0, Math.min(i, list.length - 1))); }
+const frozenHint = (name?: string) => `${name ? `«${name}»` : "La sezione"} è bloccata: Sblocca la sezione per modificarla`;
 function unhook(from: number, name = nextName(st.song, st.song.bars[from].section)) { const b = st.song.bars[from]; delete b.link; delete b.frozen; b.section = name; }
+/** Segna le tracce che l'occorrenza che comincia a `from` tiene a parte. */
+function markApart(song: Song, from: number, ids: string[]) { const b = song.bars[from]; b.apart = [...new Set([...(b.apart ?? []), ...ids])]; }
+/**
+ * Esegue `fn` solo per l'occorrenza sotto il cursore. "full" la sgancia dalle altre e le dà un nome suo; "tracks" la lascia collegata
+ * e tiene a parte la traccia corrente. Tutto in un solo passo annullabile; se `fn` fallisce il brano resta com'era.
+ * In una sezione bloccata si rifiuta senza toccare nulla. In una sezione non collegata è una modifica come le altre.
+ */
+export function editOnlyHere(label: string, fn: () => void, mode: "full" | "tracks" = "full"): void {
+  const bar = st.cur.bar, b = blocks(st.song).find(x => bar >= x.from && bar <= x.to);
+  if (!b?.link) return edit(label, fn);
+  if (isFrozen(st.song, bar)) { st.hint = frozenHint(b.name); return refresh(); }
+  const before = sync(), ids = [track().id];
+  try { edit(label, () => { if (mode === "full") unhook(b.from); else markApart(st.song, b.from, ids); fn(); }); }
+  catch { sync(); st.song = restore(before, st.song); clamp(); refresh(true); st.hint = "Modifica non riuscita: il brano è rimasto com'era"; refresh(); }
+}
+/** Tiene a parte, per l'occorrenza che contiene `bar`, le tracce date: la struttura resta collegata, il loro contenuto non segue più. */
+export function detachTracks(bar: number, tracks: number[]) {
+  const b = blocks(st.song).find(x => bar >= x.from && bar <= x.to);
+  if (!b?.link) { st.hint = "Questa sezione non è collegata: non c'è nulla da sganciare"; return refresh(); }
+  if (isFrozen(st.song, bar)) { st.hint = frozenHint(b.name); return refresh(); }
+  const ids = tracks.map(i => st.song.tracks[i]?.id).filter(Boolean);
+  edit("Sgancia tracce da questa occorrenza", () => markApart(st.song, b.from, ids));
+}
+/** Prepara la prossima modifica perché valga solo per l'occorrenza sotto il cursore; un secondo comando uguale la disarma. */
+export function armEditHere(mode: "full" | "tracks") {
+  st.only = st.only === mode ? null : mode;
+  st.hint = st.only ? (mode === "full" ? "La prossima modifica varrà solo per questa occorrenza, che si sgancia" : "La prossima modifica varrà solo per questa occorrenza e questa traccia") : "Le modifiche valgono di nuovo per tutte le occorrenze";
+  refresh();
+}
 /** Sgancia un'occorrenza dalle altre: diventa una nuova versione, con un nome suo. */
 export function detachSection(i = sectionIndex()) { const b = sections(snap)[i]; edit("Sgancia sezione", () => unhook(b.from)); }
 export const linkSections = () => edit("Collega sezioni uguali", () => linkTwins(st.song, snap));
@@ -533,7 +566,7 @@ export function renameSection(name: string, i = sectionIndex()) {
 }
 export const duplicateTrack = () => edit("Duplica traccia", () => {
   const t = JSON.parse(JSON.stringify(track())) as Track;
-  t.name += " (copia)"; t.solo = false;
+  t.name += " (copia)"; t.solo = false; t.id = Math.random().toString(36).slice(2, 10);
   st.song.tracks.splice(++st.cur.track, 0, t);
 });
 

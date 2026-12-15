@@ -58,7 +58,7 @@ const MENUS: [string, string[]][] = [
   ["File", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
   ["Modifica", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "pasteBlock", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
   ["Traccia", ["trackSettings", "-", "newTrack", "dupTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
-  ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "swapSection", "freeze", "unfreeze", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "duplicateMeasures", "delBar"]],
+  ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "swapSection", "editHere", "editHereTrack", "freeze", "unfreeze", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "duplicateMeasures", "delBar"]],
   ["Nota", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
   ["Tecniche", byGroup("Tecniche").map(c => c.id)],
   ["Suono", ["play", "playStart", "-", "toStart", "prevBar", "nextBar", "toEnd", "-", "loop", "metro", "countIn"]],
@@ -561,6 +561,7 @@ function refreshUi(doc: boolean) {
   const t = S.track(), n = S.note(), sel = st.anchor ? S.selection().length : 0, used = voiceTicks(S.voice()), cap = barTicks(st.song.bars[st.cur.bar]);
   let sec = ""; for (let i = st.cur.bar; i >= 0 && !sec; i--) sec = st.song.bars[i].section ?? "";
   const link = linkedImpact(S.snap, st.cur.bar);
+  if (st.only) sec = `${sec}, la prossima modifica vale solo ${st.only === "full" ? "per questa occorrenza" : "per questa occorrenza e questa traccia"}`;
   if (link) { const o = sections(S.snap).find(x => st.cur.bar >= x.from && st.cur.bar <= x.to); sec = `${sec}${o ? ` ${o.nth}/${o.count}` : ""}, ogni modifica vale anche per ${link.occurrences === 1 ? "un'altra occorrenza" : `altre ${link.occurrences} occorrenze`}`; }
   put("statusline", [t.name, sec, `Battuta ${st.cur.bar + 1} di ${st.song.bars.length}`, `Voce ${st.cur.voice + 1}`, !fretted(t) ? "" : `Corda ${st.cur.s + 1} (${pitchName(t.strings[st.cur.s])})`, n ? (fretted(t) ? `Tasto ${n.f}, ` : "") + S.noteName(t, t.strings[n.s] + t.capo + n.f) : "", sel ? `${sel} movimenti selezionati` : ""]
     .filter(Boolean).map(x => `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));

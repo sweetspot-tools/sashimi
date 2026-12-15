@@ -48,6 +48,7 @@ export interface Bar {
   key: number; // quinte, -7..7
   section?: string;
   link?: string; // le sezioni con lo stesso valore sono occorrenze collegate
+  apart?: string[]; // sulla prima battuta di un'occorrenza collegata: id delle tracce che per lei non seguono le altre occorrenze
   frozen?: true; // sulla prima battuta di una sezione: la sua definizione non si modifica finché non si sblocca
   tempo?: number;
   repeatStart?: boolean;
@@ -61,6 +62,8 @@ export type Clef = "G" | "F" | "G8" | "F8" | "P";
 export type Show = "both" | "staff" | "tab";
 
 export interface Track {
+  /** Identità stabile della traccia: serve a ricordare quali tracce un'occorrenza tiene a parte. */
+  id: string;
   name: string;
   kind: "electric" | "acoustic" | "bass" | "keys" | "drums";
   instrument?: string; // voce del catalogo strumenti, se scelta
@@ -129,7 +132,7 @@ export const TRACK_COLORS = ["#7b5cc4", "#d9705a", "#3f8fb5", "#c99a2e", "#4d9a6
 
 export function newTrack(kind: Track["kind"], name: string, bars: number, color: string): Track {
   return {
-    name, kind, color, capo: 0, show: kind === "keys" ? "staff" : "both", volume: 80, pan: 0,
+    id: Math.random().toString(36).slice(2, 10), name, kind, color, capo: 0, show: kind === "keys" ? "staff" : "both", volume: 80, pan: 0,
     mute: false, solo: false, visible: true,
     // tastiere e batteria non hanno corde: il "tasto" è direttamente la nota MIDI
     strings: kind === "keys" ? Array(10).fill(0) : kind === "drums" ? Array(6).fill(0) : kind === "bass" ? [43, 38, 33, 28] : [64, 59, 55, 50, 45, 40],

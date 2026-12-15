@@ -28,11 +28,28 @@ function print(o: object): number {
   if (!n) { const s = canon(o); n = known.get(s); if (!n) known.set(s, (n = known.size + 1)); prints.set(o, n); }
   return n;
 }
-/** Contenuto di una sezione in una fotografia. La velocità d'ingresso appartiene all'occorrenza, non alla sezione. */
+/**
+ * Le parti di una sezione in una fotografia, ognuna con la sua impronta: "" è la struttura (battute), poi una per traccia.
+ * Le tracce che l'occorrenza tiene a parte non ci sono. La velocità d'ingresso, il collegamento, il blocco e l'elenco delle
+ * tracce a parte appartengono all'occorrenza, non alla sezione.
+ */
+function partsOf(snap: Song, b: Block): Map<string, string> {
+  const { tempo: _t, link: _l, frozen: _f, apart, ...first } = snap.bars[b.from];
+  let head = canon(first);
+  for (let i = b.from + 1; i <= b.to; i++) head += "," + print(snap.bars[i]);
+  const out = new Map([["", head]]);
+  snap.tracks.forEach((t, k) => {
+    if (apart?.includes(t.id)) return;
+    let s = "";
+    for (let i = b.from; i <= b.to; i++) s += "." + print(t.bars[i]);
+    out.set(t.id ?? `#${k}`, s);
+  });
+  return out;
+}
+/** Contenuto di una sezione in una fotografia, senza le tracce che l'occorrenza tiene a parte. */
 function content(snap: Song, b: Block): string {
-  const { tempo: _t, link: _l, frozen: _f, ...first } = snap.bars[b.from];
-  let s = canon(first);
-  for (let i = b.from; i <= b.to; i++) { if (i > b.from) s += "," + print(snap.bars[i]); for (const t of snap.tracks) s += "." + print(t.bars[i]); }
+  let s = "";
+  for (const [k, v] of partsOf(snap, b)) s += `${k}=${v}|`;
   return s;
 }
 
@@ -55,39 +72,70 @@ export function tidyLinks(song: Song) {
   const n = new Map<string, number>();
   for (const b of song.bars) { if (b.link && !b.section) delete b.link; if (b.link) n.set(b.link, (n.get(b.link) ?? 0) + 1); }
   for (const b of song.bars) if (b.link && n.get(b.link)! < 2) delete b.link;
+  const ids = new Set(song.tracks.map(t => t.id));
+  for (const b of song.bars) if (b.apart) { b.apart = b.apart.filter(x => ids.has(x)); if (!b.link || !b.apart.length) delete b.apart; }
 }
 
-/** Riporta sulle occorrenze collegate ciò che è cambiato in una. Rende quante ne ha toccate e il nome. */
+/** Riporta sulle occorrenze collegate ciò che è cambiato in una. Rende quante ne ha toccate e il nome. Le tracce a parte non si toccano. */
 export function propagate(song: Song, before: Song, after: Song, marks: { bar: number }[]): { count: number; name: string } | null {
   const groups = new Map<string, Block[]>(), was = new Map<string, Block>();
   for (const b of blocks(after)) if (b.link) groups.set(b.link, [...(groups.get(b.link) ?? []), b]);
   if (!groups.size) return null;
   for (const b of blocks(before)) if (b.link && !was.has(b.link)) was.set(b.link, b);
-  const jobs: { at: Block; bars: Song["bars"]; cells: Song["tracks"][0]["bars"][] }[] = [];
+  // per ogni occorrenza da aggiornare: le parti da prendere e da quale occorrenza
+  const jobs = new Map<Block, { src: Block; keys: Set<string> }[]>();
   let name = "";
   for (const [link, all] of groups) {
-    let list = all.map(b => ({ b, s: content(after, b) }));
-    if (list.every(x => x.s === list[0].s)) continue;
-    const old = was.get(link);
+    let list = all.slice();
+    const old = was.get(link), parts = new Map(list.map(b => [b, partsOf(after, b)]));
     if (old && after.bars.length === before.bars.length) {
       // è cambiato il confine, non la musica: quella occorrenza diventa una sezione a sé
       const len = old.to - old.from;
-      list = list.filter(x => { if (x.b.to - x.b.from === len) return true; delete song.bars[x.b.from].link; return false; });
+      list = list.filter(x => { if (x.to - x.from === len) return true; delete song.bars[x.from].link; return false; });
     }
-    const base = old && content(before, old), changed = list.filter(x => x.s !== base);
-    const src = changed.find(x => marks[0].bar >= x.b.from && marks[0].bar <= x.b.to) ?? changed[0];
-    if (!src) continue;
-    const bars = song.bars.slice(src.b.from, src.b.to + 1), cells = song.tracks.map(t => t.bars.slice(src.b.from, src.b.to + 1));
-    for (const x of list) if (x.s !== src.s) { name = src.b.name ?? ""; jobs.push({ at: x.b, bars: clone(bars), cells: clone(cells) }); }
+    const base = old && partsOf(before, old), keys = new Set<string>();
+    for (const x of list) for (const k of parts.get(x)!.keys()) keys.add(k);
+    for (const k of keys) {
+      const members = list.filter(x => parts.get(x)!.has(k));
+      if (members.length < 2 || members.every(x => parts.get(x)!.get(k) === parts.get(members[0])!.get(k))) continue;
+      const changed = members.filter(x => parts.get(x)!.get(k) !== base?.get(k));
+      const src = changed.find(x => marks[0].bar >= x.from && marks[0].bar <= x.to) ?? changed[0];
+      if (!src) continue;
+      name = src.name ?? "";
+      for (const x of members) if (parts.get(x)!.get(k) !== parts.get(src)!.get(k)) {
+        const to = jobs.get(x) ?? [];
+        let j = to.find(y => y.src === src);
+        if (!j) to.push((j = { src, keys: new Set() }));
+        j.keys.add(k);
+        jobs.set(x, to);
+      }
+    }
   }
-  for (const j of jobs.sort((a, b) => b.at.from - a.at.from)) {
-    const n = j.at.to - j.at.from + 1, d = j.bars.length - n, tempo = song.bars[j.at.from].tempo;
-    if (tempo) j.bars[0].tempo = tempo; else delete j.bars[0].tempo;
-    song.bars.splice(j.at.from, n, ...j.bars);
-    song.tracks.forEach((t, i) => t.bars.splice(j.at.from, n, ...j.cells[i]));
-    for (const m of marks) if (m.bar > j.at.to) m.bar += d;
+  const cut = (b: Block) => ({ bars: clone(song.bars.slice(b.from, b.to + 1)), cells: song.tracks.map(t => clone(t.bars.slice(b.from, b.to + 1))) });
+  // le fonti si leggono prima di scrivere: poi si sostituisce da fondo, perché le posizioni restino valide
+  const todo = [...jobs].map(([at, list]) => ({ at, list: list.map(j => ({ ...j, ...cut(j.src) })) })).sort((a, b) => b.at.from - a.at.from);
+  for (const { at, list } of todo) {
+    const n = at.to - at.from + 1, mine = song.bars[at.from], tempo = mine.tempo, apart = mine.apart, frozen = mine.frozen;
+    let bars = clone(song.bars.slice(at.from, at.to + 1)), len = n;
+    const cells = song.tracks.map(t => clone(t.bars.slice(at.from, at.to + 1)));
+    for (const j of list) {
+      if (j.keys.has("")) { bars = j.bars; len = j.bars.length; }
+    }
+    song.tracks.forEach((t, i) => {
+      for (const j of list) if (j.keys.has(t.id ?? `#${i}`)) cells[i] = j.cells[i];
+      // una traccia che non cambia deve comunque avere tante battute quante la struttura: si allunga con battute vuote o si accorcia
+      while (cells[i].length < len) cells[i].push([[]]);
+      cells[i].length = len;
+    });
+    if (tempo) bars[0].tempo = tempo; else delete bars[0].tempo;
+    if (apart) bars[0].apart = apart; else delete bars[0].apart;
+    if (frozen) bars[0].frozen = frozen; else delete bars[0].frozen;
+    const d = len - n;
+    song.bars.splice(at.from, n, ...bars);
+    song.tracks.forEach((t, i) => t.bars.splice(at.from, n, ...cells[i]));
+    for (const m of marks) if (m.bar > at.to) m.bar += d;
   }
-  return jobs.length ? { count: jobs.length, name } : null;
+  return jobs.size ? { count: jobs.size, name } : null;
 }
 
 export interface Piece extends Block { /** Copia indipendente, con un nome suo. */ variation?: boolean }
@@ -110,7 +158,7 @@ export function assemble(song: Song, pieces: Piece[]) {
     const b = take(song.bars), start = speed[p.from];
     if (!p.variation) used.add(p.from);
     if (p.variation) {
-      delete b[0].link; delete b[0].frozen;
+      delete b[0].link; delete b[0].frozen; delete b[0].apart;
       const stem = (b[0].section ?? "Inizio").replace(/ \d+$/, "");
       let n = 2; while (names.has(`${stem} ${n}`)) n++;
       names.add((b[0].section = `${stem} ${n}`));

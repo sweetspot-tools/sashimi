@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Song } from "./model";
-import { blocks, carve, frozenViolation, isFrozen, linkedImpact, sections } from "./sections";
+import { bt, songOf } from "./fixtures";
+import { blocks, carve, frozenViolation, isFrozen, linkedImpact, propagate, sections, tidyLinks } from "./sections";
 
 const song = (names: (string | 0)[]): Song => ({ title: "", artist: "", tracks: [], bars: names.map(n => (n ? { ts: [4, 4], key: 0, section: n } : { ts: [4, 4], key: 0 })) });
 const sum = (s: Song) => blocks(s).map(b => `${b.name ?? "-"}:${b.from}-${b.to}`).join(" ");
@@ -89,5 +90,53 @@ describe("linkedImpact", () => {
   it("is null for a section that is not linked, and outside any section", () => {
     expect(linkedImpact(two(), 6)).toBeNull();
     expect(linkedImpact(two(), 99)).toBeNull();
+  });
+});
+
+describe("apart tracks", () => {
+  const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+  /** Tre occorrenze collegate di due battute, due tracce; la traccia 1 della seconda occorrenza è a parte. */
+  const three = () => {
+    const bar = (n: number) => [[bt(4, `1/${n}`), bt(4), bt(4), bt(4)]];
+    const s = songOf([[0, 1, 2, 3, 4, 5].map(i => bar(i % 2)), [0, 1, 2, 3, 4, 5].map(i => bar(10 + (i % 2)))]);
+    [0, 2, 4].forEach(i => { s.bars[i].section = "A"; s.bars[i].link = "L"; });
+    s.bars[2].apart = [s.tracks[1].id];
+    return s;
+  };
+  const fretOf = (s: Song, t: number, bar: number) => s.tracks[t].bars[bar][0][0].notes[0].f;
+  it("an edit to a shared track reaches every occurrence, apart ones included for the tracks they share", () => {
+    const before = three(), after = clone(before);
+    after.tracks[0].bars[0][0][0].notes[0].f = 9;
+    propagate(after, before, clone(after), [{ bar: 0 }]);
+    expect([fretOf(after, 0, 0), fretOf(after, 0, 2), fretOf(after, 0, 4)]).toEqual([9, 9, 9]);
+  });
+  it("propagate leaves an apart track alone and still updates the other occurrences", () => {
+    const before = three(), after = clone(before);
+    after.tracks[1].bars[0][0][0].notes[0].f = 7;
+    const snapAfter = clone(after);
+    propagate(after, before, snapAfter, [{ bar: 0 }]);
+    expect(fretOf(after, 1, 0)).toBe(7);
+    expect(fretOf(after, 1, 2)).toBe(10);
+    expect(fretOf(after, 1, 4)).toBe(7);
+  });
+  it("an edit made in the apart track of its own occurrence does not propagate", () => {
+    const before = three(), after = clone(before);
+    after.tracks[1].bars[2][0][0].notes[0].f = 3;
+    propagate(after, before, clone(after), [{ bar: 2 }]);
+    expect(fretOf(after, 1, 0)).toBe(10);
+    expect(fretOf(after, 1, 4)).toBe(10);
+    expect(fretOf(after, 1, 2)).toBe(3);
+  });
+  it("the apart marks of an occurrence are not part of its content", () => {
+    const a = three(), b = three();
+    delete b.bars[2].apart;
+    const x = sections(a), y = sections(b);
+    expect(x.map(o => o.twin)).toEqual(y.map(o => o.twin));
+  });
+  it("apart is dropped from a bar when its section is no longer linked", () => {
+    const s = three();
+    delete s.bars[0].link; delete s.bars[4].link;
+    tidyLinks(s);
+    expect(s.bars[2].apart).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat, demoSong } from "./model";
 import { sections, isFrozen, linkedImpact } from "./sections";
-import { onAsk, prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection } from "./state";
+import { edit, onAsk, prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection, editOnlyHere, detachTracks } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -527,5 +527,87 @@ describe("editing through any linked occurrence", () => {
   it("the pre-edit indicator names the other occurrences", () => {
     at(2);
     expect(linkedImpact(snap, 2)).toMatchObject({ occurrences: 2, name: "A" });
+  });
+});
+
+describe("edit only this occurrence", () => {
+  const at = (bar: number, track = 0) => Object.assign(st.cur, { bar, beat: 0, voice: 0, track });
+  const fret = (t: number, bar: number) => st.song.tracks[t].bars[bar][0][0].notes[0].f;
+  const links = () => [0, 2, 4].map(i => st.song.bars[i].link);
+  beforeEach(() => {
+    const s = three();
+    s.tracks.push(JSON.parse(JSON.stringify(s.tracks[0])));
+    s.tracks[1].id = "t1"; s.tracks[0].id = "t0";
+    reset(s);
+    addSection(0, 1); addSection(0, 2);
+    st.hint = "";
+  });
+  it("full mode detaches the occurrence and applies the edit in one undo record", () => {
+    const n = st.undo.length, was = [fret(0, 0), fret(0, 4)];
+    at(2);
+    editOnlyHere("Prova", () => { st.song.tracks[0].bars[2][0][0].notes[0].f = 9; }, "full");
+    expect(st.undo.length).toBe(n + 1);
+    expect([fret(0, 0), fret(0, 4)]).toEqual(was);
+    expect(fret(0, 2)).toBe(9);
+    expect(st.song.bars[2].link).toBeUndefined();
+    expect(st.song.bars[2].section).toBe("A 2");
+    expect(st.song.bars[0].link).toBe(st.song.bars[4].link);
+  });
+  it("tracks mode keeps the structure linked and only the chosen track differs", () => {
+    at(2, 1);
+    editOnlyHere("Prova", () => { st.song.tracks[1].bars[2][0][0].notes[0].f = 8; }, "tracks");
+    expect(links().every(l => l && l === st.song.bars[0].link)).toBe(true);
+    expect(st.song.bars[2].apart).toEqual(["t1"]);
+    expect([fret(1, 0), fret(1, 2), fret(1, 4)]).toEqual([0, 8, 0]);
+    // l'altra traccia resta condivisa
+    at(0, 0); edit("x", () => { st.song.tracks[0].bars[0][0][0].notes[0].f = 5; });
+    expect(fret(0, 2)).toBe(5);
+    expect(fret(0, 4)).toBe(5);
+    // la traccia a parte non segue
+    at(0, 1); edit("x", () => { st.song.tracks[1].bars[0][0][0].notes[0].f = 6; });
+    expect([fret(1, 0), fret(1, 2), fret(1, 4)]).toEqual([6, 8, 6]);
+  });
+  it("detachTracks marks the occurrence and is one undo record", () => {
+    const n = st.undo.length;
+    detachTracks(2, [1]);
+    expect(st.undo.length).toBe(n + 1);
+    expect(st.song.bars[2].apart).toEqual(["t1"]);
+    undo();
+    expect(st.song.bars[2].apart).toBeUndefined();
+  });
+  it("a frozen definition rejects both modes with no mutation", () => {
+    freezeSection(0); st.hint = "";
+    const before = [JSON.stringify(st.song), st.undo.length, st.rev];
+    at(2);
+    editOnlyHere("Prova", () => { st.song.tracks[0].bars[2][0][0].notes[0].f = 9; }, "full");
+    expect([JSON.stringify(st.song), st.undo.length, st.rev]).toEqual(before);
+    expect(st.hint).toContain("Sblocca");
+    st.hint = "";
+    editOnlyHere("Prova", () => { st.song.tracks[1].bars[2][0][0].notes[0].f = 9; }, "tracks");
+    expect([JSON.stringify(st.song), st.undo.length, st.rev]).toEqual(before);
+    detachTracks(2, [1]);
+    expect([JSON.stringify(st.song), st.undo.length, st.rev]).toEqual(before);
+  });
+  it("undo restores link and content in one step", () => {
+    const before = JSON.stringify(st.song);
+    at(2);
+    editOnlyHere("Prova", () => { st.song.tracks[0].bars[2][0][0].notes[0].f = 9; }, "full");
+    undo();
+    expect(JSON.stringify(st.song)).toBe(before);
+  });
+  it("a failing compound leaves the song untouched", () => {
+    const before = JSON.stringify(st.song), n = st.undo.length;
+    at(2);
+    expect(() => editOnlyHere("Prova", () => { st.song.tracks[0].bars[2][0][0].notes[0].f = 9; throw new Error("no"); }, "full")).not.toThrow();
+    expect(JSON.stringify(st.song)).toBe(before);
+    expect(st.undo.length).toBe(n);
+  });
+  it("on a section that is not linked it is an ordinary edit", () => {
+    at(6);
+    const n = st.undo.length;
+    editOnlyHere("Prova", () => { st.song.tracks[0].bars[6][0][0].notes[0].f = 9; }, "full");
+    expect(fret(0, 6)).toBe(9);
+    expect(st.undo.length).toBe(n + 1);
+    expect(st.song.bars[6].section).toBe("B");
   });
 });
