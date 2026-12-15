@@ -257,6 +257,7 @@ Prototype has no stable musical identities (Spec 001), so blocks are anchored by
 
 ### Task 13: Native working copies for external files
 **Spec sections:** Native working copies for external files.
+**Evidence:** commit fc06016
 **Files:** Create `crates/formats/src/workcopy.rs`; Test `crates/formats/tests/workcopy.rs`
 **Interfaces:** Consumes `native::NativeDoc`, `fsio::Fingerprint`, `fsio::write_atomic`. Produces
 ```rust
@@ -272,11 +273,11 @@ impl Store { pub fn open(dir: &Path) -> io::Result<Store>;
   pub fn discard(&self, key: &Key, explicit_user_choice: bool) -> Result<(), String>;
   pub fn convert_to_score(&self, key: &Key, dest: &Path) -> Result<(), WriteError>; }
 ```
-- [ ] **Step 1: Write the failing tests**: `reopen_offers_native_state_when_source_unchanged` (`relation == NativeNewer`); `restarting_from_external_does_not_delete_entry`; `both_changed_is_never_resolved_silently` (`relation == BothChanged`, and `find` still returns the entry); `exclusive_entry_cannot_be_discarded_without_explicit_choice`; `find_prefers_identity_over_path` (file moved, same identity); `convert_to_score_writes_valid_container`.
-- [ ] **Step 2: Run test to verify it fails** (`cargo test --test workcopy`)
-- [ ] **Step 3: Implement `Store`** (one file per entry plus `index.json`, all writes via `write_atomic`).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: native working copies for external files`)
+- [x] **Step 1: Write the failing tests**: `reopen_offers_native_state_when_source_unchanged` (`relation == NativeNewer`); `restarting_from_external_does_not_delete_entry`; `both_changed_is_never_resolved_silently` (`relation == BothChanged`, and `find` still returns the entry); `exclusive_entry_cannot_be_discarded_without_explicit_choice`; `find_prefers_identity_over_path` (file moved, same identity); `convert_to_score_writes_valid_container`.
+- [x] **Step 2: Run test to verify it fails** (`cargo test --test workcopy`)
+- [x] **Step 3: Implement `Store`** (one file per entry plus `index.json`, all writes via `write_atomic`).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: native working copies for external files`)
 
 ### Task 14: Shared storage quota and cleanup policy
 **Files:** Create `crates/formats/src/quota.rs`; Test `crates/formats/tests/quota.rs`
