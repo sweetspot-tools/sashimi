@@ -290,13 +290,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** (327e746)
 
 ### Task 25: Edit only this occurrence, explicit command and selective per-track detachment
+**Evidence:** commit d36f9cb
 **Files:** Modify `app/src/model.ts` (`Track.id: string`, `Bar.apart?: string[]` ids of tracks detached for this occurrence), `app/src/sections.ts` (`content` and `propagate` skip `apart` tracks), `app/src/state.ts`, `app/src/commands.ts`, `app/src/newscore.ts` and `app/src/track.ts` (assign ids). Tests `app/src/sections.test.ts`. Spec: Linked propagation and selective detachment.
 **Interfaces:** Produces `editOnlyHere(label: string, fn: () => void, mode: "full" | "tracks"): void` (command `editHere`, "Modifica solo questa occorrenza", runs `fn` after detaching) and `detachTracks(bar: number, tracks: number[]): void`. A failed compound leaves the song untouched.
-- [ ] **Step 1: Write the failing tests**: `full mode detaches the occurrence and applies the edit in one undo record` (3 linked, edit the 2nd with `editOnlyHere`: 1st and 3rd unchanged, 2nd renamed `Strofa 2`, no `link`); `tracks mode keeps structure linked` (only track 1 content differs in the 2nd occurrence; `link` still equal on all three; a later edit to track 0 in the 1st propagates to the 2nd, an edit to track 1 in the 1st does not); `a frozen definition rejects both modes with no mutation`; `undo restores link and content in one step`; `propagate leaves apart tracks alone`.
-- [ ] **Step 2: Run** `pnpm --dir app test sections.test.ts state.test.ts`; expected FAIL: `editOnlyHere is not a function`.
-- [ ] **Step 3: Implement** both functions; `newTrack` assigns `id`; `snapshot.ts` copies `Bar.apart` and `Track.id` generically, no change needed.
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/model.ts app/src/sections.ts app/src/state.ts app/src/commands.ts app/src/newscore.ts app/src/track.ts app/src/sections.test.ts app/src/state.test.ts`; `feat: edit only this occurrence with per-track detachment`.
+- [x] **Step 1: Write the failing tests**: `full mode detaches the occurrence and applies the edit in one undo record` (3 linked, edit the 2nd with `editOnlyHere`: 1st and 3rd unchanged, 2nd renamed `Strofa 2`, no `link`); `tracks mode keeps structure linked` (only track 1 content differs in the 2nd occurrence; `link` still equal on all three; a later edit to track 0 in the 1st propagates to the 2nd, an edit to track 1 in the 1st does not); `a frozen definition rejects both modes with no mutation`; `undo restores link and content in one step`; `propagate leaves apart tracks alone`.
+- [x] **Step 2: Run** `pnpm --dir app test sections.test.ts state.test.ts`; expected FAIL: `editOnlyHere is not a function`.
+- [x] **Step 3: Implement** both functions; `newTrack` assigns `id`; `snapshot.ts` copies `Bar.apart` and `Track.id` generically, no change needed.
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/model.ts app/src/sections.ts app/src/state.ts app/src/commands.ts app/src/newscore.ts app/src/track.ts app/src/sections.test.ts app/src/state.test.ts`; `feat: edit only this occurrence with per-track detachment`.
 
 ### Task 26: Undo boundaries restore selection and caret
 **Files:** Modify `app/src/state.ts` (`st.undo`/`st.redo` entries, `swap`, `edit`). Test `app/src/state.test.ts`. Spec: Atomicity, undo, and diagnostics.
