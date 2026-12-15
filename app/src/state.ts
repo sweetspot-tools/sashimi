@@ -632,6 +632,12 @@ export function moveString(d: number) {
   clamp(); refresh(); }
 export function moveTrack(d: number) { st.cur.track += d; st.anchor = null; st.cur.beat = 0; clamp(); refresh(true); }
 export function setVoice(v: number) { st.cur.voice = v; st.anchor = null; clamp(); refresh(true); }
+/** Porta il cursore su una battuta di una traccia, senza selezione. Fuori dai limiti si ferma all'ultima. */
+export function goTo(track: number, bar: number) {
+  Object.assign(st.cur, { track, bar, beat: 0, voice: 0 });
+  st.anchor = null;
+  clamp(); follow(); refresh(true);
+}
 /** La durata attiva segue il movimento su cui ci si sposta. */
 export function follow() { const b = beat(); if (b) { st.dur = b.d; st.dots = b.dots ?? 0; st.tup = b.tup; } }
 

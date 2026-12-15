@@ -1,6 +1,8 @@
 // Salvare, salvare con nome, salvare una copia: la parte che parla con il disco. Le decisioni sono in `save.ts`.
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { message } from "./dialogs";
+import { LossChoice, reviewLoss } from "./lossdialog";
+import { LossReport, TargetSupport, analyzeLoss, fullSupport } from "./loss";
 import { Capabilities, SaveOp, SessionFlags, activeAfter, ensureExtension, planSave } from "./save";
 import { SourceProfile, serializeScore } from "./score";
 import * as S from "./state";
@@ -16,12 +18,19 @@ export interface SaveIo {
   choosePath(suggested: string): Promise<string | null>;
   save(a: { path: string; identity: string | null; current: string; expected: string | null }): Promise<SavedInfo>;
   report(title: string, text: string): void;
+  /** La finestra delle perdite. */
+  review?(r: LossReport): Promise<LossChoice>;
+  /** Che cosa porta il formato del file aperto; `null` se non si sa (nessuno scrittore). */
+  target?(file: SourceProfile | null): TargetSupport | null;
 }
 const tauriIo: SaveIo = {
   choosePath: suggested => invoke<string | null>("choose_save_path", { suggested }),
   save: a => invoke<SavedInfo>("save_score", a),
   report: (t, x) => void message(t, x),
 };
+
+/** I formati di arrivo che si sanno descrivere: oggi solo il nativo, che porta tutto. Gli scrittori del piano 008 aggiungono i loro. */
+export const targetFor = (file: SourceProfile | null): TargetSupport | null => (file?.format === "score" ? fullSupport("score") : null);
 
 const WHY = {
   externalChange: "Il file è cambiato fuori da Sashimi dopo che l'hai aperto. Non lo sovrascrivo: usa Salva con nome per tenere il tuo lavoro.",
@@ -40,9 +49,18 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
   if (!io && !isTauri()) return void message("Salva", "Il salvataggio dei file funziona nell'applicazione, non nel browser.");
   const sys = io ?? tauriIo;
   const file = st.file?.source ?? null;
-  const plan = planSave(op, file, capsOf(file), false, session);
+  const target = op === "save" ? (sys.target ?? targetFor)(file) : null;
+  const loss = target ? analyzeLoss(st.song, target) : null;
+  let plan = planSave(op, file, capsOf(file), loss?.lossy ?? false, session);
   if (plan.kind === "suspended") return sys.report("Salvataggio sospeso", WHY[plan.reason]);
-  if (plan.kind === "reviewLoss") return sys.report("Salvataggio", "La revisione delle perdite non è ancora collegata.");
+  if (plan.kind === "reviewLoss") {
+    const choice = await (sys.review ?? reviewLoss)(loss!);
+    if (choice === "cancel") return;
+    if (choice === "saveNative") return runSave("saveAs", io);
+    // dopo la prima accettazione i salvataggi della sessione non chiedono più
+    session.lossAccepted = true;
+    plan = { kind: "write", target: "source" };
+  }
   // ciò che si scrive e il punto che si segnerà come salvato sono presi ora: le modifiche fatte durante la scrittura restano non salvate
   const seen = S.snap, current = serializeScore(st.song);
   try {
