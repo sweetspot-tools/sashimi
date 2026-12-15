@@ -7,6 +7,7 @@ import { player } from "./player";
 import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
+import { runSave } from "./savefile";
 import { openArrange } from "./arrange";
 import { isFrozen, sections } from "./sections";
 import { customizing, toggleCustomize } from "./customize";
@@ -174,13 +175,13 @@ add("Modifica",
   { id: "insBeat", label: "Inserisci movimento", key: "Insert", run: S.insertBeat },
   { id: "delBeat", label: "Elimina movimento", key: "Ctrl+Delete", run: S.deleteBeats, off: () => !S.beat() },
 );
-const IMPORT = "Non ancora disponibile: il formato .score è il prossimo passo";
 add("File",
   { id: "new", label: "Nuovo…", key: "Ctrl+n", run: () => void newScoreDialog(), words: "preset modello" },
   { id: "saveTemplate", label: "Salva come preset…", run: () => void saveTemplateDialog(), words: "modello template partitura vuota" },
   { id: "open", label: "Apri…", key: "Ctrl+o", run: () => void openChooser(), words: "guitar pro gp gpx gp5" },
-  { id: "save", label: "Salva", key: "Ctrl+s", soon: IMPORT },
-  { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", soon: IMPORT },
+  { id: "save", label: "Salva", key: "Ctrl+s", run: () => void runSave("save"), words: "scrivi file score" },
+  { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", run: () => void runSave("saveAs"), words: "nuovo file score" },
+  { id: "saveCopy", label: "Salva una copia…", run: () => void runSave("saveCopy"), words: "duplica file senza cambiare il documento aperto" },
   { id: "pdf", label: "Esporta PDF…", soon: "Non ancora disponibile" },
   { id: "midi", label: "Esporta MIDI…", soon: "Non ancora disponibile" },
 );

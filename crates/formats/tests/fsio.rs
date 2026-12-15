@@ -1,0 +1,87 @@
+use sashimi_formats::fsio::{WriteError, file_fingerprint, fingerprint, write_atomic};
+use std::fs;
+use std::path::PathBuf;
+
+fn dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("sashimi-fsio-{}-{}", name, std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+fn ok(_: &[u8]) -> Result<(), String> { Ok(()) }
+fn leftovers(d: &PathBuf) -> Vec<String> {
+    fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".tmp")).collect()
+}
+
+#[test]
+fn write_atomic_replaces_content_and_returns_fingerprint() {
+    let d = dir("replace");
+    let p = d.join("a.score");
+    fs::write(&p, b"old").unwrap();
+    let fp = write_atomic(&p, b"new content", Some(fingerprint(b"old")), &ok).unwrap();
+    assert_eq!(fs::read(&p).unwrap(), b"new content");
+    assert_eq!(fp, fingerprint(b"new content"));
+    assert_eq!(file_fingerprint(&p).unwrap(), Some(fp));
+    assert_eq!(file_fingerprint(&d.join("missing")).unwrap(), None);
+}
+
+#[test]
+fn write_atomic_failure_leaves_original() {
+    let d = dir("fail");
+    let p = d.join("a.score");
+    fs::write(&p, b"old").unwrap();
+    let r = write_atomic(&p, b"new", None, &|_| Err("rilettura diversa".into()));
+    assert!(matches!(r, Err(WriteError::Verify(_))));
+    assert_eq!(fs::read(&p).unwrap(), b"old");
+    assert!(leftovers(&d).is_empty());
+}
+
+#[test]
+fn write_atomic_rejects_changed_destination() {
+    let d = dir("changed");
+    let p = d.join("a.score");
+    fs::write(&p, b"someone else wrote this").unwrap();
+    let r = write_atomic(&p, b"mine", Some(fingerprint(b"what I read")), &ok);
+    assert!(matches!(r, Err(WriteError::DestinationChanged)));
+    assert_eq!(fs::read(&p).unwrap(), b"someone else wrote this");
+    assert!(leftovers(&d).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn write_atomic_keeps_symlink_and_updates_target() {
+    let d = dir("link");
+    let target = d.join("real.score");
+    let link = d.join("link.score");
+    fs::write(&target, b"old").unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    write_atomic(&link, b"new", None, &ok).unwrap();
+    assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert_eq!(fs::read(&target).unwrap(), b"new");
+}
+
+#[test]
+fn temp_is_created_beside_destination() {
+    let d = dir("beside");
+    let p = d.join("a.score");
+    // the verify closure runs while the temp exists: it must be in the destination's directory
+    let seen = std::cell::RefCell::new(Vec::new());
+    write_atomic(&p, b"x", None, &|_| {
+        *seen.borrow_mut() = leftovers(&d);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(seen.borrow().len(), 1, "one temp file beside the destination while verifying");
+    assert!(leftovers(&d).is_empty());
+}
+
+#[test]
+fn fingerprint_hex_roundtrips_and_rejects_garbage() {
+    use sashimi_formats::fsio::{from_hex, to_hex};
+    let fp = fingerprint(b"abc");
+    let text = to_hex(&fp);
+    assert_eq!(text, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert_eq!(from_hex(&text), Some(fp));
+    assert_eq!(from_hex("zz"), None);
+    assert_eq!(from_hex(&text[..62]), None);
+}

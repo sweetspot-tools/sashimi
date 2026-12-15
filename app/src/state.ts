@@ -4,10 +4,14 @@ import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeas
 import { Payload, copyPayload } from "./clipboard";
 import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen, setFrozen, linkTwins, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
+import type { SourceProfile } from "./score";
+import { isDirty } from "./save";
+import { revalidate } from "./opaque";
+import type { Category } from "./loss";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
-export interface Issue { level: "approx" | "missing"; what: string; count: number; at: [number, number][] }
+export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][] }
 export interface Cursor { track: number; bar: number; voice: number; beat: number; s: number }
 export const prefs = {
   profile: "sidebar" as "sidebar" | "horizontal",
@@ -37,10 +41,12 @@ export const st = {
   /** La prossima modifica vale solo per l'occorrenza sotto il cursore: tutta, o solo la traccia corrente. */
   only: null as "full" | "tracks" | null,
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
-  dirty: false,
+  /** Fotografia del brano com'era all'ultimo salvataggio (o all'apertura): il confronto per "modifiche non salvate". */
+  saved: null as Song | null,
+  get dirty(): boolean { return isDirty(snap, this.saved); },
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
   rev: 0,
-  file: null as { name: string; format: string; issues: Issue[] } | null,
+  file: null as { name: string; format: string; issues: Issue[]; source: SourceProfile | null } | null,
   undo: [] as Entry[],
   redo: [] as Entry[],
   /** Contenuto copiato, tipizzato: lo decide la selezione al momento della copia. */
@@ -58,7 +64,12 @@ const notify = (doc: boolean) => { ring(); listener(doc); };
 export function sounding(hear: () => void, change: () => void) { sound = hear; change(); ring(); }
 /** Fotografia del brano disegnata a schermo: si aggiorna a ogni modifica. */
 export let snap: Song = snapshot(st.song, null);
+st.saved = snap;
 const sync = () => (snap = snapshot(st.song, snap));
+/** Segna come salvato lo stato dato, di norma quello appena fotografato. */
+export const markSaved = (s: Song = snap) => { st.saved = s; };
+/** Il documento non ha un punto salvato: ogni stato è diverso da ciò che c'è su disco (nessuno). */
+export const markUnsaved = () => { st.saved = { title: "", artist: "", bars: [], tracks: [] }; };
 export const refresh = (doc = false) => { if (doc) sync(); if (!st.anchor) st.structural = null; notify(doc); };
 
 export const track = (): Track => st.song.tracks[st.cur.track];
@@ -96,12 +107,12 @@ export function edit(label: string, fn: () => void): void {
   }
   const also = propagate(st.song, before, after, st.anchor ? [st.cur, st.anchor] : [st.cur]);
   if (also) st.hint ||= `Modificata anche in ${also.count === 1 ? "un'altra occorrenza" : `altre ${also.count} occorrenze`} di «${also.name}»`;
-  tidyLinks(st.song); sync();
+  tidyLinks(st.song);
+  revalidate(st.song); sync();
   st.undo.push({ song: before, cur, anchor, structural, label });
   st.rev++;
   if (st.undo.length > 1000) st.undo.shift();
   st.redo = [];
-  st.dirty = true;
   clamp();
   notify(true);
 }
@@ -110,7 +121,7 @@ function swap(from: typeof st.undo, to: typeof st.undo) {
   if (!e) return;
   to.push({ song: sync(), cur: { ...st.cur }, anchor: st.anchor && { ...st.anchor }, structural: st.structural && { ...st.structural }, label: e.label });
   st.song = restore(e.song, st.song);
-  st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.dirty = true; st.rev++;
+  st.cur = { ...e.cur }; st.anchor = e.anchor && { ...e.anchor }; st.structural = e.structural && { ...e.structural }; st.rev++;
   clamp();
   refresh(true);
 }
@@ -625,6 +636,12 @@ export function moveString(d: number) {
   clamp(); refresh(); }
 export function moveTrack(d: number) { st.cur.track += d; st.anchor = null; st.cur.beat = 0; clamp(); refresh(true); }
 export function setVoice(v: number) { st.cur.voice = v; st.anchor = null; clamp(); refresh(true); }
+/** Porta il cursore su una battuta di una traccia, senza selezione. Fuori dai limiti si ferma all'ultima. */
+export function goTo(track: number, bar: number) {
+  Object.assign(st.cur, { track, bar, beat: 0, voice: 0 });
+  st.anchor = null;
+  clamp(); follow(); refresh(true);
+}
 /** La durata attiva segue il movimento su cui ci si sposta. */
 export function follow() { const b = beat(); if (b) { st.dur = b.d; st.dots = b.dots ?? 0; st.tup = b.tup; } }
 

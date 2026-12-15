@@ -1,0 +1,325 @@
+//! Revision rules of a versioned document: when a revision is made, when it counts as synchronized and what must stay in the local file.
+//! Pure decisions over plain values. Storage, packing and the remote live elsewhere.
+//!
+//! Revisions are listed oldest first: the last one is the head, the revision of the current state.
+
+use crate::fsio::Fingerprint;
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Made when a changed composition is closed cleanly.
+    Automatic,
+    /// Made on request.
+    Named,
+    /// Made before an operation that could replace substantial work.
+    Safety,
+    /// Made when a recovered state is accepted and saved.
+    Recovered,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Revision {
+    pub id: String,
+    /// Hash of the canonical musical state this revision holds.
+    pub state_hash: Fingerprint,
+    pub kind: Kind,
+    /// The commit was uploaded and the remote reference was seen to resolve to it.
+    pub synced: bool,
+    /// The user asked to keep its content available offline.
+    pub offline_pinned: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    /// Synchronized automatic revisions kept besides the current state.
+    pub preceding_synchronized: usize,
+}
+impl Default for Window {
+    fn default() -> Self {
+        Window { preceding_synchronized: 4 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    ApplyRemote,
+    Restore,
+    Convert,
+    ReplaceSubstantial,
+}
+
+/// A clean close of a composition that changed makes one automatic revision: saves in between leave no trace.
+/// A state equal to the head's never makes a revision, even if it was changed and changed back.
+pub fn on_clean_close(head: Option<&Revision>, state: Fingerprint, changed: bool) -> Option<Kind> {
+    new_state(head, state, changed).then_some(Kind::Automatic)
+}
+
+/// Accepting and saving a recovered state makes a revision marked as recovered.
+pub fn on_recovered_save(head: Option<&Revision>, state: Fingerprint) -> Option<Kind> {
+    new_state(head, state, true).then_some(Kind::Recovered)
+}
+
+fn new_state(head: Option<&Revision>, state: Fingerprint, changed: bool) -> bool {
+    changed && head.is_none_or(|h| h.state_hash != state)
+}
+
+/// Every operation in `Op` could replace substantial work, so each one takes a safety revision first.
+pub fn safety_required(op: Op) -> bool {
+    matches!(op, Op::ApplyRemote | Op::Restore | Op::Convert | Op::ReplaceSubstantial)
+}
+
+/// Only a remote reference seen to resolve to exactly this commit makes it synchronized: not a save, not a fetch, not an unconfirmed push.
+pub fn is_synchronized(commit: &str, remote_ref_target: Option<&str>) -> bool {
+    remote_ref_target == Some(commit)
+}
+
+/// The revisions whose content must stay in the local file. Anything else may be dropped to reach a size target, or kept remote-only.
+///
+/// Always kept: the head, branch tips and merge data (`tips_and_merge`), objects pinned offline, and, when a remote exists,
+/// every revision it does not have yet. Besides the head the window keeps the newest `preceding_synchronized` revisions of
+/// kind automatic, safety or recovered. A named revision outside those rules is kept unless a remote can supply it again.
+/// Without a remote nothing can be synchronized, so the window counts by recency alone.
+pub fn retained(revs: &[Revision], w: &Window, has_remote: bool, tips_and_merge: &[String]) -> BTreeSet<String> {
+    let mut keep: BTreeSet<String> = tips_and_merge.iter().cloned().collect();
+    let Some((head, older)) = revs.split_last() else { return keep };
+    keep.insert(head.id.clone());
+    for r in revs {
+        let unrecoverable = has_remote && !r.synced || !has_remote && r.kind == Kind::Named;
+        if r.offline_pinned || unrecoverable {
+            keep.insert(r.id.clone());
+        }
+    }
+    older
+        .iter()
+        .rev()
+        .filter(|r| r.kind != Kind::Named && (r.synced || !has_remote))
+        .take(w.preceding_synchronized)
+        .for_each(|r| {
+            keep.insert(r.id.clone());
+        });
+    keep
+}
+
+// ---- the stored history of a versioned document ----
+
+use crate::Result;
+use crate::fsio::{from_hex, to_hex};
+use crate::gitpack::{self, ObjKind, Object, ObjectId, Objects};
+use serde::{Deserialize, Serialize};
+
+/// Revisions listed in one document.
+pub const MAX_ENTRIES: usize = 10_000;
+
+pub type RevisionId = String;
+
+/// What the document remembers about a revision, kept even when its content lives only on the remote.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub id: RevisionId,
+    pub kind: KindName,
+    pub state_hash: String,
+    pub synced: bool,
+    pub offline_pinned: bool,
+    /// The objects of this revision are in the local pack.
+    pub local: bool,
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KindName {
+    Automatic,
+    Named,
+    Safety,
+    Recovered,
+}
+impl From<Kind> for KindName {
+    fn from(k: Kind) -> Self {
+        match k {
+            Kind::Automatic => KindName::Automatic,
+            Kind::Named => KindName::Named,
+            Kind::Safety => KindName::Safety,
+            Kind::Recovered => KindName::Recovered,
+        }
+    }
+}
+impl From<KindName> for Kind {
+    fn from(k: KindName) -> Self {
+        match k {
+            KindName::Automatic => Kind::Automatic,
+            KindName::Named => Kind::Named,
+            KindName::Safety => Kind::Safety,
+            KindName::Recovered => Kind::Recovered,
+        }
+    }
+}
+
+/// The `history/meta.json` entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Meta {
+    pub head: Option<RevisionId>,
+    /// Oldest local revision: its parents are not in the pack.
+    pub boundary: Option<RevisionId>,
+    pub has_remote: bool,
+    pub pack_sha256: String,
+    pub entries: Vec<Entry>,
+    /// Unique to this history and part of every commit message: a history started again after versioning was removed
+    /// shares no revision id with the one before, even for the same state in the same second.
+    #[serde(default)]
+    pub lineage: String,
+}
+
+/// Revisions oldest first, and the packed objects of the local ones. The pack is parsed only when needed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct History {
+    pub meta: Meta,
+    pub pack: Vec<u8>,
+}
+
+const BAD: &str = "La cronologia nel file è danneggiata.";
+const FILE: &str = "current.json";
+
+impl History {
+    /// A history with no revisions yet.
+    pub fn empty(has_remote: bool) -> History {
+        let mut h = History { meta: Meta { head: None, boundary: None, has_remote, pack_sha256: String::new(), entries: Vec::new(), lineage: crate::native::new_identity("lineage") }, pack: Vec::new() };
+        h.seal();
+        h
+    }
+
+    fn seal(&mut self) {
+        self.meta.pack_sha256 = to_hex(&crate::fsio::fingerprint(&self.pack));
+    }
+
+    /// Cheap checks done when a file is opened: shape and seal. The objects are not parsed.
+    pub fn from_parts(meta: Meta, pack: Vec<u8>) -> Result<History> {
+        if meta.entries.len() > MAX_ENTRIES {
+            return Err("La cronologia nel file contiene troppe revisioni.".into());
+        }
+        let ids_ok = meta.entries.iter().all(|e| gitpack::is_id(&e.id) && from_hex(&e.state_hash).is_some())
+            && meta.head.iter().chain(meta.boundary.iter()).all(|i| gitpack::is_id(i));
+        if !ids_ok || from_hex(&meta.pack_sha256).is_none() || meta.lineage.len() > 64 {
+            return Err(BAD.into());
+        }
+        let h = History { meta, pack };
+        if to_hex(&crate::fsio::fingerprint(&h.pack)) != h.meta.pack_sha256 {
+            return Err(BAD.into());
+        }
+        Ok(h)
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.meta.entries
+    }
+    pub fn head(&self) -> Option<&Entry> {
+        self.meta.head.as_ref().and_then(|h| self.meta.entries.iter().find(|e| &e.id == h))
+    }
+
+    fn objects(&self) -> Result<Objects> {
+        if self.pack.is_empty() { Ok(Objects::new()) } else { gitpack::decode_pack(&self.pack) }
+    }
+
+    /// Parses the pack and checks the graph: every local revision resolves to a tree holding a state whose hash is the one recorded.
+    /// A parent that is not in the pack is the shallow boundary and is fine.
+    pub fn verify(&self) -> Result<()> {
+        let objects = self.objects()?;
+        for e in self.meta.entries.iter().filter(|e| e.local) {
+            let commit = objects.get(&e.id).ok_or(BAD)?;
+            let links = gitpack::commit_links(commit)?;
+            let tree = objects.get(&links.tree).ok_or(BAD)?;
+            let blob_id = gitpack::tree_entries(tree)?.into_iter().find(|(n, _)| n == FILE).map(|(_, id)| id).ok_or(BAD)?;
+            let blob: &Object = objects.get(&blob_id).filter(|o| o.kind == ObjKind::Blob).ok_or(BAD)?;
+            if to_hex(&crate::fsio::fingerprint(&blob.data)) != e.state_hash {
+                return Err(BAD.into());
+            }
+        }
+        if let Some(h) = &self.meta.head
+            && !self.meta.entries.iter().any(|e| &e.id == h)
+        {
+            return Err(BAD.into());
+        }
+        Ok(())
+    }
+
+    /// The state a local revision holds.
+    pub fn state_of(&self, id: &str) -> Result<String> {
+        let objects = self.objects()?;
+        let e = self.meta.entries.iter().find(|e| e.id == id).ok_or("Revisione sconosciuta.")?;
+        if !e.local {
+            return Err("Il contenuto di questa revisione è solo sul server.".into());
+        }
+        let links = gitpack::commit_links(objects.get(id).ok_or(BAD)?)?;
+        let blob = gitpack::tree_entries(objects.get(&links.tree).ok_or(BAD)?)?.into_iter().find(|(n, _)| n == FILE).ok_or(BAD)?.1;
+        String::from_utf8(objects.get(&blob).ok_or(BAD)?.data.clone()).map_err(|_| BAD.into())
+    }
+
+    /// Adds a revision holding `state`. A state equal to the head's adds nothing and gives `None`.
+    pub fn commit_state(&mut self, state: &str, kind: Kind, name: Option<String>, secs: u64) -> Result<Option<RevisionId>> {
+        let hash = to_hex(&crate::fsio::fingerprint(state.as_bytes()));
+        if self.head().is_some_and(|h| h.state_hash == hash) {
+            return Ok(None);
+        }
+        if self.meta.entries.len() >= MAX_ENTRIES {
+            return Err("La cronologia nel file contiene troppe revisioni.".into());
+        }
+        let mut objects = self.objects()?;
+        let blob = gitpack::insert(&mut objects, Object { kind: ObjKind::Blob, data: state.as_bytes().to_vec() });
+        let tree = gitpack::insert(&mut objects, gitpack::single_file_tree(FILE, &blob)?);
+        let parent: Option<ObjectId> = self.meta.head.clone();
+        let id = gitpack::insert(&mut objects, gitpack::commit_object(&tree, parent.as_deref(), secs, &format!("revisione {}", self.meta.lineage)));
+        self.pack = gitpack::encode_pack(&objects)?;
+        self.meta.entries.push(Entry { id: id.clone(), kind: kind.into(), state_hash: hash, synced: false, offline_pinned: false, local: true, name });
+        self.meta.head = Some(id.clone());
+        if self.meta.boundary.is_none() {
+            self.meta.boundary = Some(id.clone());
+        }
+        self.seal();
+        Ok(Some(id))
+    }
+
+    /// Records that a revision's commit reached the remote and the remote reference was seen to resolve to it.
+    pub fn mark_synced(&mut self, id: &str) {
+        if let Some(e) = self.meta.entries.iter_mut().find(|e| e.id == id) {
+            e.synced = true;
+        }
+    }
+
+    /// Applies the retention rules. A revision that must stay is never dropped, whatever the size.
+    /// Dropped revisions with a remote become remote-only (the entry stays, the objects go); without a remote they disappear.
+    pub fn compact(&mut self, w: &Window, tips_and_merge: &[String]) -> Result<()> {
+        let revs: Vec<Revision> = self
+            .meta
+            .entries
+            .iter()
+            .map(|e| Revision { id: e.id.clone(), state_hash: from_hex(&e.state_hash).unwrap_or_default(), kind: e.kind.into(), synced: e.synced, offline_pinned: e.offline_pinned })
+            .collect();
+        let keep = retained(&revs, w, self.meta.has_remote, tips_and_merge);
+        let objects = self.objects()?;
+        let mut kept = Objects::new();
+        for e in self.meta.entries.iter().filter(|e| e.local && keep.contains(&e.id)) {
+            let commit = objects.get(&e.id).ok_or(BAD)?.clone();
+            let links = gitpack::commit_links(&commit)?;
+            let tree = objects.get(&links.tree).ok_or(BAD)?.clone();
+            for (_, blob) in gitpack::tree_entries(&tree)? {
+                kept.insert(blob.clone(), objects.get(&blob).ok_or(BAD)?.clone());
+            }
+            kept.insert(links.tree, tree);
+            kept.insert(e.id.clone(), commit);
+        }
+        let has_remote = self.meta.has_remote;
+        self.meta.entries.retain_mut(|e| {
+            if keep.contains(&e.id) {
+                return true;
+            }
+            e.local = false;
+            has_remote
+        });
+        self.meta.boundary = self.meta.entries.iter().find(|e| e.local).map(|e| e.id.clone());
+        self.pack = if kept.is_empty() { Vec::new() } else { gitpack::encode_pack(&kept)? };
+        self.seal();
+        Ok(())
+    }
+}

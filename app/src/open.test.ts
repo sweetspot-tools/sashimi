@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { songOf, bt } from "./fixtures";
+import { load, loadRecovered } from "./open";
+import { runSave, session } from "./savefile";
+import { st } from "./state";
+import { SourceProfile } from "./score";
+
+const source: SourceProfile = { path: "/tmp/a.gp5", format: "gp5", version: "5.10", fingerprint: "ab".repeat(32), identity: null, readOnly: true };
+
+describe("load", () => {
+  it("keeps the opaque blocks of a native file on the song", () => {
+    const block = { source: "gp5@5.10", track: 0, bar: 0, barHash: "ab", payload: "AQ==", valid: true };
+    load({ name: "b.score", song: songOf([[[[bt(4, "6/0")]]]]), format: "x", issues: [], source, opaque: [block] });
+    expect(st.song.opaque).toEqual([block]);
+  });
+  it("keeps the source profile of the opened file", () => {
+    load({ name: "a.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 5", issues: [], source, opaque: [] });
+    expect(st.file?.source).toEqual(source);
+    expect(st.file?.name).toBe("a.gp5");
+  });
+  it("opens a native score with its identity", () => {
+    const native = { ...source, path: "/tmp/b.score", format: "score", version: "1", identity: "doc-9", readOnly: false };
+    load({ name: "b.score", song: songOf([[[[bt(4, "6/0")]]]]), format: "Sashimi (.score)", issues: [], source: native, opaque: [] });
+    expect(st.file?.source?.identity).toBe("doc-9");
+    expect(st.file?.source?.readOnly).toBe(false);
+  });
+});
+
+describe("loadRecovered", () => {
+  it("opens a recovered state as an untitled document that still has to be saved", () => {
+    load({ name: "a.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "x", issues: [], source, opaque: [] });
+    const song = songOf([[[[bt(4, "6/0"), bt(4, "5/2")]]]]);
+    song.title = "Lavoro perso";
+    loadRecovered(song, []);
+    expect(st.song.title).toBe("Lavoro perso");
+    expect(st.file?.source).toBeNull();
+    expect(st.file?.format).toBe("Recupero automatico");
+    expect(st.dirty).toBe(true);
+    expect(st.undo).toEqual([]);
+    expect(st.song.tracks[0].id).toBeTruthy();
+  });
+});
+
+describe("recovery level", () => {
+  const hurt = () => load({ name: "a.gp", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 7/8 (.gp)", issues: [], source, opaque: [], level: "recovery", damaged: [[0, 1]] });
+  const io = () => {
+    const saved: string[] = [], said: string[] = [];
+    return { saved, said, io: {
+      choosePath: async () => "/m/riparato.score",
+      save: async (a: { path: string; identity: string | null }) => { saved.push(a.path); return { path: a.path, fingerprint: "33".repeat(32), identity: "nuovo" }; },
+      report: (t: string) => { said.push(t); },
+    } };
+  };
+  it("recovery_document_plans_save_as_only", async () => {
+    hurt();
+    expect(session.recoveryLevel).toBe(true);
+    const a = io();
+    await runSave("save", a.io);
+    expect(a.saved).toEqual([]);
+    expect(a.said).toEqual(["Salvataggio sospeso"]);
+    await runSave("saveAs", a.io);
+    expect(a.saved).toEqual(["/m/riparato.score"]);
+  });
+  it("a new file made from a recovered one is an ordinary document", async () => {
+    hurt();
+    await runSave("saveAs", io().io);
+    expect(session.recoveryLevel).toBe(false);
+  });
+  it("a normal file clears the recovery level of the one before", () => {
+    hurt();
+    load({ name: "b.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "x", issues: [], source, opaque: [] });
+    expect(session.recoveryLevel).toBe(false);
+  });
+});
+
+describe("a malformed song", () => {
+  it("is refused before anything of the document in front of the user is touched", () => {
+    load({ name: "a.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "x", issues: [], source, opaque: [] });
+    session.lockedReadOnly = true;
+    const before = st.song;
+    for (const bad of [{ title: "x" }, { title: "x", artist: "", bars: [], tracks: [{ bars: 5 }] }, { title: "x", artist: "", bars: [{}], tracks: [{ bars: [] }] }]) {
+      expect(() => load({ name: "b.score", song: bad as never, format: "x", issues: [], source, opaque: [] })).toThrow();
+      expect(st.song).toBe(before);
+      expect(session.lockedReadOnly).toBe(true);
+    }
+  });
+});
+

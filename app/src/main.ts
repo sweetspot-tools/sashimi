@@ -168,7 +168,7 @@ $("sidebar").addEventListener("click", e => {
   if (is) {
     const at = st.file!.issues[+is.dataset.issue!].at;
     const nx = at.find(([a, b]) => a > st.cur.track || (a === st.cur.track && b > st.cur.bar)) ?? at[0];
-    if (nx) { Object.assign(st.cur, { track: nx[0], bar: nx[1], beat: 0, voice: 0 }); st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
+    if (nx) S.goTo(nx[0], nx[1]);
   }
   if (g && !dragged) goSection(+g.dataset.goto!);
   dragged = false;

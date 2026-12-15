@@ -129,11 +129,25 @@ pub struct Issue {
     pub at: Vec<[usize; 2]>,
 }
 
+/// How far a file could be trusted. `Refused` never travels with a song: the open call fails instead.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    #[default]
+    Normal,
+    /// Locally damaged but bounded: the damaged regions are left empty, never reconstructed, and the result is saved only to a new file.
+    Recovery,
+    Refused,
+}
+
 #[derive(Serialize, Clone, Debug)]
 pub struct Opened {
     pub song: Song,
     pub format: String,
     pub issues: Vec<Issue>,
+    pub level: Level,
+    /// Damaged regions as `[track, bar]`, empty at the normal level.
+    pub damaged: Vec<[usize; 2]>,
 }
 
 /// Collects everything the interchange document cannot carry exactly.

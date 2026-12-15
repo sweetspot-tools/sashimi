@@ -2,9 +2,21 @@
 //! Input is untrusted: every read is bounded and no failure may panic.
 
 mod gp5;
+pub mod detach;
+pub mod fsio;
+pub mod gitpack;
+pub mod history;
+pub mod lock;
 mod gpif;
 mod gpx;
 pub mod model;
+pub mod native;
+pub mod workcopy;
+pub mod profile;
+pub mod quota;
+pub mod remote;
+pub mod transaction;
+pub mod recovery;
 
 use model::Opened;
 use std::io::{Cursor, Read};
@@ -19,14 +31,13 @@ pub fn open(bytes: &[u8]) -> Result<Opened> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Il file è troppo grande per essere una tablatura.".into());
     }
-    let opened = if bytes.starts_with(b"PK\x03\x04") {
-        gpif::parse(&zip_score(bytes)?, "Guitar Pro 7/8 (.gp)")?
-    } else if bytes.starts_with(b"BCFZ") || bytes.starts_with(b"BCFS") {
-        gpif::parse(&gpx::score(bytes)?, "Guitar Pro 6 (.gpx)")?
-    } else if bytes.get(1..20) == Some(b"FICHIER GUITAR PRO ") {
-        gp5::parse(bytes)?
-    } else {
-        return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into());
+    use profile::Family;
+    let opened = match profile::detect(bytes).map(|id| id.family) {
+        Some(Family::Gp) => gpif::parse(&zip_score(bytes)?, "Guitar Pro 7/8 (.gp)")?,
+        Some(Family::Gpx) => gpif::parse(&gpx::score(bytes)?, "Guitar Pro 6 (.gpx)")?,
+        Some(Family::Gp5) => gp5::parse(bytes)?,
+        Some(Family::Score) => return Err("Un file .score è un documento nativo: si apre con il suo lettore, non con un adattatore esterno.".into()),
+        _ => return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into()),
     };
     opened.song.validate()?;
     Ok(opened)
@@ -43,4 +54,35 @@ fn zip_score(bytes: &[u8]) -> Result<String> {
         return Err("La partitura nell'archivio supera la dimensione massima.".into());
     }
     String::from_utf8(xml).map_err(|_| "La partitura non è testo UTF-8 valido.".into())
+}
+
+/// What the application receives after opening any supported file: the song as JSON, where it came from and what could not be carried.
+#[derive(serde::Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Loaded {
+    pub song: serde_json::Value,
+    pub format: String,
+    pub version: String,
+    #[serde(skip)]
+    pub family: profile::Family,
+    /// Identity of a native document.
+    pub identity: Option<String>,
+    pub issues: Vec<model::Issue>,
+    pub opaque: Vec<native::OpaqueEntry>,
+    pub level: model::Level,
+    /// Damaged regions as `[track, bar]`, for the review pane.
+    pub damaged: Vec<[usize; 2]>,
+}
+
+/// Opens a native `.score` or an external file, detected from content. Never writes anything.
+pub fn read(bytes: &[u8]) -> Result<Loaded> {
+    let id = profile::detect(bytes).ok_or("Formato non riconosciuto. Sashimi apre i file .score, .gp, .gpx e .gp5.")?;
+    if id.family == profile::Family::Score {
+        let doc = native::unpack(bytes)?;
+        let song = serde_json::from_str(&doc.current).map_err(|_| "Lo stato corrente del file .score non è leggibile.")?;
+        return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), opaque: doc.opaque, level: model::Level::Normal, damaged: Vec::new() });
+    }
+    let opened = open(bytes)?;
+    let song = serde_json::to_value(&opened.song).map_err(|e| e.to_string())?;
+    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, opaque: Vec::new(), level: opened.level, damaged: opened.damaged })
 }

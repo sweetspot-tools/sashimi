@@ -1,16 +1,32 @@
 use sashimi_audio::{Clock, Engine, Sound, Voice};
-use sashimi_formats::{MAX_BYTES, model::Opened};
+use sashimi_formats::native::{NativeDoc, OpaqueEntry};
+use sashimi_formats::recovery::{self, Policy, Ring};
+use sashimi_formats::{Loaded, MAX_BYTES, fsio, lock, profile};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
+/// Where an opened document came from and what can be done with that file.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Source {
+    path: String,
+    format: String,
+    version: String,
+    /// sha256 of the bytes that were read, in hexadecimal.
+    fingerprint: String,
+    identity: Option<String>,
+    read_only: bool,
+}
+
 #[derive(Serialize)]
 struct OpenedFile {
     name: String,
     #[serde(flatten)]
-    document: Opened,
+    document: Loaded,
+    source: Source,
 }
 
 fn read(path: &Path) -> Result<OpenedFile, String> {
@@ -22,8 +38,17 @@ fn read(path: &Path) -> Result<OpenedFile, String> {
     }
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(fail)?;
-    let document = sashimi_formats::open(&bytes)?;
-    Ok(OpenedFile { name, document })
+    let document = sashimi_formats::read(&bytes)?;
+    let id = profile::FormatId { family: document.family, version: document.version.clone() };
+    let source = Source {
+        path: path.to_string_lossy().into_owned(),
+        format: document.family.as_str().into(),
+        version: document.version.clone(),
+        fingerprint: fsio::to_hex(&fsio::fingerprint(&bytes)),
+        identity: document.identity.clone(),
+        read_only: !profile::capabilities(&id).write_same,
+    };
+    Ok(OpenedFile { name, document, source })
 }
 
 /// Opens a dropped file. The source is only ever read.
@@ -39,7 +64,7 @@ fn choose_and_open(app: tauri::AppHandle) -> Result<Option<OpenedFile>, String> 
         .dialog()
         .file()
         .set_title("Apri una tablatura")
-        .add_filter("Tablature", &["gp", "gpx", "gp5"])
+        .add_filter("Tablature", &["score", "gp", "gpx", "gp5"])
         .add_filter("Tutti i file", &["*"])
         .blocking_pick_file();
     match picked {
@@ -52,6 +77,186 @@ fn choose_and_open(app: tauri::AppHandle) -> Result<Option<OpenedFile>, String> 
 #[tauri::command(async)]
 fn startup_file() -> Result<Option<OpenedFile>, String> {
     std::env::args_os().nth(1).map(|p| read(Path::new(&p))).transpose()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedFile {
+    path: String,
+    /// sha256 of the bytes now on disk, in hexadecimal.
+    fingerprint: String,
+    identity: String,
+}
+
+/// Writes the native document. The previous file stays intact on any failure.
+/// Writes a document in `format`. Native `.score` is the only writer so far; the external writers of plan 008 register here
+/// through `sashimi_formats::transaction::Writer`, which gives each of them the same verified, fingerprint-checked write.
+#[tauri::command(async)]
+fn save_document(format: String, path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>) -> Result<SavedFile, String> {
+    match format.as_str() {
+        "score" => save_score(path, identity, current, expected, opaque),
+        other => Err(format!("Non c'è ancora uno scrittore per il formato «{other}».")),
+    }
+}
+
+/// `expected` is the fingerprint last seen for the destination; a file changed since then is never overwritten.
+fn save_score(path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>) -> Result<SavedFile, String> {
+    let expected = match expected.as_deref() {
+        // a name that gained its extension after the chooser confirmed it: an existing file of that name is not replaced
+        Some("absent") if path.exists() => return Err("Esiste già un file con questo nome: scegline un altro.".into()),
+        Some("absent") | None => None,
+        Some(text) => Some(fsio::from_hex(text).ok_or("L'impronta del file non è valida.")?),
+    };
+    let saved = sashimi_formats::native::save_score(&path, identity.as_deref(), &current, &opaque, expected).map_err(|e| match e {
+        fsio::WriteError::DestinationChanged => "Il file è cambiato dopo l'ultima lettura: non è stato sovrascritto.".to_string(),
+        other => format!("Non riesco a salvare: {other}. Il file precedente non è stato toccato."),
+    })?;
+    Ok(SavedFile { path: saved.path.to_string_lossy().into_owned(), fingerprint: fsio::to_hex(&saved.fingerprint), identity: saved.identity })
+}
+
+/// Shows the system "save as" chooser; `None` when it is cancelled.
+#[tauri::command(async)]
+fn choose_save_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
+    let picked = app.dialog().file().set_title("Salva con nome").set_file_name(&suggested).add_filter("Partitura Sashimi", &["score"]).blocking_save_file();
+    match picked {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+// Single-writer lock of the open `.score` and detection of foreign writes.
+
+#[derive(Default)]
+struct Held(std::sync::Mutex<Option<lock::Lock>>);
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LockState {
+    read_only: bool,
+    holder_pid: u32,
+}
+
+/// Takes the lock of `path`; `None` only lets go of the one held. The previous lock is released first, so reopening the same file works.
+#[tauri::command(async)]
+fn lock_acquire(app: tauri::AppHandle, held: tauri::State<Held>, path: Option<PathBuf>) -> Result<LockState, String> {
+    let mut slot = held.0.lock().map_err(|_| "Il blocco dei file non è disponibile.".to_string())?;
+    *slot = None;
+    let Some(path) = path else { return Ok(LockState { read_only: false, holder_pid: 0 }) };
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("locks");
+    match lock::acquire(&path, &dir).map_err(|e| format!("Blocco del file: {e}"))? {
+        lock::Access::ReadWrite(l) => {
+            *slot = Some(l);
+            Ok(LockState { read_only: false, holder_pid: std::process::id() })
+        }
+        lock::Access::ReadOnly { holder_pid } => Ok(LockState { read_only: true, holder_pid }),
+    }
+}
+
+/// Has the file at `path` stopped having the content `known` (hex fingerprint)?
+#[tauri::command(async)]
+fn changed_on_disk(path: PathBuf, known: String) -> Result<bool, String> {
+    let known = fsio::from_hex(&known).ok_or("L'impronta del file non è valida.")?;
+    lock::changed_on_disk(&path, known).map_err(|e| e.to_string())
+}
+
+// Crash recovery: one ring of rotating states per document, kept in the application data area.
+
+struct Rings(std::sync::Mutex<std::collections::HashMap<String, Ring>>);
+
+/// Names this launch, so its rings never mix with those of another window or of a crashed earlier launch.
+fn launch() -> &'static str {
+    static LAUNCH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    LAUNCH.get_or_init(|| sashimi_formats::native::new_identity("launch"))
+}
+
+fn recovery_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("recovery"))
+}
+/// `create` is false for notifications: a document that never captured a state has no ring to settle, and none is made for it.
+fn with_ring(app: &tauri::AppHandle, rings: &Rings, key: &str, create: bool, f: impl FnOnce(&mut Ring) -> std::io::Result<()>) -> Result<(), String> {
+    let scoped = recovery::scoped_key(launch(), key);
+    let key = scoped.as_str();
+    let mut map = rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?;
+    if !map.contains_key(key) {
+        if !create && !recovery::dir_for(&recovery_root(app)?, key).exists() {
+            return Ok(());
+        }
+        let ring = Ring::open(&recovery::dir_for(&recovery_root(app)?, key), Policy::default()).map_err(|e| e.to_string())?;
+        map.insert(key.to_owned(), ring);
+    }
+    f(map.get_mut(key).expect("just inserted")).map_err(|e| format!("Recupero automatico: {e}"))
+}
+
+#[tauri::command(async)]
+fn recovery_capture(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String, current: String, opaque: Vec<OpaqueEntry>) -> Result<(), String> {
+    let mut doc = NativeDoc::new(sashimi_formats::native::new_identity(&key), current);
+    doc.opaque = opaque;
+    with_ring(&app, &rings, &key, true, |r| r.capture(&doc, std::time::SystemTime::now()))
+}
+
+#[tauri::command(async)]
+fn recovery_saved(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String) -> Result<(), String> {
+    with_ring(&app, &rings, &key, false, |r| r.on_verified_save())
+}
+
+#[tauri::command(async)]
+fn recovery_closed(app: tauri::AppHandle, rings: tauri::State<Rings>, key: String) -> Result<(), String> {
+    with_ring(&app, &rings, &key, false, |r| r.on_closure())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingState {
+    dir: String,
+    n: u64,
+    states: usize,
+    captured_secs: u64,
+    title: String,
+}
+
+/// Documents that left recovery states behind, newest first; also drops what is past its retention.
+#[tauri::command(async)]
+fn recovery_pending(app: tauri::AppHandle) -> Result<Vec<PendingState>, String> {
+    let root = recovery_root(&app)?;
+    let now = std::time::SystemTime::now();
+    if let Ok(dirs) = std::fs::read_dir(&root) {
+        for d in dirs.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
+            if let Ok(mut ring) = Ring::open(&d.path(), Policy::default()) {
+                ring.purge_expired(now);
+            }
+        }
+    }
+    Ok(recovery::scan(&root, Policy::default(), now).into_iter().map(|p| PendingState { dir: p.dir, n: p.n, states: p.states, captured_secs: p.captured_secs, title: p.title }).collect())
+}
+
+#[derive(Serialize)]
+struct RecoveredFile {
+    song: serde_json::Value,
+    opaque: Vec<OpaqueEntry>,
+}
+
+/// The newest state of a document, for the user who chose to recover it.
+#[tauri::command(async)]
+fn recovery_load(app: tauri::AppHandle, dir: String) -> Result<RecoveredFile, String> {
+    if dir.is_empty() || dir.contains(['/', '\\']) || dir.starts_with('.') {
+        return Err("Nome non valido.".into());
+    }
+    let ring = Ring::open(&recovery_root(&app)?.join(&dir), Policy::default()).map_err(|e| e.to_string())?;
+    let slot = ring.pending(std::time::SystemTime::now()).into_iter().next().ok_or("Non c'è più nulla da recuperare.")?;
+    let doc = ring.load(&slot).map_err(|e| e.to_string())?;
+    let song = serde_json::from_str(&doc.current).map_err(|_| "Lo stato recuperato non è leggibile.".to_string())?;
+    Ok(RecoveredFile { song, opaque: doc.opaque })
+}
+
+/// Deletes every state of one document, after the user chose to discard them.
+#[tauri::command(async)]
+fn recovery_discard(app: tauri::AppHandle, rings: tauri::State<Rings>, dir: String) -> Result<(), String> {
+    let root = recovery_root(&app)?;
+    recovery::discard(&root, &dir).map_err(|e| e.to_string())?;
+    // only a ring that pointed at the removed directory is forgotten: the others keep their saved and closed marks
+    let gone = root.join(&dir);
+    rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?.retain(|key, _| recovery::dir_for(&root, key) != gone);
+    Ok(())
 }
 
 fn library_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -131,8 +336,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Engine::default())
+        .manage(Rings(Default::default()))
+        .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
+            open_path, choose_and_open, startup_file, save_document, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

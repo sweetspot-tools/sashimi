@@ -37,6 +37,19 @@ function box(title: string, text: string, actions: string) {
   return d;
 }
 export const message = (title: string, text: string) => void box(title, text, `<button type="button" class="primary">Chiudi</button>`);
+/** Una finestra con più scelte. Si chiude con una scelta o con Esc, che dà `fallback`. `onBody` riceve i clic nel corpo senza chiuderla. */
+export function choiceDialog<T extends string>(title: string, body: string, actions: [T, string, boolean?][], fallback: T, onBody?: (e: Event) => void): Promise<T> {
+  return new Promise(resolve => {
+    const d = dlg();
+    d.className = "";
+    d.innerHTML = `<h2>${h(title)}</h2><div class="body">${body}</div><div class="actions">${actions.map(([v, label, primary]) => `<button type="button" data-v="${h(v)}"${primary ? ' class="primary"' : ""}>${h(label)}</button>`).join("")}</div>`;
+    let value = fallback;
+    d.querySelector(".body")!.addEventListener("click", e => onBody?.(e));
+    d.querySelectorAll<HTMLButtonElement>(".actions button").forEach(b => b.addEventListener("click", () => { value = b.dataset.v as T; d.close(); }));
+    d.onclose = () => { back(); resolve(value); };
+    d.showModal();
+  });
+}
 export function confirmDialog(title: string, text: string, ok: string, yes: () => void) {
   box(title, text, `<button type="button">Annulla</button><button type="button" class="primary" data-yes>${h(ok)}</button>`).querySelector("[data-yes]")!.addEventListener("click", yes);
 }

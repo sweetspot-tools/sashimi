@@ -34,7 +34,7 @@ Counts come from the checkboxes. Regenerate them after each task.
 | [000 Test Infrastructure](2026-12-15-000-test-infrastructure.md) | none | 2 | 2 | 0 | 0 |
 | [001 Fundamental Musical Model](2026-12-15-001-musical-model.md) | docs/specs/001-musical-model.md | 21 | 21 | 0 | 0 |
 | [002 Editing Operations](2026-12-15-002-editing-operations.md) | docs/specs/002-editing-operations.md | 27 | 27 | 0 | 0 |
-| [003 File Lifecycle and Compatibility](2026-12-15-003-file-lifecycle-and-compatibility.md) | docs/specs/003-file-lifecycle-and-compatibility.md | 23 | 3 | 1 | 19 |
+| [003 File Lifecycle and Compatibility](2026-12-15-003-file-lifecycle-and-compatibility.md) | docs/specs/003-file-lifecycle-and-compatibility.md | 23 | 23 | 0 | 0 |
 | [004 Experiments](2026-12-15-004-experiments.md) | docs/specs/004-experiments.md | 16 | 0 | 0 | 16 |
 | [005 History, Review, and Asynchronous Collaboration](2026-12-15-005-history-review-and-collaboration.md) | docs/specs/005-history-review-and-collaboration.md | 17 | 2 | 1 | 14 |
 | [006 Workspace, Notation Presentation and Layout](2026-12-15-006-workspace-notation-and-layout.md) | docs/specs/006-workspace-notation-and-layout.md | 22 | 7 | 0 | 15 |

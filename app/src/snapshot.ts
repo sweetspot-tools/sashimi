@@ -22,8 +22,8 @@ function same(a: unknown, b: unknown): boolean {
 }
 /* Confronto diretto dei campi: è il passo che si ripete su tutto il brano a ogni modifica.
    Il tipo obbliga a elencare ogni campo: aggiungerne uno a Note o Beat senza metterlo qui non compila. */
-const NOTE: Record<keyof Note, 1> = { s: 1, f: 1, tie: 1, dead: 1, ghost: 1, accent: 1, staccato: 1, letRing: 1, palmMute: 1, hopo: 1, slide: 1, bend: 1, vibrato: 1, harmonic: 1, trill: 1, flip: 1, unassigned: 1 };
-const BEAT: Record<Exclude<keyof Beat, "notes" | "tup">, 1> = { d: 1, dots: 1, dyn: 1, text: 1, chord: 1, stroke: 1, hand: 1, tremolo: 1, grace: 1, fermata: 1, hairpin: 1, rest: 1 };
+export const NOTE: Record<keyof Note, 1> = { s: 1, f: 1, tie: 1, dead: 1, ghost: 1, accent: 1, staccato: 1, letRing: 1, palmMute: 1, hopo: 1, slide: 1, bend: 1, vibrato: 1, harmonic: 1, trill: 1, flip: 1, unassigned: 1 };
+export const BEAT: Record<Exclude<keyof Beat, "notes" | "tup">, 1> = { d: 1, dots: 1, dyn: 1, text: 1, chord: 1, stroke: 1, hand: 1, tremolo: 1, grace: 1, fermata: 1, hairpin: 1, rest: 1 };
 const noteDiffers = (a: Note, b: Note) => a.s !== b.s || a.f !== b.f || a.tie !== b.tie || a.dead !== b.dead || a.ghost !== b.ghost || a.accent !== b.accent || a.staccato !== b.staccato || a.letRing !== b.letRing
   || a.palmMute !== b.palmMute || a.hopo !== b.hopo || a.slide !== b.slide || a.bend !== b.bend || a.vibrato !== b.vibrato || a.harmonic !== b.harmonic || a.trill !== b.trill || a.flip !== b.flip || a.unassigned !== b.unassigned;
 const beatDiffers = (a: Beat, b: Beat) => a.d !== b.d || a.dots !== b.dots || a.dyn !== b.dyn || a.text !== b.text || a.chord !== b.chord || a.stroke !== b.stroke || a.hand !== b.hand || a.tremolo !== b.tremolo
@@ -74,8 +74,9 @@ export function snapshot(song: Song, prev: Song | null): Song {
     twin.set(t, c);
     return c;
   });
-  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks)) return prev;
-  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks };
+  const opaque = prev?.opaque && same(prev.opaque, song.opaque) ? prev.opaque : song.opaque && copy(song.opaque);
+  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque) return prev;
+  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}) };
 }
 
 /** Brano modificabile da una fotografia. `now` dev'essere appena stato fotografato: se ne riusa ciò che coincide. */
@@ -92,7 +93,7 @@ export function restore(snap: Song, now: Song): Song {
     return n;
   };
   return {
-    title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw),
+    title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw), ...(snap.opaque ? { opaque: copy(snap.opaque) } : {}),
     tracks: snap.tracks.map(t => { const { bars, ...head } = t, n = { ...copy(head), bars: bars.map(b => thaw<Cell>(b)) } as Track; twin.set(n, t); return n; }),
   };
 }

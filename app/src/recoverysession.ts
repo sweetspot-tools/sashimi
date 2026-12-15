@@ -1,0 +1,55 @@
+// Il recupero in corso: ogni quindici secondi controlla se il documento ha lavoro non salvato e, dopo due minuti, ne fa catturare uno stato.
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import type { OpaqueBlock } from "./opaque";
+import { Tracker, captured, newTracker, noteChange, shouldCapture } from "./recovery";
+import { serializeScore } from "./score";
+import { st } from "./state";
+
+export interface RecoveryIo {
+  capture(key: string, current: string, opaque: OpaqueBlock[]): Promise<void>;
+  saved(key: string): Promise<void>;
+  closed(key: string): Promise<void>;
+}
+const tauriIo: RecoveryIo = {
+  capture: (key, current, opaque) => invoke("recovery_capture", { key, current, opaque }),
+  saved: key => invoke("recovery_saved", { key }),
+  closed: key => invoke("recovery_closed", { key }),
+};
+const noIo: RecoveryIo = { capture: async () => {}, saved: async () => {}, closed: async () => {} };
+const defaultIo = () => (isTauri() ? tauriIo : noIo);
+
+let tracker: Tracker = newTracker();
+const session = Math.random().toString(36).slice(2, 10);
+
+/** Chi è il documento per il recupero: l'identità se c'è, poi il percorso, altrimenti la sessione (un documento senza file). */
+export function docKey(): string {
+  const s = st.file?.source;
+  return s?.identity ? `id:${s.identity}` : s?.path ? `path:${s.path}` : `untitled:${session}`;
+}
+
+/** Un controllo: da chiamare a intervalli. Un errore di recupero non deve mai disturbare chi scrive. */
+export async function tick(now: number, io: RecoveryIo = defaultIo()): Promise<void> {
+  if (!st.dirty) { tracker.changedSince = null; return; }
+  noteChange(tracker, now);
+  if (!shouldCapture(tracker.changedSince, tracker.lastCapture, now)) return;
+  try {
+    await io.capture(docKey(), serializeScore(st.song), st.song.opaque ?? []);
+    captured(tracker, now);
+  } catch (e) { console.warn("recupero automatico non riuscito", e); }
+}
+
+export const recovery = {
+  reset() { tracker = newTracker(); },
+  /** Cattura subito lo stato attuale, senza aspettare l'intervallo. */
+  async captureNow(io: RecoveryIo = defaultIo()): Promise<boolean> {
+    try { await io.capture(docKey(), serializeScore(st.song), st.song.opaque ?? []); captured(tracker, Date.now()); return true; } catch (e) { console.warn(e); return false; }
+  },
+  /** Un salvataggio verificato: gli stati restano finché il documento non si chiude. */
+  async saved(key: string, io: RecoveryIo = defaultIo()) { tracker.changedSince = null; try { await io.saved(key); } catch (e) { console.warn(e); } },
+  /** Il documento si chiude, o è stato sostituito da un altro. */
+  async closed(key: string, io: RecoveryIo = defaultIo()) { tracker = newTracker(); try { await io.closed(key); } catch (e) { console.warn(e); } },
+};
+
+export function startRecovery() {
+  if (isTauri()) setInterval(() => void tick(Date.now()), 15_000);
+}

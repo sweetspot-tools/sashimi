@@ -1,29 +1,61 @@
 // Apertura dei file: la lettura avviene nel core Rust, qui si mostra il risultato.
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as S from "./state";
 import { st } from "./state";
-import { Song, ensureIds } from "./model";
+import { Song, ensureIds, shapeError } from "./model";
 import { linkTwins } from "./sections";
-import { confirmDialog, message } from "./dialogs";
+import type { SourceProfile } from "./score";
+import type { OpaqueBlock } from "./opaque";
+import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { player } from "./player";
+import { checkExternal, holdLock, onReload, resetSession, session } from "./savefile";
+import { docKey, recovery, startRecovery } from "./recoverysession";
 
-export interface Opened { name: string; song: Song; format: string; issues: S.Issue[] }
-
-export function load(o: Opened) {
-  if (player.playing) player.stop();
-  player.loop = null;
-  if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
-  ensureIds(o.song);
-  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, dirty: false, file: { name: o.name, format: o.format, issues: o.issues }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
-  S.follow();
-  S.refresh(true);
-  const n = linkTwins(st.song, S.snap);
-  if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
+/** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
+export interface Opened {
+  name: string; song: Song; format: string; issues: S.Issue[]; source: SourceProfile; opaque?: OpaqueBlock[];
+  /** `recovery`: il file era danneggiato in modo circoscritto; le parti rovinate sono vuote e si salva solo in un file nuovo. */
+  level?: "normal" | "recovery";
+  /** Parti rovinate come [traccia, battuta]. */
+  damaged?: [number, number][];
 }
 
-const guard = (what: string, go: () => void) =>
-  st.dirty ? confirmDialog("Modifiche non salvate", `Sashimi non sa ancora salvare: aprendo ${what} perderai le modifiche a «${st.song.title}».`, "Apri lo stesso", go) : go();
+export function load(o: Opened) {
+  const bad = shapeError(o.song);
+  if (bad) throw new Error(bad); // prima di toccare il documento che l'utente ha davanti
+  void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
+  if (player.playing) player.stop();
+  player.loop = null;
+  resetSession();
+  session.recoveryLevel = o.level === "recovery";
+  if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
+  ensureIds(o.song);
+  if (o.opaque?.length) o.song.opaque = o.opaque;
+  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
+  S.follow();
+  S.refresh(true);
+  if (session.recoveryLevel) st.hint = `File danneggiato: ${o.damaged?.length ?? 0} battute lasciate vuote. Si può salvare solo in un file nuovo.`;
+  const n = linkTwins(st.song, S.snap);
+  if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
+  S.markSaved();
+  if (isTauri()) void holdLock(o.source);
+}
+
+/** Apre uno stato recuperato dopo una chiusura anomala: un documento senza file, ancora da salvare. */
+export function loadRecovered(song: Song, opaque: OpaqueBlock[]) {
+  const o: Opened = { name: "Recuperato", song, format: "Recupero automatico", issues: [], source: null as unknown as SourceProfile, opaque };
+  load(o);
+  st.file = { name: o.name, format: o.format, issues: [], source: null };
+  S.markUnsaved();
+  st.hint = "Stato recuperato: salvalo con nome per tenerlo";
+  S.refresh();
+}
+
+/** Chiede conferma se ci sono modifiche non salvate. `action` completa la frase "… perderai le modifiche". */
+export const guard = (action: string, ok: string, go: () => void) =>
+  st.dirty ? confirmDialog("Modifiche non salvate", `${action} perderai le modifiche non salvate a «${st.song.title}». Per tenerle, annulla e salva con Ctrl+S.`, ok, go) : go();
 
 async function run(cmd: string, args: Record<string, unknown> = {}) {
   try {
@@ -34,16 +66,50 @@ async function run(cmd: string, args: Record<string, unknown> = {}) {
 
 export async function openChooser() {
   if (!isTauri()) return message("Apri", "L'apertura dei file funziona nell'applicazione, non nel browser.");
-  guard("un altro brano", () => void run("choose_and_open"));
+  guard("Aprendo un altro brano", "Apri lo stesso", () => void run("choose_and_open"));
+}
+
+interface PendingState { dir: string; n: number; states: number; capturedSecs: number; title: string }
+
+/** All'avvio: se un documento è rimasto senza salvare, lo si offre. Non si cancella nulla senza una scelta. */
+async function offerRecovery() {
+  const list = await invoke<PendingState[]>("recovery_pending");
+  const p = list[0];
+  if (!p || st.dirty) return;
+  const when = new Date(p.capturedSecs * 1000).toLocaleString("it-IT");
+  const more = list.length > 1 ? ` Ci sono altri ${list.length - 1} documenti da recuperare.` : "";
+  const choice = await choiceDialog<"later" | "discard" | "recover">("Recupero automatico",
+    `<p>Sashimi si è chiuso senza salvare «${h(p.title || "Senza titolo")}». Lo stato più recente è del ${h(when)}.${more}</p>`,
+    [["later", "Più tardi"], ["discard", "Scarta"], ["recover", "Recupera", true]], "later");
+  if (choice === "discard") return void invoke("recovery_discard", { dir: p.dir });
+  if (choice !== "recover") return;
+  const r = await invoke<{ song: Song; opaque: OpaqueBlock[] }>("recovery_load", { dir: p.dir });
+  loadRecovered(r.song, r.opaque);
+  // lo stato vive ora in un nuovo documento: lo si cattura subito, poi si libera il vecchio
+  // se la copia nuova non è scritta, la vecchia è l'unica rimasta: non si tocca
+  if (await recovery.captureNow()) await invoke("recovery_discard", { dir: p.dir });
+  else st.hint = "Recuperato, ma non riesco a proteggere la copia: il file di recupero resta dov'è. Salva subito con nome.";
 }
 
 export function initOpen() {
   if (!isTauri()) return;
-  void run("startup_file");
+  startRecovery();
+  onReload(path => void run("open_path", { path }));
+  void getCurrentWindow().onFocusChanged(e => {
+    if (!e.payload) return;
+    void checkExternal().then(changed => { if (changed) { st.hint = "Il file è cambiato fuori da Sashimi: il salvataggio è sospeso"; S.refresh(); } });
+  });
+  void run("startup_file").then(() => offerRecovery()).catch(e => console.warn("recupero", e));
+  // chiudere la finestra con modifiche non salvate chiede conferma, come aprire un altro file
+  void getCurrentWindow().onCloseRequested(e => {
+    e.preventDefault();
+    const close = () => void recovery.closed(docKey()).then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
+    guard("Chiudendo Sashimi", "Chiudi lo stesso", close);
+  });
   void getCurrentWebview().onDragDropEvent(e => {
     document.body.classList.toggle("drop", e.payload.type === "enter" || e.payload.type === "over");
     if (e.payload.type !== "drop" || !e.payload.paths.length) return;
     const path = e.payload.paths[0];
-    guard(`«${path.split(/[\\/]/).pop()}»`, () => void run("open_path", { path }));
+    guard(`Aprendo «${path.split(/[\\/]/).pop()}»`, "Apri lo stesso", () => void run("open_path", { path }));
   });
 }
