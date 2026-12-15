@@ -59,11 +59,58 @@ function checkCells(where: string, cells: unknown, tracks: string[]) {
   for (const t of tracks) if (!(t in cells) || !Object.prototype.hasOwnProperty.call(cells, t)) fail(where, `manca la traccia ${t}`);
   for (const k of keys) { if (!tracks.includes(k)) fail(where, `traccia sconosciuta ${k}`); checkCell(`${where} traccia ${k}`, cells[k]); }
 }
-function checkPatch(where: string, patch: unknown, forbidden: string[]) {
+// Tipo di ogni campo di battuta e di traccia: una modifica con un valore di altra forma romperebbe il disegno o il suono al momento di applicarla.
+type Field = (v: unknown) => boolean;
+const num: Field = v => typeof v === "number" && Number.isFinite(v);
+const bool: Field = v => typeof v === "boolean";
+const str: Field = v => typeof v === "string" && v.length <= 200;
+const oneOf = (...xs: string[]): Field => v => typeof v === "string" && xs.includes(v);
+const intIn = (min: number, max: number): Field => v => isInt(v, min, max);
+const listOf = (f: Field, max: number): Field => v => Array.isArray(v) && v.length <= max && v.every(f);
+const BAR_FIELDS: Record<string, { ok: Field; optional: boolean }> = {
+  ts: { ok: () => true, optional: false }, // la guarda a parte controlla il metro
+  key: { ok: intIn(-7, 7), optional: false },
+  section: { ok: str, optional: true },
+  link: { ok: str, optional: true },
+  apart: { ok: listOf(str, 64), optional: true },
+  frozen: { ok: v => v === true, optional: true },
+  tempo: { ok: v => num(v) && (v as number) > 0 && (v as number) <= 1000, optional: true },
+  repeatStart: { ok: bool, optional: true },
+  repeatEnd: { ok: intIn(1, 999), optional: true },
+  ending: { ok: listOf(intIn(1, 99), 99), optional: true },
+  double: { ok: bool, optional: true },
+  sign: { ok: oneOf("segno", "coda"), optional: true },
+};
+const TRACK_FIELDS: Record<string, { ok: Field; optional: boolean }> = {
+  name: { ok: str, optional: false },
+  kind: { ok: oneOf("electric", "acoustic", "bass", "keys", "drums"), optional: false },
+  instrument: { ok: str, optional: true },
+  strings: { ok: listOf(intIn(0, 127), 16), optional: false },
+  capo: { ok: intIn(0, 24), optional: false },
+  clef: { ok: oneOf("G", "F", "G8", "F8", "P"), optional: false },
+  color: { ok: str, optional: false },
+  show: { ok: oneOf("both", "staff", "tab"), optional: false },
+  volume: { ok: num, optional: false },
+  pan: { ok: num, optional: false },
+  mute: { ok: bool, optional: false },
+  solo: { ok: bool, optional: false },
+  visible: { ok: bool, optional: false },
+};
+/** Un valore null in una modifica cancella il campo, ma solo se il campo è facoltativo. */
+function checkFields(where: string, o: Rec, fields: typeof BAR_FIELDS, patch: boolean) {
+  for (const [k, v] of Object.entries(o)) {
+    const f = fields[k];
+    if (!f) fail(where, `campo sconosciuto ${k}`);
+    if (v === null && patch && f.optional) continue;
+    if (v === null || !f.ok(v)) fail(where, `valore non valido per ${k}`);
+  }
+}
+function checkPatch(where: string, patch: unknown, forbidden: string[], fields: typeof BAR_FIELDS) {
   if (!isObj(patch)) return fail(where, "modifica non valida");
   checkKeys(where, patch);
   for (const k of Object.keys(patch)) if (forbidden.includes(k)) fail(where, `campo non modificabile ${k}`);
   if ("ts" in patch) checkMeter(where, patch.ts);
+  checkFields(where, patch, fields, true);
 }
 
 function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
@@ -96,7 +143,7 @@ function checkGroup(g: unknown, gi: number, seenGroups: Set<string>) {
   if (base.heads !== undefined) {
     if (!isObj(base.heads)) fail(where, "proprietà delle tracce non valide");
     checkKeys(where, base.heads as Rec);
-    for (const [t, h] of Object.entries(base.heads as Rec)) { if (!tracks.has(t) || !isObj(h)) fail(where, `proprietà di una traccia assente dalla base: ${t}`); checkKeys(where, h as Rec); }
+    for (const [t, h] of Object.entries(base.heads as Rec)) { if (!tracks.has(t) || !isObj(h)) fail(where, `proprietà di una traccia assente dalla base: ${t}`); checkKeys(where, h as Rec); const { id: _id, ...rest } = h as Rec; checkFields(`${where} proprietà ${t}`, rest, TRACK_FIELDS, false); }
   }
 
   // ambito
@@ -162,8 +209,8 @@ function checkAlternative(gw: string, a: Alternative, baseBars: Map<string, Bar>
     if (!isObj(o)) return fail(ow, "non è un oggetto");
     switch (o.op) {
       case "cell": bar(i, o.bar); if (typeof o.track !== "string" || !tracks.includes(o.track)) fail(ow, "traccia sconosciuta"); checkCell(ow, o.cell); break;
-      case "barProps": bar(i, o.bar); checkPatch(ow, o.patch, ["id"]); break;
-      case "trackProps": if (typeof o.track !== "string" || !tracks.includes(o.track)) fail(ow, "traccia sconosciuta"); checkPatch(ow, o.patch, ["id", "bars"]); break;
+      case "barProps": bar(i, o.bar); checkPatch(ow, o.patch, ["id"], BAR_FIELDS); break;
+      case "trackProps": if (typeof o.track !== "string" || !tracks.includes(o.track)) fail(ow, "traccia sconosciuta"); checkPatch(ow, o.patch, ["id", "bars"], TRACK_FIELDS); break;
       case "insertBar": {
         if (o.after !== null) bar(i, o.after);
         const nb = checkBar(ow, o.bar);

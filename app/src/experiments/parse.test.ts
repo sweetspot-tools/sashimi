@@ -117,6 +117,32 @@ describe("parseExperiments", () => {
     bad(withOps({ op: "trackProps", track: song.tracks[0].id, patch: { bars: [] } }));
     bad(withOps({ op: "barProps", bar: song.bars[0].id!, patch: JSON.parse('{"__proto__":{"x":1}}') }));
   });
+  it("rejects bar patch values of the wrong type", () => {
+    const id = song.bars[0].id!, p = (patch: Record<string, unknown>) => bad(withOps({ op: "barProps", bar: id, patch }));
+    p({ repeatEnd: "lots" }); p({ repeatEnd: 0 }); p({ ending: { a: 1 } }); p({ ending: ["1"] }); p({ tempo: "fast" }); p({ tempo: 0 });
+    p({ repeatStart: 1 }); p({ double: "yes" }); p({ sign: "fine" }); p({ key: 99 }); p({ section: 5 }); p({ frozen: false }); p({ key: null });
+    p({ apart: [1] }); p({ mystery: 1 });
+  });
+  it("accepts well typed bar patches, null deleting an optional field", () => {
+    const id = song.bars[0].id!;
+    const ok = (patch: Record<string, unknown>) => expect(parseExperiments(withOps({ op: "barProps", bar: id, patch }), song).ok).toBe(true);
+    ok({ repeatEnd: 2, ending: [1, 2], tempo: 90.5, repeatStart: true, sign: "coda", key: -3, section: "Strofa", frozen: true }); ok({ repeatEnd: null, section: null, ts: [3, 4] });
+  });
+  it("rejects track patch values of the wrong type", () => {
+    const track = song.tracks[0].id, p = (patch: Record<string, unknown>) => bad(withOps({ op: "trackProps", track, patch }));
+    p({ strings: "bad" }); p({ strings: null }); p({ strings: [1, "x"] }); p({ volume: "loud" }); p({ mute: 0 }); p({ clef: "Z" }); p({ show: "x" });
+    p({ kind: "piano" }); p({ capo: 1.5 }); p({ name: null }); p({ mystery: 1 });
+  });
+  it("accepts well typed track patches", () => {
+    const track = song.tracks[0].id;
+    expect(parseExperiments(withOps({ op: "trackProps", track, patch: { strings: [64, 59], volume: 0.5, mute: true, clef: "F", instrument: null } }), song).ok).toBe(true);
+  });
+  it("rejects track heads with fields of the wrong type", () => {
+    const t = song.tracks[0], head = (h: Record<string, unknown>) => { const j = group(); (j.base as { heads?: unknown }).heads = { [t.id]: h }; return doc(j); };
+    const { bars: _b, ...good } = t;
+    expect(parseExperiments(head(good), song).ok).toBe(true);
+    bad(head({ ...good, strings: null })); bad(head({ ...good, volume: "x" })); bad(head({ ...good, clef: "Z" })); bad(head({ ...good, mystery: 1 }));
+  });
   it("rejects duplicate labels, duplicate ids and labels that are not capital letters", () => {
     bad(doc(group({ alternatives: [alt("a", "A"), alt("b", "A")] })));
     bad(doc(group({ alternatives: [alt("a", "A"), alt("a", "B")] })));
