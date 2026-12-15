@@ -280,6 +280,7 @@ impl Store { pub fn open(dir: &Path) -> io::Result<Store>;
 - [x] **Step 5: Commit** (`feat: native working copies for external files`)
 
 ### Task 14: Shared storage quota and cleanup policy
+**Evidence:** commit 2072baa
 **Files:** Create `crates/formats/src/quota.rs`; Test `crates/formats/tests/quota.rs`
 **Interfaces:** Consumes `workcopy::Entry` (Task 13); Task 15 adapts its `Slot` to `Candidate`. Produces
 ```rust
@@ -290,11 +291,11 @@ pub fn parse_quota(value: f64, unit: Unit) -> Result<u64, String>;        // bel
 pub fn plan_eviction(entries: &[Candidate], quota: u64) -> Vec<EntryId>;  // oldest clean, regenerable, LRU first
 pub fn usage_report(entries: &[Candidate]) -> Usage;                       // total and per category, size, last use, protection
 ```
-- [ ] **Step 1: Write the failing tests**: `default_is_512_mb`; `parse_quota_rejects_below_128_mb` (`parse_quota(127.0, Unit::Mb)` is Err; `0.125` Gb is accepted as exactly 128 MB); `evicts_oldest_clean_first`; `never_evicts_exclusive_unsynchronized_or_active_recovery_states` (quota exceeded temporarily, empty plan); `evicts_regenerable_before_clean_non_regenerable`; `usage_report_sums_by_category`.
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement the four items in `quota.rs`**
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: quota and eviction policy for application storage`)
+- [x] **Step 1: Write the failing tests**: `default_is_512_mb`; `parse_quota_rejects_below_128_mb` (`parse_quota(127.0, Unit::Mb)` is Err; `0.125` Gb is accepted as exactly 128 MB); `evicts_oldest_clean_first`; `never_evicts_exclusive_unsynchronized_or_active_recovery_states` (quota exceeded temporarily, empty plan); `evicts_regenerable_before_clean_non_regenerable`; `usage_report_sums_by_category`.
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement the four items in `quota.rs`**
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: quota and eviction policy for application storage`)
 
 ### Task 15: Crash recovery states
 **Spec sections:** Recovery.
