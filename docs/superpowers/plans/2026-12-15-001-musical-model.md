@@ -78,6 +78,7 @@ it("normalises sign and gcd", () => expect(rat(2, -4)).toEqual(rat(-1, 2)));
 - [x] **Step 5: Commit** `git add app/src/core/rational.ts app/src/core/rational.test.ts && git commit -m "feat(core): exact rational musical time"`
 
 ### Task 2: Core types, stable identities, diagnostics registry
+**Evidence:** commit 707c587
 **Files:** Create `app/src/core/types.ts`, `app/src/core/ids.ts`, `app/src/core/diagnostics.ts`, `app/src/core/fixtures.ts`; Test `app/src/core/diagnostics.test.ts`
 **Interfaces:** Consumes `Rat`, `Length`. Produces:
 `type Id = string & { readonly __id: unique symbol }`, `makeIdGen(prefix: string): (kind: string) => Id` (counter based, deterministic);
@@ -87,7 +88,7 @@ it("normalises sign and gcd", () => expect(rat(2, -4)).toEqual(rat(-1, 2)));
 `Voice { id; beats: Beat[] }`, `Beat { id; len: Length; notes: Note[]; grace?: { notated: "before" | "on"; performed: Rat } }`, `Note { id; written: number; concert: number; string?: number; fret?: number; tie?: boolean }`;
 `SectionInstance { id; defId: Id; trackOverrides?: Record<Id, Record<Id, Voice[]>> }`;
 `Diagnostic { code: DiagCode; kind: DiagKind; severity: "info" | "warning" | "error"; at: { measureId?: Id; offset?: Rat; instancePath?: Id[] }; ids: Id[]; repair: RepairCategory[] }`; `DiagKind` = the nine spec categories (valid, intentional exception, incomplete provisional, excess provisional, unplayable fingering, malformed flow, sync mismatch, unsupported import, lossy export); `DiagCode` includes `MEASURE_UNDERFILLED | MEASURE_OVERFILLED | NOTE_CROSSES_BARLINE | PICKUP_UNPAIRED | FINGERING_IMPOSSIBLE | FLOW_MALFORMED | FLOW_NONTERMINATING | FLOW_UNREACHABLE | SYNC_MISMATCH | TEMPO_UNREACHABLE | TEMPO_CONFLICT | IMPORT_UNSUPPORTED | EXPORT_LOSSY | SECTION_NESTING`; `ValidationProfile { strict: boolean }`; `diag(code, at, ids, profile): Diagnostic`; `type Result<T> = { ok: true; value: T } | { ok: false; error: { code: string; message: string } }`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("id generator is deterministic", () => { const a = makeIdGen("s"), b = makeIdGen("s"); expect([a("m"), a("m")]).toEqual([b("m"), b("m")]); });
 it("PICKUP_UNPAIRED is a warning by default and an error when strict", () => {
@@ -96,10 +97,10 @@ it("PICKUP_UNPAIRED is a warning by default and an error when strict", () => {
 });
 it("every code has a kind and at least one repair category", () => { for (const c of ALL_CODES) expect(diag(c, {}, [], { strict: false }).repair.length).toBeGreaterThan(0); });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/diagnostics` expects unresolved import.
-- [ ] **Step 3: Implement** the types above in `types.ts`, `makeIdGen` in `ids.ts`, `diag`, `ALL_CODES`, `RepairCategory` (`"edit-content" | "edit-structure" | "add-anchor" | "add-silence" | "change-fingering" | "accept"`) in `diagnostics.ts`; `fixtures.ts` exports `score1()` builders (`measure(ts, kind?)`, `beats(...lengths)`) used by every later test.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/core && git commit -m "feat(core): score types, stable ids and diagnostics registry"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/diagnostics` expects unresolved import.
+- [x] **Step 3: Implement** the types above in `types.ts`, `makeIdGen` in `ids.ts`, `diag`, `ALL_CODES`, `RepairCategory` (`"edit-content" | "edit-structure" | "add-anchor" | "add-silence" | "change-fingering" | "accept"`) in `diagnostics.ts`; `fixtures.ts` exports `score1()` builders (`measure(ts, kind?)`, `beats(...lengths)`) used by every later test.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/core && git commit -m "feat(core): score types, stable ids and diagnostics registry"`
 
 ### Task 3: Adapter from the prototype Song to a Score
 **Files:** Create `app/src/core/fromSong.ts`; Test `app/src/core/fromSong.test.ts`
