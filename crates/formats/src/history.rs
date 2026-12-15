@@ -166,6 +166,10 @@ pub struct Meta {
     pub has_remote: bool,
     pub pack_sha256: String,
     pub entries: Vec<Entry>,
+    /// Unique to this history and part of every commit message: a history started again after versioning was removed
+    /// shares no revision id with the one before, even for the same state in the same second.
+    #[serde(default)]
+    pub lineage: String,
 }
 
 /// Revisions oldest first, and the packed objects of the local ones. The pack is parsed only when needed.
@@ -181,7 +185,7 @@ const FILE: &str = "current.json";
 impl History {
     /// A history with no revisions yet.
     pub fn empty(has_remote: bool) -> History {
-        let mut h = History { meta: Meta { head: None, boundary: None, has_remote, pack_sha256: String::new(), entries: Vec::new() }, pack: Vec::new() };
+        let mut h = History { meta: Meta { head: None, boundary: None, has_remote, pack_sha256: String::new(), entries: Vec::new(), lineage: crate::native::new_identity("lineage") }, pack: Vec::new() };
         h.seal();
         h
     }
@@ -197,7 +201,7 @@ impl History {
         }
         let ids_ok = meta.entries.iter().all(|e| gitpack::is_id(&e.id) && from_hex(&e.state_hash).is_some())
             && meta.head.iter().chain(meta.boundary.iter()).all(|i| gitpack::is_id(i));
-        if !ids_ok || from_hex(&meta.pack_sha256).is_none() {
+        if !ids_ok || from_hex(&meta.pack_sha256).is_none() || meta.lineage.len() > 64 {
             return Err(BAD.into());
         }
         let h = History { meta, pack };
@@ -265,7 +269,7 @@ impl History {
         let blob = gitpack::insert(&mut objects, Object { kind: ObjKind::Blob, data: state.as_bytes().to_vec() });
         let tree = gitpack::insert(&mut objects, gitpack::single_file_tree(FILE, &blob)?);
         let parent: Option<ObjectId> = self.meta.head.clone();
-        let id = gitpack::insert(&mut objects, gitpack::commit_object(&tree, parent.as_deref(), secs, "revisione"));
+        let id = gitpack::insert(&mut objects, gitpack::commit_object(&tree, parent.as_deref(), secs, &format!("revisione {}", self.meta.lineage)));
         self.pack = gitpack::encode_pack(&objects)?;
         self.meta.entries.push(Entry { id: id.clone(), kind: kind.into(), state_hash: hash, synced: false, offline_pinned: false, local: true, name });
         self.meta.head = Some(id.clone());

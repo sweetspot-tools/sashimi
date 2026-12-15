@@ -265,6 +265,16 @@ pub fn new_identity(seed: &str) -> String {
     crate::fsio::to_hex(&crate::fsio::fingerprint(text.as_bytes()))[..32].to_string()
 }
 
+/// Writes `doc` as it is: packed, re-read and compared before it replaces anything. `expected` guards a file that changed since it was seen.
+pub fn write_doc(dest: &std::path::Path, doc: &NativeDoc, expected: Option<crate::fsio::Fingerprint>) -> std::result::Result<crate::fsio::Fingerprint, crate::fsio::WriteError> {
+    use crate::fsio::{WriteError, write_atomic};
+    let bytes = pack(doc).map_err(WriteError::Verify)?;
+    write_atomic(dest, &bytes, expected, &|written| {
+        let back = unpack(written)?;
+        if back == *doc { Ok(()) } else { Err("il documento riletto non coincide con quello da scrivere".into()) }
+    })
+}
+
 /// Packs and writes a native document. The container is re-read and compared with what was meant to be written
 /// before it replaces anything, and `expected` guards against a file that changed since it was last seen.
 pub fn save_score(
@@ -274,7 +284,7 @@ pub fn save_score(
     opaque: &[OpaqueEntry],
     expected: Option<crate::fsio::Fingerprint>,
 ) -> std::result::Result<Saved, crate::fsio::WriteError> {
-    use crate::fsio::{WriteError, write_atomic};
+    use crate::fsio::WriteError;
     let id = identity.map(str::to_owned).unwrap_or_else(|| new_identity(&dest.to_string_lossy()));
     // An ordinary save keeps the history of the file it replaces; a history that cannot be read stops the save instead of vanishing.
     let history = match (identity, std::fs::read(dest)) {
@@ -289,10 +299,6 @@ pub fn save_score(
         _ => None,
     };
     let doc = NativeDoc { id: id.clone(), schema: SCHEMA, current: current.to_owned(), opaque: opaque.to_vec(), extra: BTreeMap::new(), history };
-    let bytes = pack(&doc).map_err(WriteError::Verify)?;
-    let fingerprint = write_atomic(dest, &bytes, expected, &|written| {
-        let back = unpack(written)?;
-        if back == doc { Ok(()) } else { Err("il documento riletto non coincide con quello da scrivere".into()) }
-    })?;
+    let fingerprint = write_doc(dest, &doc, expected)?;
     Ok(Saved { path: dest.to_path_buf(), fingerprint, identity: id })
 }

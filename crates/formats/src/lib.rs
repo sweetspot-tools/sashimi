@@ -2,6 +2,7 @@
 //! Input is untrusted: every read is bounded and no failure may panic.
 
 mod gp5;
+pub mod detach;
 pub mod fsio;
 pub mod gitpack;
 pub mod history;
