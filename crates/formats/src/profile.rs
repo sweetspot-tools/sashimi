@@ -1,0 +1,68 @@
+//! What each format family can do. One signature table serves both `detect` and `open`.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Family {
+    Gp5,
+    Gpx,
+    Gp,
+    Score,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormatId {
+    pub family: Family,
+    pub version: String,
+}
+
+/// Each adapter declares independently what it can do (Spec 003, adapter capability profiles).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capabilities {
+    pub detect: bool,
+    pub read: bool,
+    pub preserve_unknown: bool,
+    pub write_same: bool,
+    pub write_other_version: bool,
+    pub loss_analysis: bool,
+    pub validate_by_reread: bool,
+}
+
+/// Format from content, never from a file name.
+pub fn detect(bytes: &[u8]) -> Option<FormatId> {
+    let id = |family, version: &str| Some(FormatId { family, version: version.into() });
+    if bytes.starts_with(b"PK\x03\x04") {
+        id(Family::Gp, "7")
+    } else if bytes.starts_with(b"BCFZ") || bytes.starts_with(b"BCFS") {
+        id(Family::Gpx, "6")
+    } else if bytes.get(1..20) == Some(b"FICHIER GUITAR PRO ") {
+        // the header is a length-prefixed string such as "FICHIER GUITAR PRO v5.10"
+        let len = *bytes.first()? as usize;
+        let text = bytes.get(1..1 + len).map(|t| String::from_utf8_lossy(t).into_owned()).unwrap_or_default();
+        id(Family::Gp5, text.rsplit('v').next().filter(|v| !v.contains(' ')).unwrap_or(""))
+    } else {
+        None
+    }
+}
+
+pub fn capabilities(id: &FormatId) -> Capabilities {
+    match id.family {
+        // readers only until plan 008 delivers the writers; each writer flips `write_same` for its family
+        Family::Gp5 | Family::Gpx | Family::Gp => Capabilities {
+            detect: true,
+            read: true,
+            preserve_unknown: false,
+            write_same: false,
+            write_other_version: false,
+            loss_analysis: false,
+            validate_by_reread: false,
+        },
+        Family::Score => Capabilities {
+            detect: true,
+            read: true,
+            preserve_unknown: true,
+            write_same: true,
+            write_other_version: true,
+            loss_analysis: true,
+            validate_by_reread: true,
+        },
+    }
+}

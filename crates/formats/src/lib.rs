@@ -6,6 +6,7 @@ pub mod fsio;
 mod gpif;
 mod gpx;
 pub mod model;
+pub mod profile;
 
 use model::Opened;
 use std::io::{Cursor, Read};
@@ -20,14 +21,12 @@ pub fn open(bytes: &[u8]) -> Result<Opened> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Il file è troppo grande per essere una tablatura.".into());
     }
-    let opened = if bytes.starts_with(b"PK\x03\x04") {
-        gpif::parse(&zip_score(bytes)?, "Guitar Pro 7/8 (.gp)")?
-    } else if bytes.starts_with(b"BCFZ") || bytes.starts_with(b"BCFS") {
-        gpif::parse(&gpx::score(bytes)?, "Guitar Pro 6 (.gpx)")?
-    } else if bytes.get(1..20) == Some(b"FICHIER GUITAR PRO ") {
-        gp5::parse(bytes)?
-    } else {
-        return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into());
+    use profile::Family;
+    let opened = match profile::detect(bytes).map(|id| id.family) {
+        Some(Family::Gp) => gpif::parse(&zip_score(bytes)?, "Guitar Pro 7/8 (.gp)")?,
+        Some(Family::Gpx) => gpif::parse(&gpx::score(bytes)?, "Guitar Pro 6 (.gpx)")?,
+        Some(Family::Gp5) => gp5::parse(bytes)?,
+        _ => return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into()),
     };
     opened.song.validate()?;
     Ok(opened)
