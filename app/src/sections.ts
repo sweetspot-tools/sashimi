@@ -22,7 +22,7 @@ export function blocks(song: Song): Block[] {
 /* Impronte: battute e celle fotografate non cambiano, quindi ognuna si legge una volta sola. */
 // L'identità di una battuta (`id`) non fa parte del suo contenuto: due occorrenze uguali restano uguali.
 const prints = new WeakMap<object, number>(), known = new Map<string, number>();
-const canon = (v: unknown): string => Array.isArray(v) ? `[${v.map(canon).join()}]` : v && typeof v === "object"
+export const canon = (v: unknown): string => Array.isArray(v) ? `[${v.map(canon).join()}]` : v && typeof v === "object"
   ? `{${Object.keys(v).sort().filter(k => k !== "id" && (v as Record<string, unknown>)[k] !== undefined).map(k => `${k}:${canon((v as Record<string, unknown>)[k])}`).join()}}` : JSON.stringify(v);
 function print(o: object): number {
   let n = prints.get(o);

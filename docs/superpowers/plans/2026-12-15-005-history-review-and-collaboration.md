@@ -48,7 +48,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Review tab container | partial | `TABS` entry "review" in `app/src/main.ts`; shows only file issues and the placeholder "Commenti e proposte ricevute non sono ancora disponibili" |
 | Stable identities for notes, beats, bars, tracks | done | `Bar.id`, `Track.id`, `Beat.id`, `Note.id`: `ensureIds` in `app/src/model.ts` (called by `sync`, `edit`, `open.ts`, `runExperiment`), `stripIds` and `findNote` in `app/src/history/ids.ts` |
 | Revisions, authors, named milestones, filters | done | `RevisionLog`, `summarize` in `app/src/history/revisions.ts` over the Rust window of plan 003 (`crates/formats/src/history.rs`); clean-close hook is wired in Task 14 |
-| Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts`; compare view model delivered: `app/src/history/compare.ts` (`chooseLayout`, `marksFor`, `compareOpen`, `playbackPlan`) and the Compare window `app/src/history/compareView.ts`; the buttons that play the comparison are not wired to the Player yet |
+| Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts` (changes carry their payload, place and identities so that `applyChanges` in `app/src/history/apply.ts` can replay them atomically); compare view model delivered: `app/src/history/compare.ts` (`chooseLayout`, `marksFor`, `compareOpen`, `playbackPlan`) and the Compare window `app/src/history/compareView.ts`; the buttons that play the comparison are not wired to the Player yet |
 | Revert and dependency expansion | not started | only linear undo (`undo`, `redo` in `state.ts`) |
 | Comments and discussion audit | not started | none |
 | Permissions, modes, remote, Keep my version | not started | none; the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
@@ -200,16 +200,16 @@ export type ApplyResult = { ok: true; song: Song; applied: string[] } | { ok: fa
 export function applyChanges(base: Song, changes: Change[]): ApplyResult;   // pure, atomic
 export function validateSong(song: Song): { code: "rhythm" | "dangling" | "structure"; at: Id }[];
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `applying diff(a,b) to a yields b` for fret edit, beat insertion, measure insertion, section rename.
   - `applying only the add of a note to a full voice fails with reason incoherent` and the base song is returned unchanged (`toBe`), Review Focus 2.
   - `applying a change whose target id is absent fails with reason dangling`.
   - `applying a change whose before value no longer matches the base fails with reason stale` (never relocates silently).
   - `validateSong reports rhythm when voiceTicks != barTicks for a closed bar`.
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- apply` fails: module not found.
-- [ ] **Step 3: Implement `applyChanges`, `validateSong` in `app/src/history/apply.ts`.** All-or-nothing: work on a copy, validate, return the new song only if `validateSong` is empty.
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- apply`.
-- [ ] **Step 5: Commit**: `git add app/src/history/apply.ts app/src/history/apply.test.ts && git commit -m "feat: atomic application of semantic changes"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- apply` fails: module not found.
+- [x] **Step 3: Implement `applyChanges`, `validateSong` in `app/src/history/apply.ts`.** All-or-nothing: work on a copy, validate, return the new song only if `validateSong` is empty.
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- apply`.
+- [x] **Step 5: Commit**: `git add app/src/history/apply.ts app/src/history/apply.test.ts && git commit -m "feat: atomic application of semantic changes"`
 
 ### Task 8: Revert with dependency expansion (Spec 005 "Reverting")
 **Files:** Create `app/src/history/revert.ts`, `app/src/history/revert.test.ts`

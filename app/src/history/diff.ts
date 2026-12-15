@@ -15,6 +15,12 @@ export interface Change {
   /** Battuta del brano nuovo, o del vecchio per una cancellazione; -1 per ciò che non sta in una battuta. */
   bar: number; track?: number; section?: string; link?: string;
   before?: unknown; after?: unknown;
+  /** Dove sta, per chi deve applicarla: identità della traccia e della battuta (del brano nuovo, del vecchio per una cancellazione). */
+  trackId?: Id; barId?: Id;
+  /** Dove si inserisce o si sposta: la voce, la posizione (nel brano nuovo) e il genitore, se c'è (il movimento per una nota). Per una battuta spostata la posizione è tra le battute che ci sono da entrambe le parti. */
+  place?: { voice?: number; index: number; parent?: Id };
+  /** Battute spostate insieme, la prima è `target`. */
+  span?: number;
 }
 export interface ChangeGroup {
   key: string; section?: string; link?: string; track?: number;
@@ -47,27 +53,31 @@ function stable(order: number[]): Set<number> {
 }
 
 interface Where { song: Song; bar: number; track?: number }
-interface BeatAt { beat: Beat; voice: number }
-interface NoteAt { note: Note; beat: string }
-function indexCell(cell: Beat[][]): { beats: Map<string, BeatAt>; notes: Map<string, NoteAt>; order: Map<string, number> } {
+export interface BeatAt { beat: Beat; voice: number; index: number }
+export interface NoteAt { note: Note; beat: string; index: number }
+export function indexCell(cell: Beat[][]): { beats: Map<string, BeatAt>; notes: Map<string, NoteAt>; order: Map<string, number> } {
   const beats = new Map<string, BeatAt>(), notes = new Map<string, NoteAt>(), order = new Map<string, number>();
   cell.forEach((voice, v) => voice.forEach((b, i) => {
     const key = b.id ?? `@${v}:${i}`;
-    beats.set(key, { beat: b, voice: v }); order.set(key, i);
-    b.notes.forEach((n, k) => notes.set(n.id ?? `@${key}:${k}`, { note: n, beat: key }));
+    beats.set(key, { beat: b, voice: v, index: i }); order.set(key, i);
+    b.notes.forEach((n, k) => notes.set(n.id ?? `@${key}:${k}`, { note: n, beat: key, index: k }));
   }));
   return { beats, notes, order };
 }
 
+/** La chiave con cui si cita una battuta: la sua identità, o la posizione per chi non ne ha una. */
+export const barKey = (s: Song, i: number) => s.bars[i]?.id ?? `@${i}`;
+
 export function diffSongs(a: Song, b: Song): Change[] {
   if (a === b) return [];
   const out: Change[] = [], locA = locator(a), locB = locator(b);
-  const push = (kind: ChangeKind, scope: Scope, target: Id, w: Where, extra: { field?: string; before?: unknown; after?: unknown } = {}) => {
-    const place = w.bar >= 0 ? (w.song === a ? locA : locB)(w.bar) : {};
+  const push = (kind: ChangeKind, scope: Scope, target: Id, w: Where, extra: { field?: string; before?: unknown; after?: unknown; place?: Change["place"]; span?: number } = {}) => {
+    const where = w.bar >= 0 ? (w.song === a ? locA : locB)(w.bar) : {};
     out.push({
       id: `${kind}:${scope}:${target}:${extra.field ?? ""}`, kind, scope, target, ...(extra.field !== undefined ? { field: extra.field } : {}),
-      bar: w.bar, ...(w.track !== undefined ? { track: w.track } : {}), ...place,
+      bar: w.bar, ...(w.track !== undefined ? { track: w.track, trackId: w.song.tracks[w.track].id } : {}), ...(w.bar >= 0 ? { barId: barKey(w.song, w.bar) } : {}), ...where,
       ...(extra.before !== undefined ? { before: extra.before } : {}), ...(extra.after !== undefined ? { after: extra.after } : {}),
+      ...(extra.place ? { place: extra.place } : {}), ...(extra.span ? { span: extra.span } : {}),
     });
   };
   /** Un campo per volta: presente da una parte sola è un'aggiunta o una cancellazione, in entrambe diverso una sostituzione. */
@@ -85,8 +95,9 @@ export function diffSongs(a: Song, b: Song): Change[] {
 
   // tracce
   const ta = new Map(a.tracks.map((t, i) => [t.id, i])), tb = new Map(b.tracks.map((t, i) => [t.id, i]));
-  for (const [id, i] of tb) if (!ta.has(id)) push("add", "track", id, { song: b, bar: -1, track: i });
-  for (const [id, i] of ta) if (!tb.has(id)) push("remove", "track", id, { song: a, bar: -1, track: i });
+  // una traccia che si aggiunge o si toglie porta con sé tutto il suo contenuto, battute comprese
+  for (const [id, i] of tb) if (!ta.has(id)) push("add", "track", id, { song: b, bar: -1, track: i }, { after: b.tracks[i], place: { index: i } });
+  for (const [id, i] of ta) if (!tb.has(id)) push("remove", "track", id, { song: a, bar: -1, track: i }, { before: a.tracks[i], place: { index: i } });
   const tracks: [Track, Track, number][] = [];
   for (const [id, i] of tb) {
     const j = ta.get(id);
@@ -98,16 +109,21 @@ export function diffSongs(a: Song, b: Song): Change[] {
 
   // battute
   const ia = new Map(a.bars.map((x, i) => [x.id ?? `@${i}`, i])), ib = new Map(b.bars.map((x, i) => [x.id ?? `@${i}`, i]));
-  for (const [id, i] of ib) if (!ia.has(id)) push("add", "bar", id, { song: b, bar: i });
-  for (const [id, i] of ia) if (!ib.has(id)) push("remove", "bar", id, { song: a, bar: i });
+  // una battuta che si aggiunge o si toglie porta il contenuto delle sue celle nelle tracce che ci sono da entrambe le parti
+  const cellsOf = (song: Song, i: number) => Object.fromEntries(tracks.map(([x, y]) => { const t = song === a ? x : y; return [t.id, t.bars[i]]; }));
+  for (const [id, i] of ib) if (!ia.has(id)) push("add", "bar", id, { song: b, bar: i }, { after: { bar: b.bars[i], cells: cellsOf(b, i) }, place: { index: i } });
+  for (const [id, i] of ia) if (!ib.has(id)) push("remove", "bar", id, { song: a, bar: i }, { before: { bar: a.bars[i], cells: cellsOf(a, i) }, place: { index: i } });
   const common = [...ia].filter(([id]) => ib.has(id)); // nell'ordine del brano vecchio
+  const rank = new Map([...ib].filter(([id]) => ia.has(id)).map(([id], r) => [id, r])); // posto tra le battute comuni, nel brano nuovo
   const keep = stable(common.map(([id]) => ib.get(id)!));
   for (let k = 0; k < common.length; k++) {
     if (keep.has(k)) continue;
     const [id, from] = common[k], to = ib.get(id)!, [pid, pfrom] = common[k - 1] ?? [];
     // le battute spostate insieme (contigue prima e dopo) sono un solo spostamento: quello della prima
     if (k > 0 && !keep.has(k - 1) && ib.get(pid)! + 1 === to && pfrom + 1 === from) continue;
-    push("move", "meta", id, { song: b, bar: to }, { field: "position", before: from, after: to });
+    let span = 1;
+    while (k + span < common.length && !keep.has(k + span) && ib.get(common[k + span][0])! === to + span && common[k + span][1] === from + span) span++;
+    push("move", "meta", id, { song: b, bar: to }, { field: "position", before: from, after: to, place: { index: rank.get(id)! }, ...(span > 1 ? { span } : {}) });
   }
   for (const [id, i] of ib) {
     const j = ia.get(id);
@@ -127,7 +143,7 @@ export function diffSongs(a: Song, b: Song): Change[] {
 
   function cell(ca: Beat[][], cb: Beat[][], w: Where) {
     const A = indexCell(ca), B = indexCell(cb), added = new Set<string>(), removed = new Set<string>();
-    for (const key of B.beats.keys()) if (!A.beats.has(key)) { added.add(key); push("add", "beat", key, w, { after: B.beats.get(key)!.beat }); }
+    for (const [key, at] of B.beats) if (!A.beats.has(key)) { added.add(key); push("add", "beat", key, w, { after: at.beat, place: { voice: at.voice, index: at.index } }); }
     for (const key of A.beats.keys()) if (!B.beats.has(key)) { removed.add(key); push("remove", "beat", key, w, { before: A.beats.get(key)!.beat }); }
     // la posizione di un movimento si misura tra quelli che ci sono da entrambe le parti: una cancellazione accanto non sposta nessuno
     const rank = (m: typeof A) => { const seen = new Map<number, number>(), r = new Map<string, number>(); for (const [key, at] of m.beats) if (!added.has(key) && !removed.has(key)) { const n = seen.get(at.voice) ?? 0; r.set(key, n); seen.set(at.voice, n + 1); } return r; };
@@ -140,8 +156,8 @@ export function diffSongs(a: Song, b: Song): Change[] {
     }
     for (const [key, at] of B.notes) {
       const was = A.notes.get(key);
-      if (!was) { if (!added.has(at.beat)) push("add", "note", key, w, { after: at.note }); continue; }
-      if (was.beat !== at.beat) push("move", "note", key, w, { field: "beat", before: was.beat, after: at.beat });
+      if (!was) { if (!added.has(at.beat)) push("add", "note", key, w, { after: at.note, place: { parent: at.beat, index: at.index } }); continue; }
+      if (was.beat !== at.beat) push("move", "note", key, w, { field: "beat", before: was.beat, after: at.beat, place: { parent: at.beat, index: at.index } });
       if (was.note !== at.note) fields(was.note, at.note, ["id"], "note", key, w);
     }
     for (const [key, at] of A.notes) if (!B.notes.has(key) && !removed.has(at.beat)) push("remove", "note", key, w, { before: at.note });

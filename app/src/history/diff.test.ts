@@ -164,3 +164,55 @@ describe("linked sections (Review Focus 1)", () => {
     expect(gs[0].changes).toHaveLength(2);
   });
 });
+
+describe("diffSongs: changes carry what is needed to apply them", () => {
+  it("an added measure carries its bar, the cells of the tracks both sides have, and its place", () => {
+    const a = make(4, 2), b = insertedAt(a, 2), c = only(diffSongs(a, b));
+    expect(c.place).toEqual({ index: 2 });
+    expect(c.after).toEqual({ bar: b.bars[2], cells: { [b.tracks[0].id]: b.tracks[0].bars[2], [b.tracks[1].id]: b.tracks[1].bars[2] } });
+  });
+  it("a removed measure carries the bar and cells it had, so that it can be put back", () => {
+    const a = make(4, 2), b = clone(a);
+    b.bars.splice(1, 1); b.tracks.forEach(t => t.bars.splice(1, 1));
+    const c = only(diffSongs(a, b));
+    expect(c.place).toEqual({ index: 1 });
+    expect(c.before).toEqual({ bar: a.bars[1], cells: { [a.tracks[0].id]: a.tracks[0].bars[1], [a.tracks[1].id]: a.tracks[1].bars[1] } });
+  });
+  it("an added track carries the whole track, and a removed one too", () => {
+    const a = make(4, 2), b = clone(a); b.tracks.pop();
+    const c = only(diffSongs(a, b));
+    expect(c).toMatchObject({ kind: "remove", scope: "track", place: { index: 1 } });
+    expect(c.before).toEqual(a.tracks[1]);
+    expect(only(diffSongs(b, a))).toMatchObject({ kind: "add", scope: "track", after: a.tracks[1] });
+  });
+  it("a measure inserted next to a track that was added carries no cell for that track", () => {
+    const a = make(4, 1), b = insertedAt(a, 1); b.tracks.push({ ...clone(a.tracks[0]), id: "t-new", bars: b.bars.map(() => [[]]) });
+    const bar = diffSongs(a, b).find(c => c.scope === "bar")!;
+    expect(Object.keys((bar.after as { cells: object }).cells)).toEqual([a.tracks[0].id]);
+  });
+  it("a cell change says which track and which bar it is in, by identity", () => {
+    const a = make(4, 2), b = clone(a); b.tracks[1].bars[2][0][0].notes[0].f = 9;
+    expect(only(diffSongs(a, b))).toMatchObject({ trackId: a.tracks[1].id, barId: a.bars[2].id });
+  });
+  it("an added beat and an added note say where they go", () => {
+    const a = make(), b = clone(a), cell = b.tracks[0].bars[1][0];
+    cell.splice(1, 0, { id: "nb", d: 4, notes: [{ id: "nn", s: 2, f: 1 }] });
+    cell[0].notes.push({ id: "n2", s: 3, f: 5 });
+    const cs = diffSongs(a, b);
+    expect(cs.find(c => c.scope === "beat")).toMatchObject({ kind: "add", place: { voice: 0, index: 1 } });
+    expect(cs.find(c => c.scope === "note")).toMatchObject({ kind: "add", target: "n2", place: { parent: cell[0].id, index: 1 } });
+  });
+  it("a note that changes beat says its new beat and place", () => {
+    const a = make(), b = clone(a), n = b.tracks[0].bars[3][0][0].notes.pop()!;
+    b.tracks[0].bars[3][0][2].notes.push(n);
+    expect(only(diffSongs(a, b))).toMatchObject({ kind: "move", scope: "note", place: { parent: b.tracks[0].bars[3][0][2].id, index: 0 } });
+  });
+  it("a moved bar says its place among the bars both songs have, and a moved block says its length", () => {
+    const a = make(6), b = clone(a), order = [0, 3, 4, 1, 2, 5];
+    b.bars = order.map(i => a.bars[i]); b.tracks[0].bars = order.map(i => a.tracks[0].bars[i]);
+    expect(only(diffSongs(a, b))).toMatchObject({ kind: "move", scope: "meta", target: a.bars[1].id, before: 1, after: 3, span: 2, place: { index: 3 } });
+    const c = clone(a), swap = [1, 0, 2, 3, 4, 5];
+    c.bars = swap.map(i => a.bars[i]); c.tracks[0].bars = swap.map(i => a.tracks[0].bars[i]);
+    expect(only(diffSongs(a, c)).span).toBeUndefined();
+  });
+});
