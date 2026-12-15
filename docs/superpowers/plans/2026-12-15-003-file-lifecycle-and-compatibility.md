@@ -90,6 +90,7 @@
 
 ### Task 4: Atomic, verified, fingerprint-checked file replacement
 **Evidence (delivered part):** `app/src-tauri/src/lib.rs:library_save` writes a temp file, `sync_all`, renames, removes the temp on failure (ca054a5). That is for `library.json` only, with no verification and no destination check.
+**Evidence:** commit b566dd5
 **Files:** Create `crates/formats/src/fsio.rs`; Modify `crates/formats/src/lib.rs` (`pub mod fsio;`), `crates/formats/Cargo.toml` (`sha2`); Test `crates/formats/tests/fsio.rs`
 **Interfaces:** Produces
 ```rust
@@ -101,11 +102,11 @@ pub fn write_atomic(dest: &Path, bytes: &[u8], expected: Option<Fingerprint>,
                     verify: &dyn Fn(&[u8]) -> Result<(), String>) -> Result<Fingerprint, WriteError>;
 ```
 - [x] **Step 1 (library part, delivered): library file replaced in one step** (ca054a5)
-- [ ] **Step 2: Write the failing tests** in `tests/fsio.rs`: `write_atomic_replaces_content_and_returns_fingerprint`; `write_atomic_failure_leaves_original` (verify closure returns Err, assert old bytes and no `*.tmp` left in the directory); `write_atomic_rejects_changed_destination` (`expected` differs from the on-disk fingerprint gives `DestinationChanged`, original untouched); `write_atomic_keeps_symlink_and_updates_target` (destination is a symlink, after write it is still a symlink and the target has the new bytes); `temp_is_created_beside_destination` (same directory, so rename never crosses a filesystem).
-- [ ] **Step 3: Run test to verify it fails** (`cargo test --test fsio`, expect: unresolved module `fsio`)
-- [ ] **Step 4: Implement `write_atomic` in `crates/formats/src/fsio.rs`**: resolve symlinks with `canonicalize` first, write temp beside the resolved destination, `sync_all`, re-read and run `verify`, compare `expected`, rename, fsync the directory, return the new fingerprint; remove the temp on every error path.
-- [ ] **Step 5: Run test to verify it passes** (`cargo test --test fsio`)
-- [ ] **Step 6: Commit** (`git add crates/formats`; `feat: atomic verified file replacement`)
+- [x] **Step 2: Write the failing tests** in `tests/fsio.rs`: `write_atomic_replaces_content_and_returns_fingerprint`; `write_atomic_failure_leaves_original` (verify closure returns Err, assert old bytes and no `*.tmp` left in the directory); `write_atomic_rejects_changed_destination` (`expected` differs from the on-disk fingerprint gives `DestinationChanged`, original untouched); `write_atomic_keeps_symlink_and_updates_target` (destination is a symlink, after write it is still a symlink and the target has the new bytes); `temp_is_created_beside_destination` (same directory, so rename never crosses a filesystem).
+- [x] **Step 3: Run test to verify it fails** (`cargo test --test fsio`, expect: unresolved module `fsio`)
+- [x] **Step 4: Implement `write_atomic` in `crates/formats/src/fsio.rs`**: resolve symlinks with `canonicalize` first, write temp beside the resolved destination, `sync_all`, re-read and run `verify`, compare `expected`, rename, fsync the directory, return the new fingerprint; remove the temp on every error path.
+- [x] **Step 5: Run test to verify it passes** (`cargo test --test fsio`)
+- [x] **Step 6: Commit** (`git add crates/formats`; `feat: atomic verified file replacement`)
 
 ### Task 5: Adapter capability profiles and format identity
 **Files:** Create `crates/formats/src/profile.rs`; Modify `crates/formats/src/lib.rs`; Test `crates/formats/tests/profile.rs`
