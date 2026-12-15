@@ -1,4 +1,5 @@
 import { OpResult, Prepared, execute } from "./engine";
+import { Selection, TrackScope, selectStructuralMeasure } from "./selection";
 import { Slice, putSlice, takeSlice } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
@@ -24,6 +25,8 @@ export const st = {
   song: demoSong(),
   cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 5 } as Cursor,
   anchor: null as { bar: number; beat: number } | null,
+  /** Battute strutturali scelte con il comando apposito: l'intervallo `anchor`..`cur` le mostra, questo ne dice il livello. */
+  structural: null as { from: number; to: number } | null,
   dur: 8 as Duration, dots: 0, tup: undefined as [number, number] | undefined,
   dirty: false,
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
@@ -139,6 +142,49 @@ export function selection(): { bar: number; beat: number; b: Beat }[] {
     voice(m).forEach((b, i) => { if ((m > p[0].bar || i >= p[0].beat) && (m < p[1].bar || i <= p[1].beat)) out.push({ bar: m, beat: i, b }); });
   return out;
 }
+/** Selezione tipizzata del cursore. Livello "measure" solo se scelto con il comando strutturale, mai dedotto dalla completezza. */
+export function typedSelection(scope: TrackScope = { kind: "current" }): Selection {
+  const [a, z] = [st.anchor ?? st.cur, st.cur].sort((x, y) => x.bar - y.bar || x.beat - y.beat);
+  const at = (bar: number, beat: number, end: boolean) => {
+    const v = voice(bar), upto = end ? beat + 1 : beat;
+    return { bar, tick: voiceTicks(v.slice(0, Math.max(0, Math.min(upto, v.length)))) };
+  };
+  // il livello strutturale vale finché la selezione è ancora quella impostata dal comando
+  const sx = st.structural;
+  if (sx && st.anchor && a.bar === sx.from && a.beat === 0 && z.bar === sx.to) return selectStructuralMeasure(sx.from, sx.to, scope);
+  const from = at(a.bar, a.beat, false), to = at(z.bar, z.beat, true);
+  if (st.anchor && (a.bar !== z.bar || a.beat !== z.beat)) return { level: "range", from, to, scope };
+  return { level: note() ? "note" : "beat", from, to, scope };
+}
+/** Seleziona le battute strutturali `from`..`to`: sono quelle che un comando strutturale poi inserisce, duplica o elimina. */
+export function selectStructural(from?: number, to?: number) {
+  const [a, z] = ends();
+  from ??= a.bar; to ??= z.bar;
+  st.anchor = { bar: from, beat: 0 };
+  Object.assign(st.cur, { bar: to, beat: Math.max(0, voice(to).length - 1) });
+  st.structural = { from, to };
+  st.hint = from === to ? `Battuta ${from + 1} selezionata come battuta strutturale` : `Battute ${from + 1}–${to + 1} selezionate come battute strutturali`;
+  clamp(); follow(); refresh();
+}
+/**
+ * Allarga la selezione di un passo: dal cursore alla battuta della voce, poi alla sezione, poi a tutta la traccia.
+ * Il livello "battuta strutturale" non si raggiunge da qui.
+ */
+export function expandSelection() {
+  const [a, z] = ends(), [s0, s1] = sectionAt(a.bar), last = st.song.bars.length - 1;
+  const whole = a.bar === z.bar && a.beat === 0 && z.beat >= Math.max(0, voice(z.bar).length - 1) && !!st.anchor;
+  if (!st.anchor || !whole && a.bar === z.bar) selectBar();
+  else if (a.bar !== s0 || z.bar !== s1) selectBars(s0, s1);
+  else if (a.bar !== 0 || z.bar !== last) selectBars(0, last);
+  st.structural = null;
+}
+export function reduceSelection() {
+  const [a, z] = ends(), [s0, s1] = sectionAt(a.bar);
+  if (a.bar === 0 && z.bar === st.song.bars.length - 1 && (s0 !== 0 || s1 !== z.bar)) selectBars(s0, s1);
+  else if (a.bar !== z.bar) selectBars(a.bar, a.bar);
+  else { st.anchor = null; st.structural = null; refresh(); }
+}
+const selectBar = () => { if (!voice().length) return; st.anchor = { bar: st.cur.bar, beat: 0 }; st.cur.beat = voice().length - 1; refresh(); };
 /** Con selezione: tutte le note. Senza: la nota sotto il cursore, altrimenti tutto l'accordo. */
 export function targetNotes(): Note[] {
   if (st.anchor) return selection().flatMap(x => x.b.notes);

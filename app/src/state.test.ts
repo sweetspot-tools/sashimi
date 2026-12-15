@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, expandSelection, selectStructural, typedSelection } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -128,5 +128,30 @@ describe("revision and prepared commands", () => {
     expect(res.ok).toBe(true);
     expect(st.song.title).toBe("nuovo");
     expect(st.undo).toHaveLength(1);
+  });
+});
+
+describe("expanding the selection", () => {
+  beforeEach(() => {
+    const s = songOf([[...[0, 1, 2, 3].map(() => [[bt(4), bt(4), bt(4), bt(4)]])]]);
+    s.bars[0].section = "A"; s.bars[2].section = "B";
+    reset(s);
+  });
+  it("selExpand goes caret, bar, section, track and never to the structural level", () => {
+    st.cur.beat = 1;
+    expandSelection();
+    expect(st.anchor).toEqual({ bar: 0, beat: 0 });
+    expect(typedSelection().level).toBe("range");
+    expandSelection();
+    expect([st.anchor?.bar, st.cur.bar].sort()).toEqual([0, 1]);
+    expandSelection();
+    expect([st.anchor?.bar, st.cur.bar].sort()).toEqual([0, 3]);
+    expect(typedSelection().level).not.toBe("measure");
+  });
+  it("selectStructural gives level measure until the selection moves", () => {
+    selectStructural(1, 2);
+    expect(typedSelection()).toMatchObject({ level: "measure", from: { bar: 1 }, to: { bar: 2 } });
+    st.cur.bar = 3;
+    expect(typedSelection().level).toBe("range");
   });
 });
