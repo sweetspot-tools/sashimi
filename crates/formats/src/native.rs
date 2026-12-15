@@ -9,6 +9,7 @@
 //! Measured: 204,896 bytes in all (184,798 without history, 19,703 for five revisions), save p95 51 ms with git as the measuring tool.
 //! `current.json` stays uncompressed so opening is a direct read; it is most of the file.
 
+use crate::history::{self, History};
 use crate::{MAX_BYTES, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -26,6 +27,8 @@ pub const MAX_JSON_DEPTH: usize = 128;
 const META: &str = "meta.json";
 const CURRENT: &str = "current.json";
 const OPAQUE: &str = "opaque.json";
+const HISTORY_META: &str = "history/meta.json";
+const HISTORY_PACK: &str = "history/pack";
 
 /// Source data Sashimi could not interpret, kept for a conservative round trip.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -48,8 +51,25 @@ pub struct NativeDoc {
     pub opaque: Vec<OpaqueEntry>,
     /// Reserved for entries added by later schema steps. The allow-list keeps it empty for now.
     pub extra: BTreeMap<String, Vec<u8>>,
+    /// `Some` for a versioned document. An ordinary save keeps it; only an explicit operation removes it.
+    pub history: Option<History>,
 }
 impl NativeDoc {
+    /// Adds a revision of the current state. `Ok(None)` when it equals the head's. Fails on an unversioned document.
+    pub fn commit(&mut self, kind: crate::history::Kind) -> Result<Option<crate::history::RevisionId>> {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let state = self.current.clone();
+        self.history.as_mut().ok_or("Questo documento non ha una cronologia.")?.commit_state(&state, kind, None, secs)
+    }
+
+    /// Applies the retention rules to the history. Does nothing to an unversioned document.
+    pub fn compact(&mut self, w: &crate::history::Window, tips_and_merge: &[String]) -> Result<()> {
+        match self.history.as_mut() {
+            Some(h) => h.compact(w, tips_and_merge),
+            None => Ok(()),
+        }
+    }
+
     pub fn new(id: impl Into<String>, current: impl Into<String>) -> Self {
         NativeDoc { id: id.into(), schema: SCHEMA, current: current.into(), ..Default::default() }
     }
@@ -74,6 +94,14 @@ pub fn pack(doc: &NativeDoc) -> Result<Vec<u8>> {
     for (name, data) in [(CURRENT, doc.current.as_bytes()), (META, &meta[..]), (OPAQUE, &opaque[..])] {
         z.start_file(name, options()).map_err(|e| e.to_string())?;
         z.write_all(data).map_err(|e| e.to_string())?;
+    }
+    if let Some(h) = &doc.history {
+        let meta = serde_json::to_vec(&h.meta).map_err(|e| e.to_string())?;
+        // a pack is already compressed: stored, not deflated again
+        for (name, data) in [(HISTORY_META, &meta[..]), (HISTORY_PACK, &h.pack[..])] {
+            z.start_file(name, options()).map_err(|e| e.to_string())?;
+            z.write_all(data).map_err(|e| e.to_string())?;
+        }
     }
     Ok(z.finish().map_err(|e| e.to_string())?.into_inner())
 }
@@ -147,6 +175,7 @@ pub fn unpack(bytes: &[u8]) -> Result<NativeDoc> {
     }
     let (mut seen, mut budget) = (HashSet::new(), MAX_BYTES);
     let (mut meta, mut current, mut opaque) = (None, None, None);
+    let (mut history_meta, mut history_pack) = (None, None);
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).map_err(|_| DAMAGED)?;
         let name = f.name().map_err(|_| DAMAGED)?.into_owned();
@@ -156,7 +185,14 @@ pub fn unpack(bytes: &[u8]) -> Result<NativeDoc> {
         if f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
             return Err("Il file .score contiene un collegamento simbolico, non ammesso.".into());
         }
-        if !matches!(name.as_str(), META | CURRENT | OPAQUE) {
+        if name.starts_with('/') || name.contains("..") || name.contains('\\') {
+            return Err(format!("Il file .score contiene una voce non ammessa: «{}».", name.escape_default()));
+        }
+        // Anything else under history/ (hooks, configuration, filters of an embedded repository) is never read, run or extracted.
+        if name.starts_with("history/") && !matches!(name.as_str(), HISTORY_META | HISTORY_PACK) {
+            continue;
+        }
+        if !matches!(name.as_str(), META | CURRENT | OPAQUE | HISTORY_META | HISTORY_PACK) {
             return Err(format!("Il file .score contiene una voce non ammessa: «{}».", name.escape_default()));
         }
         // the declared size is checked first, so a bomb is never allocated; the read is capped anyway because the header can lie
@@ -172,6 +208,8 @@ pub fn unpack(bytes: &[u8]) -> Result<NativeDoc> {
         match name.as_str() {
             META => meta = Some(data),
             CURRENT => current = Some(data),
+            HISTORY_META => history_meta = Some(data),
+            HISTORY_PACK => history_pack = Some(data),
             _ => opaque = Some(data),
         }
     }
@@ -193,7 +231,12 @@ pub fn unpack(bytes: &[u8]) -> Result<NativeDoc> {
         Some(_) => return Err("I dati opachi hanno un annidamento troppo profondo.".into()),
         None => Vec::new(),
     };
-    Ok(NativeDoc { id: meta.id, schema: meta.schema, current, opaque, extra: BTreeMap::new() })
+    let history = match (history_meta, history_pack) {
+        (None, None) => None,
+        (Some(m), Some(p)) if depth_ok(&m) => Some(History::from_parts(serde_json::from_slice::<history::Meta>(&m).map_err(|_| DAMAGED)?, p)?),
+        _ => return Err(DAMAGED.into()),
+    };
+    Ok(NativeDoc { id: meta.id, schema: meta.schema, current, opaque, extra: BTreeMap::new(), history })
 }
 
 /// The schema a `.score` container declares, read without unpacking it. `None` when the bytes are not a native container.
@@ -233,7 +276,19 @@ pub fn save_score(
 ) -> std::result::Result<Saved, crate::fsio::WriteError> {
     use crate::fsio::{WriteError, write_atomic};
     let id = identity.map(str::to_owned).unwrap_or_else(|| new_identity(&dest.to_string_lossy()));
-    let doc = NativeDoc { id: id.clone(), schema: SCHEMA, current: current.to_owned(), opaque: opaque.to_vec(), extra: BTreeMap::new() };
+    // An ordinary save keeps the history of the file it replaces; a history that cannot be read stops the save instead of vanishing.
+    let history = match (identity, std::fs::read(dest)) {
+        (Some(_), Ok(old)) if old.len() as u64 <= MAX_BYTES => match unpack(&old) {
+            Ok(prev) if prev.id == id => prev.history,
+            Ok(_) => None,
+            Err(_) if old.windows(HISTORY_META.len()).any(|w| w == HISTORY_META.as_bytes()) => {
+                return Err(WriteError::Verify("la cronologia già nel file non si può leggere: il file non è stato toccato".into()));
+            }
+            Err(_) => None,
+        },
+        _ => None,
+    };
+    let doc = NativeDoc { id: id.clone(), schema: SCHEMA, current: current.to_owned(), opaque: opaque.to_vec(), extra: BTreeMap::new(), history };
     let bytes = pack(&doc).map_err(WriteError::Verify)?;
     let fingerprint = write_atomic(dest, &bytes, expected, &|written| {
         let back = unpack(written)?;
