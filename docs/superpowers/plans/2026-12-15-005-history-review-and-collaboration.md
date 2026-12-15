@@ -51,7 +51,7 @@ Also noted, not a task: the prototype UI strings are Italian while the spec's te
 | Semantic diff, compare, playback comparison | partial | semantic diff and grouping delivered: `diffSongs`, `groupChanges` in `app/src/history/diff.ts` (changes carry their payload, place and identities so that `applyChanges` in `app/src/history/apply.ts` can replay them atomically); compare view model delivered: `app/src/history/compare.ts` (`chooseLayout`, `marksFor`, `compareOpen`, `playbackPlan`) and the Compare window `app/src/history/compareView.ts`; the buttons that play the comparison are not wired to the Player yet |
 | Revert and dependency expansion | done | `planRevert`, `commitRevert` in `app/src/history/revert.ts` (new revision after a safety revision, visible expansion, atomic refusal); the History panel that calls them is Task 14 and 15; linear undo stays in `state.ts` |
 | Comments and discussion audit | partial | threads, replies, resolve and reopen, edit and removal with audit, anchor status and export stripping delivered in `app/src/history/comments.ts`; `Song.comments` travels in snapshots, is saved in `.score` and validated on read; no panel yet (Task 15), no roles yet (Task 10), no purge and no audit outside the song (Task 15) |
-| Permissions, modes, remote, Keep my version | not started | none; the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
+| Permissions, modes, remote, Keep my version | partial | roles, modes and semantic authorization delivered in `app/src/history/permissions.ts` (`authorize`, `enforcementFor`, `validateIncoming`); no remote layer, no Keep my version yet (Tasks 16 and 17); the Git-backed pack of plan 003 (`crates/formats/src/gitpack.rs`) holds revisions but there is no remote layer |
 | `.scorec` packages, validation, trust, reply | not started | none; `crates/formats` reads gp5/gpx/gpif only |
 | Incoming proposals, partial review, conflicts | not started | none |
 | Unversioned fallback | not started | none |
@@ -276,17 +276,17 @@ export interface Enforcement { serverSide: boolean; note?: string }
 export function enforcementFor(remote: { kind: "guided"; provider: string } | { kind: "arbitrary" }): Enforcement;
 export function validateIncoming(pkg: { changes: Change[]; comments: boolean }, role: Role): { ok: boolean; why?: string };
 ```
-- [ ] **Step 1: Write the failing test**:
+- [x] **Step 1: Write the failing test**:
   - `comment role may comment but not propose or publish-primary`; `validateIncoming` rejects a package with musical changes from a comment role even when repository-valid.
   - `review-required: edit role may propose, only owner or listed reviewers may integrate-proposal`.
   - `direct: edit role may publish-primary`.
   - `view role may do nothing but read`.
   - `enforcementFor arbitrary remote reports serverSide false with the limitation text`.
   - `no Role value or Action refers to a section or track` (type-level: `Role` has exactly four members).
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- permissions` fails: module not found.
-- [ ] **Step 3: Implement `authorize`, `enforcementFor`, `validateIncoming` in `app/src/history/permissions.ts`.**
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- permissions`.
-- [ ] **Step 5: Commit**: `git add app/src/history/permissions.ts app/src/history/permissions.test.ts && git commit -m "feat: whole-composition roles and collaboration modes"`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- permissions` fails: module not found.
+- [x] **Step 3: Implement `authorize`, `enforcementFor`, `validateIncoming` in `app/src/history/permissions.ts`.**
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- permissions`.
+- [x] **Step 5: Commit**: `git add app/src/history/permissions.ts app/src/history/permissions.test.ts && git commit -m "feat: whole-composition roles and collaboration modes"`
 
 ### Task 11: `.scorec` package format and validation (Spec 005 "Portable change packages")
 **Files:** Create `crates/changes/Cargo.toml`, `crates/changes/src/lib.rs`, `crates/changes/src/package.rs`, `crates/changes/tests/package.rs`, `app/src/history/package.ts`, `app/src/history/package.test.ts`; Modify workspace `Cargo.toml` (add member)
