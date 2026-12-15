@@ -205,6 +205,7 @@ export async function runSave(op: SaveOp): Promise<void>;
 
 ### Task 10: Write-side loss analysis
 **Spec sections:** Loss analysis; Conservative round trip (category vocabulary).
+**Evidence:** commit cc8f2d0
 **Files:** Create `app/src/loss.ts`; Modify `app/src/state.ts` (`Issue.level` widened); Test `app/src/loss.test.ts`
 **Interfaces:** Consumes `Song`, `Note`, `Beat`, `Track` (`model.ts`). Produces
 ```ts
@@ -215,11 +216,11 @@ export interface LossReport { entries: LossEntry[]; byFeature(): Map<string, Los
 export function analyzeLoss(song: Song, target: TargetSupport): LossReport;
 ```
 Does not mutate `song` (compiled over a read, not a write; real writers from plan 008 feed the same report type from their re-read comparison).
-- [ ] **Step 1: Write the failing tests**: `lossless_when_target_supports_everything` (`lossy === false`); `unsupported_note_effect_is_omitted_and_located` (bend on track 1, bar 3 gives entry `{category:"omitted", feature:"bend", track:1, bar:3}`); `groups_by_section_and_feature`; `link_group_carried_into_entries` (`Bar.link` becomes `group`); `extra_strings_are_lost`; `analyze_does_not_mutate_song` (snapshot reference unchanged); `every_note_field_is_classified` (iterates `keyof Note`, so adding a field fails until it is mapped).
-- [ ] **Step 2: Run test to verify it fails** (`pnpm --dir app test -- loss`)
-- [ ] **Step 3: Implement `analyzeLoss` in `app/src/loss.ts`**.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: semantic loss analysis by object and feature`)
+- [x] **Step 1: Write the failing tests**: `lossless_when_target_supports_everything` (`lossy === false`); `unsupported_note_effect_is_omitted_and_located` (bend on track 1, bar 3 gives entry `{category:"omitted", feature:"bend", track:1, bar:3}`); `groups_by_section_and_feature`; `link_group_carried_into_entries` (`Bar.link` becomes `group`); `extra_strings_are_lost`; `analyze_does_not_mutate_song` (snapshot reference unchanged); `every_note_field_is_classified` (iterates `keyof Note`, so adding a field fails until it is mapped).
+- [x] **Step 2: Run test to verify it fails** (`pnpm --dir app test -- loss`)
+- [x] **Step 3: Implement `analyzeLoss` in `app/src/loss.ts`**.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: semantic loss analysis by object and feature`)
 
 ### Task 11: Loss review dialog
 **Files:** Modify `app/src/dialogs.ts` (or create `app/src/lossdialog.ts`), `app/src/main.ts`, `app/src/save.ts` (`lossAccepted` flag); Test `app/src/lossdialog.test.ts` for the pure part
