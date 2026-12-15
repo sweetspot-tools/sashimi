@@ -180,13 +180,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts`; `feat: align multi-part paste on one common span`.
 
 ### Task 13: Multi-measure insert paste, atomic failure
+**Evidence:** commit 96b589a
 **Files:** Modify `app/src/ops.ts`. Test `app/src/ops.test.ts`. Spec: Paste without a selection (multi-measure content payload).
 **Interfaces:** Consumes `Payload` of kind `track-measure`. Produces failure code `too-few-measures` from `insertPayload`.
-- [ ] **Step 1: Write the failing tests**: `slices map to the next existing measures` (2-measure payload, caret in bar 1 of 4: slice 0 inserted after the caret in bar 1, slice 1 inserted at the start of bar 2; each bar shifts only its own later content); `excess stays in and is diagnosed against its own bar`; `too few destination measures fail the whole operation` (caret in bar 3 of 4 bars, 2 slices: `ok === false`, code `too-few-measures`, song deep-equal to before, `bars.length === 4`); `no bar is created on failure or success`.
-- [ ] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `expected true to be false`.
-- [ ] **Step 3: Implement** the check up front in `insertPayload` (count destination measures before any mutation) and the per-slice loop.
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts`; `feat: multi-measure paste maps onto existing measures or fails`.
+- [x] **Step 1: Write the failing tests**: `slices map to the next existing measures` (2-measure payload, caret in bar 1 of 4: slice 0 inserted after the caret in bar 1, slice 1 inserted at the start of bar 2; each bar shifts only its own later content); `excess stays in and is diagnosed against its own bar`; `too few destination measures fail the whole operation` (caret in bar 3 of 4 bars, 2 slices: `ok === false`, code `too-few-measures`, song deep-equal to before, `bars.length === 4`); `no bar is created on failure or success`.
+- [x] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `expected true to be false`.
+- [x] **Step 3: Implement** the check up front in `insertPayload` (count destination measures before any mutation) and the per-slice loop.
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts`; `feat: multi-measure paste maps onto existing measures or fails`.
 
 ### Task 14: Replace paste into a content selection
 **Files:** Modify `app/src/ops.ts`, `app/src/state.ts` (`paste` with anchor), `app/src/clipboard.ts` (remove `putSlice`, `overlay`, `takeSlice` after the callers move). Test `app/src/ops.test.ts`. Spec: Paste into a content selection: replace content.
