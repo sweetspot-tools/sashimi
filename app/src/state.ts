@@ -1,5 +1,5 @@
 import { Slice, putSlice, takeSlice } from "./clipboard";
-import { Piece, assemble, blocks, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
+import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, voiceTicks } from "./model";
 
@@ -373,6 +373,15 @@ export function detachSection(i = sectionIndex()) { const b = sections(snap)[i];
 /** Ripetizione in cui si trova il cursore, se c'è: si legge ma si modifica dall'originale. */
 export const lockedHere = (bar = st.cur.bar) => isRepeat(snap, bar);
 export const linkSections = () => edit("Collega sezioni uguali", () => linkTwins(st.song, snap));
+/** Trasforma le battute selezionate in una sezione. Una selezione che è già una sezione intera la rinomina. */
+export function makeSection(name: string) {
+  name = name.trim();
+  if (!name) return;
+  const a = Math.min(st.cur.bar, st.anchor?.bar ?? st.cur.bar), z = Math.max(st.cur.bar, st.anchor?.bar ?? st.cur.bar);
+  const i = sections(snap).findIndex(x => x.from === a && x.to === z && x.name);
+  if (i >= 0) return renameSection(name, i);
+  edit("Trasforma in sezione", () => carve(st.song, a, z, name));
+}
 export function renameSection(name: string, i = sectionIndex()) {
   const b = sections(snap)[i];
   // il nome è della sezione: cambia in tutte le occorrenze

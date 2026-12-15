@@ -10,8 +10,8 @@ const barItems = (many: boolean): Item[] => ["insBar", "insBarAfter", "delBar", 
 export const MENU = {
   note: (many: boolean): Item[] => ["cut", "copy", "copyAll", "paste", "delNote", "-",
     { sub: "Durata", items: ids("Durata") }, { sub: "Nota", items: ids("Nota") }, { sub: "Tecniche", items: ids("Tecniche") }, { sub: "Dinamica", items: ids("Dinamica") }, "-",
-    "chord", "text", "-", "insBeat", "delBeat", { sub: "Battuta", items: barItems(many) }],
-  bar: (many: boolean): Item[] => ["cut", "copy", "copyAll", "paste", "-", ...barItems(many)],
+    "chord", "text", "mkSection", "-", "insBeat", "delBeat", { sub: "Battuta", items: barItems(many) }],
+  bar: (many: boolean): Item[] => ["cut", "copy", "copyAll", "paste", "-", "mkSection", ...barItems(many)],
   track: (): Item[] => ["trackSettings", "-", "muteTrack", "soloTrack", "showTrack", "-", "dupTrack", "trackUp", "trackDown", "-", "newTrack", "delTrack"],
   section: (): Item[] => ["selSection", "copy", "copyAll", "-", "loopSection", "-", "dupSection", "varSection", "detachSection", "arrange", "-", "renSection", "rmSection", "delSection"],
 };

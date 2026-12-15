@@ -133,6 +133,7 @@ add("Testo",
 const section = () => sections(S.snap)[S.sectionIndex()];
 add("Sezione",
   { id: "arrange", label: "Montaggio della canzone…", key: "Ctrl+Shift+m", run: () => openArrange(), words: "sezioni struttura ordine blocchi arrangiamento" },
+  { id: "mkSection", label: "Trasforma in sezione…", words: "selezione area crea strofa ritornello", run: () => form("Trasforma in sezione", [{ id: "t", label: "Nome", value: "" }], v => S.makeSection(v.t), "Crea") },
   { id: "selSection", label: "Seleziona sezione", run: () => S.selectBars(...S.sectionAt()) },
   { id: "dupSection", label: "Duplica sezione, collegata", run: () => S.addSection(), words: "riusa ripeti occorrenza" },
   { id: "varSection", label: "Duplica come variazione", run: () => S.addSection(undefined, undefined, true), words: "copia indipendente" },

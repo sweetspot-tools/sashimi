@@ -131,6 +131,15 @@ export function nextName(song: Song, name = "Inizio") {
   let n = 2; while (names.has(`${stem} ${n}`)) n++;
   return `${stem} ${n}`;
 }
+/** Fa delle battute da..a una sezione sola con il nome dato. Il resto della sezione che le conteneva prende un nome nuovo, «Strofa» diventa «Strofa 2». */
+export function carve(song: Song, from: number, to: number, name: string) {
+  const list = blocks(song), last = list.find(x => to >= x.from && to <= x.to)!, exact = list.some(x => x.from === from && x.to === to);
+  if (!exact) for (let i = from; i <= to; i++) { delete song.bars[i].link; if (i > from) delete song.bars[i].section; }
+  song.bars[from].section = name;
+  const rest = song.bars[to + 1];
+  if (rest && !rest.section) rest.section = nextName(song, last.name);
+}
+
 /** Battute che ripetono una sezione già comparsa prima: si leggono, ma si modificano dall'originale. */
 const reps = new WeakMap<object, (Block | null)[]>();
 export function isRepeat(song: Song, bar: number): Block | null {
