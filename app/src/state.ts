@@ -489,6 +489,16 @@ export function moveSection(i: number, to: number) {
   const list: Piece[] = [...sections(snap)], [x] = list.splice(i, 1), at = to > i ? to - 1 : to;
   if (at !== i) { list.splice(at, 0, x); arrange("Sposta sezione", list, at); }
 }
+/** Scambia di posto due occorrenze. Ogni sezione tiene la velocità d'ingresso che aveva; due occorrenze uguali non cambiano nulla. */
+export function swapSections(i: number, j: number) {
+  const list: Piece[] = [...sections(snap)];
+  if (i === j || !list[i] || !list[j]) return;
+  // due occorrenze della stessa sezione collegata hanno la stessa musica: scambiarle cambia qualcosa solo se la velocità d'ingresso è diversa
+  const speed = (bar: number) => { for (let k = bar; k >= 0; k--) { const t = st.song.bars[k].tempo; if (t) return t; } return 120; };
+  if (list[i].link && list[i].link === list[j].link && speed(list[i].from) === speed(list[j].from)) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  arrange("Scambia sezioni", list, j);
+}
 /** Aggiunge un'occorrenza collegata della sezione `i`, o una variazione indipendente, nella posizione `to`. */
 export function addSection(i = sectionIndex(), to = i + 1, variation = false) {
   const list: Piece[] = [...sections(snap)];

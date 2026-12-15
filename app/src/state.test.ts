@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat, demoSong } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -354,5 +354,49 @@ describe("structural blocks in the editor", () => {
     const before = JSON.stringify(st.song);
     paste();
     expect(JSON.stringify(st.song)).toBe(before);
+  });
+});
+
+describe("swap sections", () => {
+  beforeEach(() => reset(three()));
+  const names = () => sections(snap).map(x => x.name);
+  it("swapping sections 0 and 2 exchanges their bars in every track", () => {
+    swapSections(0, 2);
+    expect(names()).toEqual(["C", "B", "A"]);
+    expect(st.song.tracks[0].bars[0][0][0].notes[0]).toMatchObject({ s: 4, f: 4 });
+    expect(st.song.tracks[0].bars[4][0][0].notes[0]).toMatchObject({ s: 0, f: 0 });
+  });
+  it("every track follows, not only the current one", () => {
+    reset((() => { const s = three(); s.tracks.push(structuredClone(s.tracks[0])); s.tracks[1].bars.forEach((c, i) => { c[0][0].notes[0].f = 20 + i; }); return s; })());
+    swapSections(0, 2);
+    expect(st.song.tracks[1].bars[0][0][0].notes[0].f).toBe(24);
+    expect(st.song.tracks[1].bars[4][0][0].notes[0].f).toBe(20);
+  });
+  it("swapping two occurrences of one linked section is a no-op without an undo record", () => {
+    addSection(0, 1);
+    const before = JSON.stringify(st.song), n = st.undo.length;
+    swapSections(0, 1);
+    expect(JSON.stringify(st.song)).toBe(before);
+    expect(st.undo.length).toBe(n);
+  });
+  it("each section keeps its own entry tempo", () => {
+    st.song.bars[0].tempo = 100; st.song.bars[2].tempo = 140; refresh(true);
+    swapSections(0, 1);
+    expect(names()).toEqual(["B", "A", "C"]);
+    expect(st.song.bars[0].tempo).toBe(140);
+    expect(st.song.bars[2].tempo).toBe(100);
+  });
+  it("is one undo record and undo restores the order", () => {
+    const n = st.undo.length;
+    swapSections(0, 2);
+    expect(st.undo.length).toBe(n + 1);
+    undo();
+    expect(names()).toEqual(["A", "B", "C"]);
+  });
+  it("a bad index changes nothing", () => {
+    const n = st.undo.length;
+    swapSections(0, 9); swapSections(1, 1);
+    expect(st.undo.length).toBe(n);
+    expect(names()).toEqual(["A", "B", "C"]);
   });
 });
