@@ -160,13 +160,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/clipboard.ts app/src/clipboard.test.ts app/src/model.ts app/src/snapshot.ts app/src/render.ts`; `feat: deterministic paste destination mapping that preserves pitch`.
 
 ### Task 11: Insert paste in one measure, overflow kept and diagnosed
+**Evidence:** commit 5107b7e
 **Files:** Modify `app/src/ops.ts`, `app/src/state.ts` (`paste`), `app/src/commands.ts`. Test `app/src/ops.test.ts`. Spec: Paste without a selection: insert content.
 **Interfaces:** Consumes `Payload`, `mapDestination`. Produces `insertPayload(song: Song, p: Payload, at: Pos, tracks: number[]): OpResult` (caret in the result) and `overflow(song: Song): Diagnostic[]` (code `overflow`, voice ticks above `barTicks`).
-- [ ] **Step 1: Write the failing tests**: `insert after the caret pushes later content forward` (bar0 `[q q q q]`, payload one quarter, caret on beat 1: bar0 is `[q q P q q]`, length 5, `bars.length` unchanged, bar1 identical); `overflow stays in the measure and is diagnosed` (same case: diagnostic `{code: "overflow", bar: 0, track: 0}`, no beat moved to bar1); `no structural measure and no other track shifted` (2 tracks, scope `[0]`: track 1 deep-equal before and after); `caret lands immediately after the payload` (`caret.beat === 3`); `a payload that fits leaves no diagnostic` (`[q q h]` insert one quarter at the end gives no overflow when the bar had room).
-- [ ] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `insertPayload is not a function`.
-- [ ] **Step 3: Implement** `insertPayload` and `overflow`; in `state.ts` `paste()` becomes `runPrepared` over `insertPayload` when `anchor` is null, and no longer calls `addBar` or advances `bar`. Playback skip/clip of excess stays with Spec 001 and is not planned here.
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts app/src/commands.ts`; `feat: insert paste without reflow or new measures`.
+- [x] **Step 1: Write the failing tests**: `insert after the caret pushes later content forward` (bar0 `[q q q q]`, payload one quarter, caret on beat 1: bar0 is `[q q P q q]`, length 5, `bars.length` unchanged, bar1 identical); `overflow stays in the measure and is diagnosed` (same case: diagnostic `{code: "overflow", bar: 0, track: 0}`, no beat moved to bar1); `no structural measure and no other track shifted` (2 tracks, scope `[0]`: track 1 deep-equal before and after); `caret lands immediately after the payload` (`caret.beat === 3`); `a payload that fits leaves no diagnostic` (`[q q h]` insert one quarter at the end gives no overflow when the bar had room).
+- [x] **Step 2: Run** `pnpm --dir app test ops.test.ts`; expected FAIL: `insertPayload is not a function`.
+- [x] **Step 3: Implement** `insertPayload` and `overflow`; in `state.ts` `paste()` becomes `runPrepared` over `insertPayload` when `anchor` is null, and no longer calls `addBar` or advances `bar`. Playback skip/clip of excess stays with Spec 001 and is not planned here.
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/ops.ts app/src/ops.test.ts app/src/state.ts app/src/commands.ts`; `feat: insert paste without reflow or new measures`.
 
 ### Task 12: One common insertion span across voices and tracks
 **Files:** Modify `app/src/ops.ts`. Test `app/src/ops.test.ts`. Spec: Destination mapping (common span); acceptance "preserving alignment through one common insertion span".
