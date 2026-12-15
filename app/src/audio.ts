@@ -46,10 +46,12 @@ export class Player {
   /** Il cambio di alternativa in attesa del suo punto sicuro, e perché aspetta. */
   queued: { groupId: string; altId: string; reason: string } | null = null;
   /** Chiamata quando il lettore arriva al punto del cambio: chi la riceve attiva l'alternativa e `song()` ne restituisce la vista. */
-  onSwitch: (groupId: string, altId: string) => void = () => {};
+  onSwitch: (groupId: string, altId: string) => boolean | void = () => {};
   /** Il brano di destinazione e l'ambito per un cambio. Senza, il cambio vale per tutto il brano e non ne cambia la struttura. */
   plan: (groupId: string, altId: string) => SwitchPlan | null = () => null;
   private pending: Pending | null = null;
+  /** Le identità delle battute del brano da cui viene `seq`: gli indici di `seq` si leggono su di loro, anche se il brano è stato modificato dopo. */
+  private seqIds: string[] = [];
   private queue: Sound[] = [];
   private seq: Occurrence[] = [];
   private next = 0;
@@ -178,7 +180,7 @@ export class Player {
   private arm(groupId: string, altId: string) {
     const song = this.song(), plan = this.plan(groupId, altId) ?? { target: song, scope: { fromBar: 0, toBar: song.bars.length - 1 } };
     const target = performance_(plan.target), name = (s: Song) => s.bars.map((b, i) => b.id ?? `#${i}`);
-    const ids: BarIds = { current: name(song), target: name(plan.target) };
+    const ids: BarIds = { current: this.seqIds, target: name(plan.target) };
     const structural = !sameShape(this.seq, target, ids);
     // `next` è la prima occorrenza non ancora mandata al motore: le precedenti non si possono più cambiare
     // in un ciclo il punto si cerca dentro il ciclo; se non c'è più nulla davanti, al giro dopo: `ahead` torna all'inizio del ciclo
@@ -192,8 +194,10 @@ export class Player {
   private cross() {
     const p = this.pending!, old = this.seq;
     this.pending = null; this.queued = null;
-    this.onSwitch(p.groupId, p.altId);
-    this.seq = performance_(this.song());
+    if (this.onSwitch(p.groupId, p.altId) === false) return; // rifiutato: il brano non è cambiato, si prosegue com'era
+    const now = this.song();
+    this.seq = performance_(now);
+    this.seqIds = now.bars.map((b, i) => b.id ?? `#${i}`);
     this.range = this.rangeOf(this.seq);
     const at = targetIndex(old, this.seq, p.scope, p.anchor, p.ids);
     this.next = at >= 0 ? at : this.next;
@@ -204,6 +208,7 @@ export class Player {
     this.halt();
     const run = ++this.run, song = this.song();
     this.seq = performance_(song);
+    this.seqIds = song.bars.map((b, i) => b.id ?? `#${i}`);
     this.range = this.rangeOf(this.seq);
     if (this.loop && (bar < this.loop[0] || bar > this.loop[1])) { bar = this.loop[0]; tick = 0; }
     this.next = Math.max(this.range[0], this.seq.findIndex((o, i) => i >= this.range[0] && o.bar === bar));

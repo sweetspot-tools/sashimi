@@ -8,6 +8,7 @@ import { blank, changeLibrary, library, put, readLibrary, reason } from "./libra
 import { player } from "./player";
 import { resetSession } from "./savefile";
 import { docKey, recovery } from "./recoverysession";
+import { exportSource } from "./experiments/exportSource";
 
 const open = (title: string, body: string, ok: string) => {
   const d = document.getElementById("dialog") as HTMLDialogElement;
@@ -93,7 +94,7 @@ export async function saveTemplateDialog() {
     const name = get("name").value.trim();
     if (!name) return;
     try {
-      await changeLibrary(l => put(l.templates, { name, song: blank(st.song, get("structure").checked) }));
+      await changeLibrary(l => put(l.templates, { name, song: blank(exportSource(), get("structure").checked) }));
       d.close();
       st.hint = `Preset «${name}» salvato: lo trovi in File › Nuovo`;
       S.refresh();

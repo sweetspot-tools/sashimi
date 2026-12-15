@@ -160,6 +160,7 @@ export function edit(label: string, fn: () => void): void {
       st.song = restore(before, st.song); st.cur = cur; st.anchor = anchor; st.structural = structural; sync(); clamp(); refresh(true);
       if ("error" in routed) { st.hint = rejected = routed.error; return refresh(); }
       const g = ex.exp.groups.find(x => x.id === routed.groupId)!, where = summary(before, routed.scope);
+      rejected = "La modifica aspetta la conferma: l'esperimento va esteso"; // chi chiama non deve crederla riuscita
       return ask("Estendi l'esperimento", `La modifica cambia la durata o la sincronia: l'esperimento «${g.name}» va esteso a ${where.text}. Annullando, nulla cambia.`, "Estendi e applica", () => {
         expanding = true;
         try { edit(label, fn); } finally { expanding = false; }

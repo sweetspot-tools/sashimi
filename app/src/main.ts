@@ -284,7 +284,7 @@ player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs 
 player.onError = message => { st.hint = message; S.refresh(); };
 player.onStop = () => { st.play = null; playBar = -1; S.refresh(); };
 player.plan = switchPlan;
-player.onSwitch = (groupId, altId) => { if (!applySwitch(groupId, altId)) S.refresh(); };
+player.onSwitch = (groupId, altId) => { const ok = applySwitch(groupId, altId); if (!ok) S.refresh(); return ok; };
 
 function pick(e: MouseEvent) {
   const at = view.hit(e.clientX, e.clientY);

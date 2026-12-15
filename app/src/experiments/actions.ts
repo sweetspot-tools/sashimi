@@ -44,7 +44,7 @@ export function newExperiment(): void {
 
 export function stepExperiment(dir: 1 | -1): void {
   const g = groupHere();
-  if (g && g.alternatives.length) switchTo(g.id, step(ex.exp, g.id, dir));
+  if (g && g.alternatives.length) switchTo(g.id, step(ex.exp, g.id, dir, player.queued?.groupId === g.id ? player.queued.altId : undefined));
 }
 
 /** Sceglie l'alternativa da un elenco, per chi non usa il selettore. */

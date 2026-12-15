@@ -140,4 +140,27 @@ describe("queued switching", () => {
     await run(8);
     expect(switched.map(x => x.a)).toEqual(["a"]);
   });
+
+  it("a refused switch does not move the player: the old sequence goes on", async () => {
+    const target = structuredClone(song), nb = structuredClone(song.bars[1]); // una battuta in più davanti all'ambito: i numeri del brano di destinazione scalano
+    nb.id = "x-front"; target.bars.splice(1, 0, nb); target.tracks[0].bars.splice(1, 0, structuredClone(song.tracks[0].bars[1]));
+    p.plan = () => ({ target, scope });
+    p.onSwitch = (g, a) => { switched.push({ g, a, next: internals().next }); return false; }; // la combinazione non è più compatibile
+    await start();
+    await run(10.5);
+    p.queueSwitch("g", "a");
+    await run(10);
+    expect(switched).toHaveLength(1);
+    expect(bars).toEqual(performance_(song).map(o => o.bar).slice(0, bars.length));
+  });
+
+  it("anchors read the song the sequence came from, not one edited since", async () => {
+    await start();
+    await run(1);
+    const edited = structuredClone(song); // una battuta nuova in testa, durante la riproduzione
+    const b = structuredClone(edited.bars[0]); b.id = "x-head"; edited.bars.unshift(b); edited.tracks[0].bars.unshift(structuredClone(edited.tracks[0].bars[0]));
+    song = edited;
+    p.queueSwitch("g", "a"); // il brano di destinazione è quello modificato: non coincide con la sequenza che suona
+    expect(p.queued!.reason).not.toBe("");
+  });
 });

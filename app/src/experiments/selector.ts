@@ -45,11 +45,11 @@ export function selectorItems(exp: Experiments, groupId: string, queued: string 
   ];
 }
 
-/** L'alternativa successiva (o precedente), a giro: A, B, Originale, A. Senza alternative resta l'Originale. */
-export function step(exp: Experiments, groupId: string, dir: 1 | -1): string {
+/** L'alternativa successiva (o precedente), a giro: A, B, Originale, A. Parte da `from` se c'è un cambio in coda. Senza alternative resta l'Originale. */
+export function step(exp: Experiments, groupId: string, dir: 1 | -1, from?: string): string {
   const g = exp.groups.find(x => x.id === groupId);
   if (!g) return "original";
-  const ring = [...g.alternatives.map(a => a.id), "original"], at = ring.indexOf(g.active);
+  const ring = [...g.alternatives.map(a => a.id), "original"], at = ring.indexOf(from && ring.includes(from) ? from : g.active);
   return ring[(at + dir + ring.length) % ring.length];
 }
 

@@ -44,7 +44,7 @@ export const recovery = {
   reset() { tracker = newTracker(); },
   /** Cattura subito lo stato attuale, senza aspettare l'intervallo. */
   async captureNow(io: RecoveryIo = defaultIo()): Promise<boolean> {
-    try { await io.capture(docKey(), serializeScore(st.song), st.song.opaque ?? []); captured(tracker, Date.now()); return true; } catch (e) { console.warn(e); return false; }
+    try { const source = exportSource(); await io.capture(docKey(), serializeScore(source), source.opaque ?? []); captured(tracker, Date.now()); return true; } catch (e) { console.warn(e); return false; }
   },
   /** Un salvataggio verificato: gli stati restano finché il documento non si chiude. */
   async saved(key: string, io: RecoveryIo = defaultIo()) { tracker.changedSince = null; try { await io.saved(key); } catch (e) { console.warn(e); } },
