@@ -102,13 +102,14 @@ Prototype model: one shared measure grid (`Song.bars`) for all tracks, so there 
 - [x] **Step 5: Commit** `git add app/src/engine.ts app/src/engine.test.ts app/src/state.ts`; `feat: command engine with revisions and impact policy`.
 
 ### Task 5: Typed selection and track scope
+**Evidence:** commit 6a93b7b
 **Files:** Create `app/src/selection.ts`, `app/src/selection.test.ts`. Modify `app/src/state.ts` (`selection()` stays as the beat list; add `typedSelection()`). Spec: Selection model (musical level, time extent, track scope, escalation).
 **Interfaces:** Produces `type Level = "note" | "beat" | "voice" | "track-measure" | "range" | "measure" | "section" | "track" | "group" | "score"`, `interface Time { bar: number; tick: number }`, `type TrackScope = { kind: "current" } | { kind: "tracks"; tracks: number[] } | { kind: "group" } | { kind: "all" }`, `interface Selection { level: Level; from: Time; to: Time; scope: TrackScope }`, `resolveScope(song: Song, scope: TrackScope, current: number): number[]`, `escalate(sel: Selection): Selection`, `reduce(sel: Selection): Selection`, `selectStructuralMeasure(from: number, to: number, scope: TrackScope): Selection`.
-- [ ] **Step 1: Write the failing tests**: `resolveScope`: current gives `[1]` for current 1; tracks `[0,2]` stays; group and all give `[0..n-1]` (single group in the prototype). `selecting every beat of a bar stays level "range"` (4 quarters, `from {0,0}` to `{0,80640}`, level `"range"`). `escalate never returns "measure"` over 10 repeated calls from `"note"`. `selectStructuralMeasure(2,2).level === "measure"`. `reduce(escalate(x))` returns `x.level` for note to track-measure. Same range under scope `current` and `all` has equal `from` and `to`.
-- [ ] **Step 2: Run** `pnpm --dir app test selection.test.ts`; expected FAIL: module not found.
-- [ ] **Step 3: Implement** the signatures in `selection.ts`; `typedSelection(): Selection` in `state.ts` derives level `"note"` (no anchor, a note under the caret), `"beat"` or `"range"` from `st.cur`/`st.anchor` and never `"measure"`. Add commands `selExpand` and `selReduce` and `selStructural` ("Seleziona battuta strutturale") in `commands.ts`; existing `selectBar` keeps meaning "range".
-- [ ] **Step 4: Run** the same command; expected PASS.
-- [ ] **Step 5: Commit** `git add app/src/selection.ts app/src/selection.test.ts app/src/state.ts app/src/commands.ts`; `feat: typed selections with explicit structural level`.
+- [x] **Step 1: Write the failing tests**: `resolveScope`: current gives `[1]` for current 1; tracks `[0,2]` stays; group and all give `[0..n-1]` (single group in the prototype). `selecting every beat of a bar stays level "range"` (4 quarters, `from {0,0}` to `{0,80640}`, level `"range"`). `escalate never returns "measure"` over 10 repeated calls from `"note"`. `selectStructuralMeasure(2,2).level === "measure"`. `reduce(escalate(x))` returns `x.level` for note to track-measure. Same range under scope `current` and `all` has equal `from` and `to`.
+- [x] **Step 2: Run** `pnpm --dir app test selection.test.ts`; expected FAIL: module not found.
+- [x] **Step 3: Implement** the signatures in `selection.ts`; `typedSelection(): Selection` in `state.ts` derives level `"note"` (no anchor, a note under the caret), `"beat"` or `"range"` from `st.cur`/`st.anchor` and never `"measure"`. Add commands `selExpand` and `selReduce` and `selStructural` ("Seleziona battuta strutturale") in `commands.ts`; existing `selectBar` keeps meaning "range".
+- [x] **Step 4: Run** the same command; expected PASS.
+- [x] **Step 5: Commit** `git add app/src/selection.ts app/src/selection.test.ts app/src/state.ts app/src/commands.ts`; `feat: typed selections with explicit structural level`.
 
 ### Task 6: Atomic groups, crossing notes and ties
 **Files:** Modify `app/src/selection.ts`, `app/src/ops.ts` (create), tests in `app/src/ops.test.ts`. Spec: Partial intersections.
