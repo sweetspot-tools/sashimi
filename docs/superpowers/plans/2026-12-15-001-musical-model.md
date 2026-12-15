@@ -39,21 +39,21 @@
 
 | Spec area | State | Evidence |
 | --- | --- | --- |
-| Rational musical time | not started | `model.ts:Q`, `beatTicks`, `voiceTicks` use integer ticks with `Math.round` |
-| Tuplet ratio, grace, ties in data | partial | `model.ts:Beat.tup`, `Beat.grace` (fret only), `Note.tie`; no notated vs performed grace time |
-| Structure groups | not started | `Song.bars` is one global bar grid shared by all tracks |
-| Global sections, linked instances | partial | `sections.ts:blocks/sections/propagate`, `Bar.section`, `Bar.link`; content is copied, not a shared definition |
-| Arrangement ops (move, linked dup, variation, delete, detach) | partial | `state.ts:moveSection/addSection/removeSection/detachSection`, `sections.ts:assemble`; no swap, selective detach, provenance, frozen |
-| Frozen sections | not started | no `frozen` anywhere in `app/src` |
-| Repeats and endings expansion | partial | `audio.ts:performance_`, `model.ts:setRepeat`; no reverse mapping, no diagnostics |
-| Measure kinds, pickup, validity | partial | `render.ts` over/under marker, `audio.ts:scheduleBar` clamps to `barTicks`; no kinds, no diagnostics |
-| Pitch and fingering | partial | `model.ts:midiOf`, `state.ts:place/repitch/shiftString/setFret`, `track.ts:remap` with preview; no transposition, range, diagnostics |
-| Global tempo map | partial | `Bar.tempo`, tempo lookup in `performance_`; not segment/offset addressed |
-| Sync anchors and mismatch | not started | none |
-| Compiler, clock times, markers | partial | `audio.ts:Occurrence{bar,start,dur,spq}` only |
-| Diagnostics catalogue | not started | only strings in `render.ts` warnings |
-| Atomic undoable edits | partial | `state.ts:edit` (snapshot undo, atomic propagate); no semantic op log |
-| Native save of invalid state | not started | `commands.ts` `save` is `soon` |
+| Rational musical time | done | `model.ts:Q`, `beatTicks`, `voiceTicks` use integer ticks with `Math.round` |
+| Tuplet ratio, grace, ties in data | done | `model.ts:Beat.tup`, `Beat.grace` (fret only), `Note.tie`; no notated vs performed grace time |
+| Structure groups | done | `Song.bars` is one global bar grid shared by all tracks |
+| Global sections, linked instances | done | `sections.ts:blocks/sections/propagate`, `Bar.section`, `Bar.link`; content is copied, not a shared definition |
+| Arrangement ops (move, linked dup, variation, delete, detach) | done | `state.ts:moveSection/addSection/removeSection/detachSection`, `sections.ts:assemble`; no swap, selective detach, provenance, frozen |
+| Frozen sections | done | no `frozen` anywhere in `app/src` |
+| Repeats and endings expansion | done | `audio.ts:performance_`, `model.ts:setRepeat`; no reverse mapping, no diagnostics |
+| Measure kinds, pickup, validity | done | `render.ts` over/under marker, `audio.ts:scheduleBar` clamps to `barTicks`; no kinds, no diagnostics |
+| Pitch and fingering | done | `model.ts:midiOf`, `state.ts:place/repitch/shiftString/setFret`, `track.ts:remap` with preview; no transposition, range, diagnostics |
+| Global tempo map | done | `Bar.tempo`, tempo lookup in `performance_`; not segment/offset addressed |
+| Sync anchors and mismatch | done | none |
+| Compiler, clock times, markers | done | `audio.ts:Occurrence{bar,start,dur,spq}` only |
+| Diagnostics catalogue | done | only strings in `render.ts` warnings |
+| Atomic undoable edits | done | `state.ts:edit` (snapshot undo, atomic propagate); no semantic op log |
+| Native save of invalid state | done | `commands.ts` `save` is `soon` |
 
 ---
 
