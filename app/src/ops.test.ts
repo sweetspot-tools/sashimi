@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { Payload, copyPayload } from "./clipboard";
-import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan } from "./ops";
+import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan, replaceWithPayload } from "./ops";
 import { newTrack } from "./model";
 import { Selection, expandAtomic } from "./selection";
 
@@ -301,5 +301,90 @@ describe("multi-measure insert paste", () => {
     expect(s.tracks[0].bars[0][0]).toHaveLength(6);
     expect(s.tracks[0].bars[1][0]).toHaveLength(6);
     expect(s.tracks[0].bars[1][0][0].notes[0]?.f).toBe(8);
+  });
+});
+
+describe("replace paste into a content selection", () => {
+  const four = () => [bt(4, "6/0"), bt(4, "5/0"), bt(4, "4/0"), bt(4, "3/0")];
+  const pl = (...beats: Beat[]): Payload => {
+    let at = 0;
+    const placed = beats.map(b => { const x = { at, beat: b }; at += ticks([b]); return x; });
+    return { kind: "fragment", span: at, parts: [{ track: { ...newTrack("electric", "x", 1, "#000"), bars: [] }, voices: [placed] }] };
+  };
+  const sel = (from: number, to: number, bar = 0, toBar = bar): Selection => ({ level: "range", from: { bar, tick: from }, to: { bar: toBar, tick: to }, scope: { kind: "current" } });
+  const starts = (v: Beat[]) => { let t = 0; return v.map(b => { const x = t; t += ticks([b]); return x; }); };
+  it("a shorter payload leaves empty time, not rests", () => {
+    const s = songOf([[[four()]]]);
+    const r = replaceWithPayload(s, pl(bt(8, "1/9")), sel(20160, 60480));
+    expect(r.ok).toBe(true);
+    const v = s.tracks[0].bars[0][0];
+    expect(v[0].notes[0].s).toBe(5);
+    expect(v[1].notes[0]).toMatchObject({ s: 0, f: 9 });
+    expect(v[1].d).toBe(8);
+    expect(ticks(v.slice(2, -1))).toBe(30240);
+    expect(v.slice(2, -1).every(b => b.notes.length === 0 && b.rest === undefined)).toBe(true);
+    expect(starts(v)[v.length - 1]).toBe(60480);
+    expect(ticks(v)).toBe(80640);
+    expect(r.ok && r.diagnostics).toEqual([]);
+  });
+  it("a longer payload keeps the excess in the bar and diagnoses it", () => {
+    const s = songOf([[[four()], [four()]]]);
+    const r = replaceWithPayload(s, pl(bt(4, "1/1"), bt(4, "1/2"), bt(4, "1/3")), sel(20160, 60480));
+    const v = s.tracks[0].bars[0][0];
+    expect(v.map(b => b.notes[0]?.f)).toEqual([0, 1, 2, 3, 0]);
+    expect(v).toHaveLength(5);
+    expect(v[4].notes[0].s).toBe(2);
+    expect(r.ok && r.diagnostics).toContainEqual(expect.objectContaining({ code: "overflow", bar: 0, track: 0 }));
+    expect(s.bars).toHaveLength(2);
+    expect(ticks(s.tracks[0].bars[1][0])).toBe(80640);
+  });
+  it("unselected content keeps its order and position", () => {
+    const s = songOf([[[four()]]]);
+    replaceWithPayload(s, pl(bt(4, "1/1")), sel(20160, 40320));
+    const v = s.tracks[0].bars[0][0];
+    expect(v.map(b => b.notes[0]?.s)).toEqual([5, 0, 3, 2]);
+  });
+  it("never deletes bars or section markers", () => {
+    const s = songOf([[[four()], [four()]]]);
+    s.bars[1].section = "B";
+    const bars = JSON.stringify(s.bars);
+    replaceWithPayload(s, pl(bt(4)), sel(0, 80640, 0, 1));
+    expect(JSON.stringify(s.bars)).toBe(bars);
+    expect(s.tracks[0].bars).toHaveLength(2);
+  });
+  it("a block payload into a content selection fails and changes nothing", () => {
+    const s = songOf([[[four()], [four()]]]), before = JSON.stringify(s);
+    const r = replaceWithPayload(s, { kind: "block", bars: [{ ts: [4, 4], key: 0 }], parts: [] }, sel(0, 20160));
+    expect(r.ok).toBe(false);
+    expect(r.diagnostics[0].code).toBe("incompatible");
+    expect(JSON.stringify(s)).toBe(before);
+  });
+  it("a failing mapping or too few measures changes nothing", () => {
+    const s = songOf([[[four()], [four()]]]), before = JSON.stringify(s);
+    const p = { ...pl(bt(4)), bounds: [20160, 40320] } as Payload;
+    const r = replaceWithPayload(s, p, sel(0, 20160, 1));
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(s)).toBe(before);
+  });
+  it("the caret lands after the pasted payload", () => {
+    const s = songOf([[[four()]]]);
+    const r = replaceWithPayload(s, pl(bt(4, "1/1"), bt(4, "1/2")), sel(20160, 40320));
+    expect(r.ok && r.caret).toEqual({ bar: 0, voice: 0, beat: 3 });
+  });
+  it("a selection that starts inside a beat splits it and keeps the part before", () => {
+    const s = songOf([[[four()]]]);
+    replaceWithPayload(s, pl(bt(8, "1/9")), sel(30240, 60480));
+    const v = s.tracks[0].bars[0][0];
+    expect(starts(v).includes(30240)).toBe(true);
+    expect(ticks(v)).toBe(80640);
+  });
+  it("only the selected voice is replaced when a voice is given", () => {
+    const s = songOf([[[four(), four()]]]);
+    const p = pl(bt(4, "1/9"));
+    if (p.kind === "fragment") p.parts[0].voices = [[], p.parts[0].voices[0]];
+    replaceWithPayload(s, p, sel(0, 20160), { voice: 1 });
+    expect(s.tracks[0].bars[0][0].map(b => b.notes[0]?.s)).toEqual([5, 4, 3, 2]);
+    expect(s.tracks[0].bars[0][1][0].notes[0]).toMatchObject({ s: 0, f: 9 });
+    expect(s.tracks[0].bars[0][1]).toHaveLength(4);
   });
 });

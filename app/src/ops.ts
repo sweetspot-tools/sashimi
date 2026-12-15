@@ -1,13 +1,14 @@
 // Operazioni pure sul brano: modificano `song` sul posto e restituiscono l'esito. Chi le chiama le avvolge in `edit()`.
 import { Diagnostic, OpResult } from "./engine";
-import { Payload, Placed, figures, mapDestination, realize } from "./clipboard";
+import { Part, Payload, Placed, figures, mapDestination, realize } from "./clipboard";
 import { Beat, Song, barTicks, beatTicks, voiceTicks } from "./model";
 import type { Pos } from "./engine";
+import { Selection, resolveScope } from "./selection";
 import type { Time } from "./selection";
 
 const EPS = 2;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
-const fail = (code: string, message: string): OpResult => ({ ok: false, diagnostics: [{ code, message } as Diagnostic] });
+const fail = (code: string, message: string): { ok: false; diagnostics: Diagnostic[] } => ({ ok: false, diagnostics: [{ code, message } as Diagnostic] });
 const empty = (b: Beat): Beat => ({ d: b.d, ...(b.dots ? { dots: b.dots } : {}), ...(b.tup ? { tup: b.tup } : {}), notes: [] });
 
 /** Svuota [lo, hi) di una voce. Il tempo non cambia; un movimento che comincia prima si accorcia e non ricomincia dopo. */
@@ -128,41 +129,69 @@ const indexAt = (v: Beat[], t: number): number => { let at = 0, i = 0; for (cons
  * Le altre tracce dell'ambito si allineano sul tempo della traccia di riferimento (`ref`, di norma la prima).
  */
 export function insertPayload(song: Song, p: Payload, at: Pos, tracks: number[], ref = tracks[0]): OpResult {
+  const prep = prepare(song, p, at.bar, tracks);
+  if (!prep.ok) return prep;
+  const refIndex = song.tracks[ref] ? ref : tracks[0];
+  const refVoice = song.tracks[refIndex].bars[at.bar][at.voice] ?? [];
+  const t0 = voiceTicks(refVoice.slice(0, Math.min(refVoice.length, at.beat + 1)));
+  const caret = place(song, prep, at.bar, t0, at.voice, refIndex, () => 0) ?? { bar: at.bar, voice: at.voice, beat: at.beat + 1 };
+  return { ok: true, caret, diagnostics: [...prep.diagnostics, ...overflowIn(song, at.bar, at.bar + prep.cuts.length - 2, tracks)] };
+}
+
+/** Tutto ciò che si può controllare prima di toccare il brano: il tipo, la mappatura, le battute che servono. */
+interface Prepared_ { ok: true; cuts: number[]; plans: { ti: number; part: Part }[]; diagnostics: Diagnostic[]; tracks: number[] }
+function prepare(song: Song, p: Payload, bar: number, tracks: number[]): Prepared_ | { ok: false; diagnostics: Diagnostic[] } {
   if (p.kind !== "fragment" && p.kind !== "track-measure") return fail("incompatible", "Questo contenuto non si inserisce: serve un comando strutturale");
-  if (at.bar < 0 || at.bar >= song.bars.length) return fail("RANGE_INVALID", "La battuta non esiste");
+  if (bar < 0 || bar >= song.bars.length) return fail("RANGE_INVALID", "La battuta non esiste");
   const map = mapDestination(song, p, { tracks }, tracks);
   if (!map.ok) return map;
-  // ogni fetta va su una battuta che esiste già: si controlla prima di toccare qualcosa, e non nasce mai una battuta
+  // ogni fetta va su una battuta che esiste già: non nasce mai una battuta
   const cuts = [0, ...(p.bounds ?? []), Infinity];
-  if (at.bar + cuts.length - 1 > song.bars.length) return fail("too-few-measures", `Il contenuto occupa ${cuts.length - 1} battute e dalla battuta ${at.bar + 1} ne restano ${song.bars.length - at.bar}: nessuna battuta viene creata, serve una battuta strutturale`);
-  const refIndex = song.tracks[ref] ? ref : tracks[0];
-  // si prepara tutto su copie, poi si scrive
+  if (bar + cuts.length - 1 > song.bars.length) return fail("too-few-measures", `Il contenuto occupa ${cuts.length - 1} battute e dalla battuta ${bar + 1} ne restano ${song.bars.length - bar}: nessuna battuta viene creata, serve una battuta strutturale`);
   const diagnostics: Diagnostic[] = [];
   const plans = map.tracks.map((ti, k) => {
     const { part, diagnostics: d } = realize(p.parts[k], song.tracks[ti]);
     diagnostics.push(...d);
     return { ti, part };
   });
-  let caret: Pos = { bar: at.bar, voice: at.voice, beat: at.beat + 1 };
-  for (let i = 0; i + 1 < cuts.length; i++) {
-    const slice = plans.map(({ ti, part }) => ({ ti, voices: part.voices.map(v => v.filter(x => x.at >= cuts[i] - EPS && x.at < cuts[i + 1] - EPS).map(x => ({ at: x.at - cuts[i], beat: x.beat }))) }));
-    const c = insertSlice(song, slice, { bar: at.bar + i, voice: at.voice, beat: i ? -1 : at.beat }, refIndex);
+  return { ok: true, cuts, plans, diagnostics, tracks: map.tracks };
+}
+const overflowIn = (song: Song, from: number, to: number, tracks: number[]): Diagnostic[] =>
+  overflow(song).filter(d => d.bar !== undefined && d.bar >= from && d.bar <= to && d.track !== undefined && tracks.includes(d.track));
+
+/**
+ * Scrive le fette sulle battute a partire da `bar`, la prima a `t0`, le altre a inizio battuta.
+ * `room(i)` è il tempo già svuotato che segue la fetta `i`: la fetta lo occupa prima di spostare altro. Restituisce il cursore finale.
+ */
+function place(song: Song, prep: Prepared_, bar: number, t0: number, voice: number, refIndex: number, room: (i: number) => number, only?: number): Pos | undefined {
+  let caret: Pos | undefined;
+  for (let i = 0; i + 1 < prep.cuts.length; i++) {
+    const lo = prep.cuts[i], hi = prep.cuts[i + 1];
+    const slice = prep.plans.map(({ ti, part }) => ({ ti, voices: part.voices.map(v => v.filter(x => x.at >= lo - EPS && x.at < hi - EPS).map(x => ({ at: x.at - lo, beat: x.beat }))) }));
+    const c = insertSlice(song, slice, bar + i, i ? 0 : t0, voice, refIndex, room(i), only);
     if (c) caret = c;
   }
-  const touched = new Set(map.tracks), last = at.bar + cuts.length - 2;
-  diagnostics.push(...overflow(song).filter(d => d.bar !== undefined && d.bar >= at.bar && d.bar <= last && d.track !== undefined && touched.has(d.track)));
-  return { ok: true, caret, diagnostics };
+  return caret;
 }
 
-/** Inserisce una fetta in una battuta. Restituisce dove finisce il cursore, se la traccia di riferimento ne ha una. */
-function insertSlice(song: Song, slice: { ti: number; voices: Placed[][] }[], at: Pos, refIndex: number): Pos | undefined {
-  const refVoice = song.tracks[refIndex].bars[at.bar][at.voice] ?? [];
-  const t0 = voiceTicks(refVoice.slice(0, Math.min(refVoice.length, at.beat + 1)));
+/** Toglie `t` tick di tempo vuoto a partire dal movimento `i`. */
+function consumeEmpty(v: Beat[], i: number, t: number) {
+  let left = t;
+  while (left > EPS && i < v.length && !v[i].notes.length) {
+    const size = beatTicks(v[i]);
+    if (size <= left + EPS) { v.splice(i, 1); left -= size; }
+    else { v.splice(i, 1, ...empties(size - left)); left = 0; }
+  }
+}
+
+/** Inserisce una fetta in una battuta, a `t0`. Restituisce dove finisce il cursore, se la traccia di riferimento ne ha uno. */
+function insertSlice(song: Song, slice: { ti: number; voices: Placed[][] }[], bar: number, t0: number, caretVoice: number, refIndex: number, room: number, only?: number): Pos | undefined {
   const span = Math.max(0, ...slice.flatMap(x => x.voices.map(v => layout(v).extent)));
   let caret: Pos | undefined;
   for (const { ti, voices } of slice) {
-    const cell = song.tracks[ti].bars[at.bar];
+    const cell = song.tracks[ti].bars[bar];
     for (let vi = 0; vi < Math.max(cell.length, voices.length); vi++) {
+      if (only !== undefined && vi !== only) continue;
       while (cell.length <= vi) cell.push([]);
       const v = cell[vi], placed = voices[vi] ?? [];
       const later = voiceTicks(v) > t0 + EPS;
@@ -174,9 +203,35 @@ function insertSlice(song: Song, slice: { ti: number; voices: Placed[][] }[], at
       const block = [...beats, ...(later && span - extent > EPS ? empties(span - extent) : [])];
       const idx = indexAt(v, t0);
       v.splice(idx, 0, ...block);
-      if (ti === refIndex && vi === at.voice) caret = { bar: at.bar, voice: at.voice, beat: idx + block.length };
+      if (room > EPS) consumeEmpty(v, idx + block.length, Math.min(span, room));
+      if (ti === refIndex && vi === caretVoice) caret = { bar, voice: caretVoice, beat: idx + block.length };
     }
-    dropOrphanTies(song, ti, at.bar, at.bar + 1);
+    dropOrphanTies(song, ti, bar, bar + 1);
   }
   return caret;
+}
+
+/**
+ * Incolla su una selezione di contenuto: prima svuota esattamente la selezione, poi mette il contenuto al suo inizio.
+ * Se è più corto resta tempo vuoto, senza pause inventate. Se è più lungo l'eccesso resta nella battuta e si segnala.
+ * Non cancella battute né sezioni. Un blocco strutturale non entra in una selezione di contenuto.
+ * `current` è la traccia del cursore per l'ambito; `voice` limita la sostituzione a una voce.
+ */
+export function replaceWithPayload(song: Song, p: Payload, sel: Selection, opts: { current?: number; voice?: number } = {}): OpResult {
+  const tracks = resolveScope(song, sel.scope, opts.current ?? 0);
+  const prep = prepare(song, p, sel.from.bar, tracks);
+  if (!prep.ok) return prep;
+  const cleared = clearRange(song, tracks, sel.from, sel.to, opts.voice);
+  if (!cleared.ok) return cleared;
+  // quanto tempo svuotato segue la fetta `i`, battuta per battuta
+  const room = (i: number) => {
+    const b = sel.from.bar + i;
+    if (b > sel.to.bar) return 0;
+    const hi = b === sel.to.bar ? sel.to.tick : barTicks(song.bars[b]);
+    return hi - (i ? 0 : sel.from.tick);
+  };
+  const ref = tracks[0];
+  const voice = opts.voice ?? 0;
+  const caret = place(song, prep, sel.from.bar, sel.from.tick, voice, ref, room, opts.voice) ?? { bar: sel.from.bar, voice, beat: 0 };
+  return { ok: true, caret, diagnostics: [...prep.diagnostics, ...overflowIn(song, sel.from.bar, sel.from.bar + prep.cuts.length - 2, tracks)] };
 }

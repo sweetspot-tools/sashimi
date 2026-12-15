@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, paste } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -244,5 +244,39 @@ describe("paste without a selection inserts", () => {
     paste();
     expect([st.cur.bar, st.cur.beat]).toEqual([1, 3]);
     expect(st.hint).toMatch(/oltre/i);
+  });
+});
+
+describe("paste over a selection replaces", () => {
+  const two = () => songOf([[[[bt(4, "6/0"), bt(4, "5/0"), bt(4, "4/0"), bt(4, "3/0")]], [[bt(4, "1/1"), bt(4, "1/2"), bt(4, "1/3"), bt(4, "1/4")]]]]);
+  beforeEach(() => reset(two()));
+  it("clears the selected time, inserts at its start and leaves empty time", () => {
+    copy();
+    Object.assign(st.cur, { bar: 1, beat: 2 }); st.anchor = { bar: 1, beat: 1 };
+    paste();
+    const v = st.song.tracks[0].bars[1][0];
+    expect(st.song.bars).toHaveLength(2);
+    expect(v).toHaveLength(4);
+    expect(v.map(b => b.notes[0]?.s)).toEqual([0, 5, undefined, 0]);
+    expect(ticks(v)).toBe(80640);
+    expect(st.anchor).toBeNull();
+    expect([st.cur.bar, st.cur.beat]).toEqual([1, 2]);
+  });
+  it("is one undo record", () => {
+    copy();
+    Object.assign(st.cur, { bar: 1, beat: 2 }); st.anchor = { bar: 1, beat: 1 };
+    const n = st.undo.length;
+    paste();
+    expect(st.undo.length).toBe(n + 1);
+    undo();
+    expect(st.song.tracks[0].bars[1][0].map(b => b.notes[0]?.f)).toEqual([1, 2, 3, 4]);
+  });
+  it("a structural block cannot be pasted into the selection and nothing changes", () => {
+    selectStructural(); copyAll();
+    Object.assign(st.cur, { bar: 1, beat: 2 }); st.anchor = { bar: 1, beat: 1 };
+    const before = JSON.stringify(st.song);
+    paste();
+    expect(JSON.stringify(st.song)).toBe(before);
+    expect(st.hint).toMatch(/strutturale/i);
   });
 });

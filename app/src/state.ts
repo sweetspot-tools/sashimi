@@ -1,8 +1,7 @@
 import { OpResult, Prepared, execute } from "./engine";
-import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote } from "./ops";
+import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, replaceWithPayload } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
-import { Payload, Slice, copyPayload, putSlice, realizeBeats, takeSlice } from "./clipboard";
-import { insertPayload } from "./ops";
+import { Payload, copyPayload } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
 import { restore, snapshot } from "./snapshot";
 import { Beat, Duration, Note, Song, Track, barTicks, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
@@ -36,10 +35,7 @@ export const st = {
   file: null as { name: string; format: string; issues: Issue[] } | null,
   undo: [] as { song: Song; cur: Cursor; label: string }[],
   redo: [] as { song: Song; cur: Cursor; label: string }[],
-  clip: [] as Beat[],
-  clipFrom: null as Track | null,
-  clipAll: null as Slice | null, // tutte le tracce in parallelo; esclude `clip`
-  /** Contenuto copiato, tipizzato. Le altre tre cose qui sopra restano finché l'incolla non lo usa (Task 14). */
+  /** Contenuto copiato, tipizzato: lo decide la selezione al momento della copia. */
   clipboard: null as Payload | null,
   hint: "", // avviso nella riga di stato, fino alla prossima azione
   play: null as { bar: number; tick: number } | null,
@@ -353,7 +349,7 @@ function removeSelected() {
 }
 export const deleteBeats = () => edit("Elimina movimento", removeSelected);
 export const insertBeat = () => edit("Inserisci movimento", () => { ensureVoice().splice(st.cur.beat, 0, { d: st.dur, notes: [] }); });
-export function copy() { st.clipboard = copyPayload(st.song, typedSelection(), [st.cur.track], st.cur.voice); st.clipAll = null; st.clip = JSON.parse(JSON.stringify(selection().map(x => x.b))) as Beat[]; st.clipFrom = JSON.parse(JSON.stringify({ ...track(), bars: [] })) as Track; refresh(); }
+export function copy() { st.clipboard = copyPayload(st.song, typedSelection(), [st.cur.track], st.cur.voice); refresh(); }
 export function cut() { copy(); deleteBeats(); }
 /** Estremi della selezione; senza selezione, il movimento sotto il cursore. */
 const ends = () => [st.anchor ?? st.cur, st.cur].sort((a, c) => a.bar - c.bar || a.beat - c.beat);
@@ -364,64 +360,45 @@ export function copyAll() {
   if (!whole && a.bar === z.bar && to <= from) { st.hint = "Seleziona prima qualcosa da copiare"; return refresh(); }
   const typed = typedSelection({ kind: "all" });
   st.clipboard = copyPayload(st.song, typed, resolveScope(st.song, typed.scope, st.cur.track));
-  // una selezione completa non diventa mai un blocco da sola: solo la battuta strutturale scelta lo è
-  st.clipAll = takeSlice(st.song, a.bar, z.bar, typed.level === "measure", from, to);
-  st.clip = [];
   const n = z.bar - a.bar + 1, m = st.song.tracks.length;
   st.hint = `Copiat${n > 1 ? "e" : "a"} ${whole ? (n > 1 ? `${n} battute` : "1 battuta") : "la selezione"} di ${m > 1 ? `tutte le ${m} tracce` : "una traccia"}`;
   refresh();
 }
-/** Porta i movimenti su un'altra traccia; nullo se non ha senso. L'altezza vince sulla posizione scritta. */
-function adapt(beats: Beat[], from: Track, to: Track): Beat[] | null {
-  if ((from.kind === "drums") !== (to.kind === "drums")) return null;
-  return realizeBeats(beats, from, to);
-}
-function pasteAll(s: Slice) {
-  edit("Incolla tutte le tracce", () => {
-    const [a] = ends(), end = putSlice(st.song, s, a.bar, tickOf(a.bar, a.beat), adapt, () => addBar(st.song.bars.length));
-    st.anchor = null;
-    let i = voice(end.bar).length - 1;
-    while (i > 0 && tickOf(end.bar, i) >= end.tick - 2) i--;
-    st.cur.bar = end.bar; st.cur.beat = Math.max(0, i);
-  });
-}
-/** Incolla senza selezione: inserisce subito dopo il cursore, nella sola battuta, senza spostare altre tracce né creare battute. */
-function insertPaste(p: Payload) {
-  const tracks = resolveScope(st.song, { kind: p.kind !== "section-ref" && p.parts.length > 1 ? "all" : "current" }, st.cur.track);
-  const at = { bar: st.cur.bar, voice: st.cur.voice, beat: st.cur.beat }, ref = st.cur.track;
-  const res = runPrepared({
-    rev: st.rev, label: "Incolla", fingerprint: JSON.stringify([p, at, tracks]),
-    impact: { tracks, occurrences: 1, globalEvents: false, syncAnchors: false, implicitDetach: false, discards: false, lossy: false },
-    run: song => insertPayload(song, p, at, tracks, ref),
-  });
+/** Gli ambiti del contenuto: più parti vanno su tutte le tracce, una sola sulla traccia del cursore. */
+const pasteScope = (p: Payload): TrackScope => ({ kind: p.kind !== "section-ref" && p.parts.length > 1 ? "all" : "current" });
+function report(res: OpResult) {
   const said = [...new Set(res.diagnostics.map(d => d.message))].join(". ");
   if (said) st.hint = said;
   refresh();
 }
+/** Incolla senza selezione: inserisce subito dopo il cursore, nella sola battuta, senza spostare altre tracce né creare battute. */
+function insertPaste(p: Payload) {
+  const tracks = resolveScope(st.song, pasteScope(p), st.cur.track);
+  const at = { bar: st.cur.bar, voice: st.cur.voice, beat: st.cur.beat }, ref = st.cur.track;
+  report(runPrepared({
+    rev: st.rev, label: "Incolla", fingerprint: JSON.stringify([p, at, tracks]),
+    impact: { tracks, occurrences: 1, globalEvents: false, syncAnchors: false, implicitDetach: false, discards: false, lossy: false },
+    run: song => insertPayload(song, p, at, tracks, ref),
+  }));
+}
+/** Incolla su una selezione: svuota esattamente ciò che è selezionato e mette il contenuto al suo inizio. */
+function replacePaste(p: Payload) {
+  const [a, z] = ends(), scope = pasteScope(p), sel = typedSelection(scope), tracks = resolveScope(st.song, scope, st.cur.track);
+  const voice = p.kind !== "section-ref" && p.parts.length > 1 ? undefined : st.cur.voice;
+  // estremi in tick presi prima di toccare il brano: il comando lavora su ciò che l'utente vedeva
+  const res = runPrepared({
+    rev: st.rev, label: "Incolla sulla selezione", fingerprint: JSON.stringify([p, sel, tracks, a, z]),
+    impact: { tracks, occurrences: 1, globalEvents: false, syncAnchors: false, implicitDetach: false, discards: true, lossy: false },
+    run: song => replaceWithPayload(song, p, sel, { current: st.cur.track, voice }),
+  });
+  if (res.ok) st.anchor = null;
+  report(res);
+}
 export function paste() {
   const p = st.clipboard;
-  if (!st.anchor && p && (p.kind === "fragment" || p.kind === "track-measure")) return insertPaste(p);
-  if (st.clipAll) return pasteAll(st.clipAll);
-  if (!st.clip.length) return;
-  const from = st.clipFrom!, to = track();
-  if ((from.kind === "drums") !== (to.kind === "drums")) { st.hint = "Batteria e strumenti intonati non si possono incollare l'una sull'altro"; return refresh(); }
-  edit("Incolla", () => {
-    if (st.anchor) removeSelected();
-    let { bar, beat: i } = st.cur;
-    for (const src of adapt(JSON.parse(JSON.stringify(st.clip)) as Beat[], from, to)!) {
-      const size = beatTicks(src);
-      // le battute piene si sovrascrivono, mai allungate
-      for (;;) {
-        const v = voiceAt(bar), cap = barTicks(st.song.bars[bar]), at = voiceTicks(v.slice(0, i));
-        if (at + size > cap && at > 0) { if (bar + 1 >= st.song.bars.length) addBar(st.song.bars.length); bar++; i = 0; continue; }
-        let freed = cap - voiceTicks(v);
-        while (freed < size && i < v.length) freed += beatTicks(v.splice(i, 1)[0]);
-        v.splice(i++, 0, src);
-        break;
-      }
-    }
-    st.cur.bar = bar; st.cur.beat = i - 1;
-  });
+  if (!p) return;
+  if (p.kind === "block" || p.kind === "section-ref") { st.hint = "Le battute strutturali non si incollano come contenuto: serve il comando strutturale"; return refresh(); }
+  return st.anchor ? replacePaste(p) : insertPaste(p);
 }
 function voiceAt(bar: number) { const b = track().bars[bar]; while (b.length <= st.cur.voice) b.push([]); return b[st.cur.voice]; }
 
