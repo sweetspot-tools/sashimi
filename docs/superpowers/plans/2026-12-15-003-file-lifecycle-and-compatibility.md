@@ -128,6 +128,7 @@ pub fn capabilities(id: &FormatId) -> Capabilities;
 
 ### Task 6: Native `.score` container (unversioned)
 **Spec sections:** Direct file lifecycle; Optional versioning (unversioned document); Security and integrity.
+**Evidence:** commit cdcaf10
 **Files:** Create `crates/formats/src/native.rs`; Modify `crates/formats/src/lib.rs`, `crates/formats/src/profile.rs` (`Score` signature); Test `crates/formats/tests/native.rs`
 **Interfaces:** Consumes `fsio::fingerprint`. Produces
 ```rust
@@ -139,11 +140,11 @@ pub fn pack(doc: &NativeDoc) -> Result<Vec<u8>>;     // deterministic: same doc,
 pub fn unpack(bytes: &[u8]) -> Result<NativeDoc>;    // bounded, validating
 ```
 The container is a zip with entries `meta.json` (`id`, `schema`), `current.json` (stored, not deflated, so the current state is directly readable) and `opaque.json`. History entries are added by Task 20; the exact container is provisional until that prototype reports.
-- [ ] **Step 1: Write the failing tests**: `pack_is_deterministic`; `unpack_roundtrips_invalid_provisional_state` (a song whose bar holds more beats than its time signature allows survives byte-identical, per Spec 001); `unpack_rejects_path_traversal` (entry `../evil`, absolute path, and symlink entry give `Err`); `unpack_rejects_expansion_bomb` (declared size above `MAX_BYTES` gives `Err` without allocating it); `unpack_rejects_duplicate_entries_and_too_many_entries`; `unpack_rejects_deep_json` (nesting above `MAX_JSON_DEPTH`); `unpack_rejects_unknown_schema_with_message`.
-- [ ] **Step 2: Run test to verify it fails** (`cargo test --test native`)
-- [ ] **Step 3: Implement `pack` and `unpack` in `native.rs`**: sorted entry order, fixed timestamps, `take(MAX_BYTES + 1)` reads like `zip_score`, entry-name allow-list (`meta.json`, `current.json`, `opaque.json`), never extract to disk.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** (`feat: native score container with bounded unpack`)
+- [x] **Step 1: Write the failing tests**: `pack_is_deterministic`; `unpack_roundtrips_invalid_provisional_state` (a song whose bar holds more beats than its time signature allows survives byte-identical, per Spec 001); `unpack_rejects_path_traversal` (entry `../evil`, absolute path, and symlink entry give `Err`); `unpack_rejects_expansion_bomb` (declared size above `MAX_BYTES` gives `Err` without allocating it); `unpack_rejects_duplicate_entries_and_too_many_entries`; `unpack_rejects_deep_json` (nesting above `MAX_JSON_DEPTH`); `unpack_rejects_unknown_schema_with_message`.
+- [x] **Step 2: Run test to verify it fails** (`cargo test --test native`)
+- [x] **Step 3: Implement `pack` and `unpack` in `native.rs`**: sorted entry order, fixed timestamps, `take(MAX_BYTES + 1)` reads like `zip_score`, entry-name allow-list (`meta.json`, `current.json`, `opaque.json`), never extract to disk.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** (`feat: native score container with bounded unpack`)
 
 ### Task 7: TypeScript score serialization and open of `.score`
 **Files:** Create `app/src/score.ts`; Modify `app/src/open.ts` (`Opened` gains `source`), `app/src-tauri/src/lib.rs` (`read` dispatches on `detect`; `Opened` carries `path`, `fingerprint`, `identity`); Test `app/src/score.test.ts`
