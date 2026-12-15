@@ -11,6 +11,8 @@ export const prefs = {
   tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track" as "track" | "score",
   theme: "auto" as "auto" | "light" | "dark", panel: "none" as "none" | "instrument" | "keyboard" | "roll", overview: 172, overviewOpen: true,
   layout: "wide" as "wide" | "page",
+  /** Dopo aver scritto un tasto il cursore resta ("stay") o passa al movimento seguente ("next"). */
+  entryStep: "stay" as "stay" | "next",
   // strumenti: preferiti, nascosti, gruppi chiusi, righe di gruppi e pulsanti spostati dall'utente
   pinned: [] as string[], hidden: [] as string[], closed: [] as string[], rows: [] as string[][], tools: {} as Record<string, string[]>,
 };
@@ -204,6 +206,11 @@ export function setFret(f: number, s = st.cur.s) {
     if (n) { n.f = f; delete n.tie; } else b.notes.push({ s, f });
     b.notes.sort((a, c) => c.s - a.s);
   });
+  if (prefs.entryStep === "next") advanceAfterEntry();
+}
+/** Porta il cursore al movimento seguente della stessa voce, sulla stessa corda. Non crea mai battute né movimenti. */
+export function advanceAfterEntry() {
+  if (st.cur.beat + 1 < voice().length) { st.cur.beat++; follow(); refresh(); }
 }
 export function setDuration(d: Duration) {
   st.dur = d;

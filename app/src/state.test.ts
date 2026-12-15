@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { sections } from "./sections";
-import { addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, setFret, snap, st } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, setFret, snap, st } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
@@ -81,5 +81,28 @@ describe("section operations leave one undo record", () => {
     removeSection(1);
     expect(st.undo).toHaveLength(1);
     expect(st.song.bars).toHaveLength(4);
+  });
+});
+
+describe("entry step", () => {
+  beforeEach(() => { reset(songOf([[[[bt(4), bt(4)]]]])); prefs.entryStep = "next"; });
+  it("with entryStep next the caret moves to the following beat on the same string", () => {
+    st.cur.s = 5;
+    setFret(3);
+    expect(st.cur).toMatchObject({ beat: 1, s: 5, voice: 0, bar: 0 });
+    expect(st.song.bars).toHaveLength(1);
+  });
+  it("entry on the last beat of a full bar never creates a bar", () => {
+    reset(songOf([[full()].map(v => [v])]));
+    prefs.entryStep = "next";
+    st.cur.beat = 3;
+    setFret(3);
+    expect(st.song.bars).toHaveLength(1);
+    expect(st.cur.beat).toBe(3);
+  });
+  it("with entryStep stay the caret does not move", () => {
+    prefs.entryStep = "stay";
+    setFret(3);
+    expect(st.cur.beat).toBe(0);
   });
 });
