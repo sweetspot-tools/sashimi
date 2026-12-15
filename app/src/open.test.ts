@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { songOf, bt } from "./fixtures";
 import { load, loadRecovered } from "./open";
+import { runSave, session } from "./savefile";
 import { st } from "./state";
 import { SourceProfile } from "./score";
 
@@ -37,5 +38,37 @@ describe("loadRecovered", () => {
     expect(st.dirty).toBe(true);
     expect(st.undo).toEqual([]);
     expect(st.song.tracks[0].id).toBeTruthy();
+  });
+});
+
+describe("recovery level", () => {
+  const hurt = () => load({ name: "a.gp", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 7/8 (.gp)", issues: [], source, opaque: [], level: "recovery", damaged: [[0, 1]] });
+  const io = () => {
+    const saved: string[] = [], said: string[] = [];
+    return { saved, said, io: {
+      choosePath: async () => "/m/riparato.score",
+      save: async (a: { path: string; identity: string | null }) => { saved.push(a.path); return { path: a.path, fingerprint: "33".repeat(32), identity: "nuovo" }; },
+      report: (t: string) => { said.push(t); },
+    } };
+  };
+  it("recovery_document_plans_save_as_only", async () => {
+    hurt();
+    expect(session.recoveryLevel).toBe(true);
+    const a = io();
+    await runSave("save", a.io);
+    expect(a.saved).toEqual([]);
+    expect(a.said).toEqual(["Salvataggio sospeso"]);
+    await runSave("saveAs", a.io);
+    expect(a.saved).toEqual(["/m/riparato.score"]);
+  });
+  it("a new file made from a recovered one is an ordinary document", async () => {
+    hurt();
+    await runSave("saveAs", io().io);
+    expect(session.recoveryLevel).toBe(false);
+  });
+  it("a normal file clears the recovery level of the one before", () => {
+    hurt();
+    load({ name: "b.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "x", issues: [], source, opaque: [] });
+    expect(session.recoveryLevel).toBe(false);
   });
 });

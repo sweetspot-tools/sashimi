@@ -64,6 +64,9 @@ pub struct Loaded {
     pub identity: Option<String>,
     pub issues: Vec<model::Issue>,
     pub opaque: Vec<native::OpaqueEntry>,
+    pub level: model::Level,
+    /// Damaged regions as `[track, bar]`, for the review pane.
+    pub damaged: Vec<[usize; 2]>,
 }
 
 /// Opens a native `.score` or an external file, detected from content. Never writes anything.
@@ -72,9 +75,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded> {
     if id.family == profile::Family::Score {
         let doc = native::unpack(bytes)?;
         let song = serde_json::from_str(&doc.current).map_err(|_| "Lo stato corrente del file .score non è leggibile.")?;
-        return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), opaque: doc.opaque });
+        return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), opaque: doc.opaque, level: model::Level::Normal, damaged: Vec::new() });
     }
     let opened = open(bytes)?;
     let song = serde_json::to_value(&opened.song).map_err(|e| e.to_string())?;
-    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, opaque: Vec::new() })
+    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, opaque: Vec::new(), level: opened.level, damaged: opened.damaged })
 }

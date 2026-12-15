@@ -264,6 +264,7 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
     }
     let masters: Vec<Node> = child(root, "MasterBars").map(|m| m.children().filter(|c| c.has_tag_name("MasterBar")).collect()).unwrap_or_default();
     let mut out: Vec<Bar> = Vec::new();
+    let mut damaged: Vec<[usize; 2]> = Vec::new();
 
     for (m, mb) in masters.iter().enumerate() {
         let ts: Vec<u32> = text(*mb, &["Time"]).unwrap_or("4/4").split('/').filter_map(|x| x.parse().ok()).collect();
@@ -306,10 +307,13 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
         let ids: Vec<&str> = text(*mb, &["Bars"]).unwrap_or_default().split_whitespace().collect();
         let mut col = 0;
         for (ti, info) in infos.iter_mut().enumerate() {
-            let src = ids.get(col).and_then(|i| bars.get(i)).copied();
+            let wanted = ids.get(col).copied();
+            let src = wanted.and_then(|i| bars.get(i)).copied();
             col += columns[ti];
             let at = Some([ti, m]);
             let mut vs: Vec<Vec<Beat>> = Vec::new();
+            // A reference that leads nowhere damages this bar only: it is left empty, never rebuilt from guesses.
+            let mut hurt = wanted.is_some() && src.is_none();
             if let Some(b) = src {
                 if let Some(c) = text(b, &["Clef"]).filter(|_| info.track.kind != "drums") {
                     let low = info.track.clef.ends_with('8');
@@ -326,11 +330,18 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
                 if child(b, "Ottavia").is_some() { rep.missing("Indicazioni di ottava (8va, 8vb)", at) }
                 for v in text(b, &["Voices"]).unwrap_or_default().split_whitespace().take(4) {
                     let mut seq = Vec::new();
-                    if let Some(v) = voices.get(v) {
-                        read_voice(*v, &beats, &notes, &rhythms, info, &mut rep, at, &fermatas, &mut seq)?;
+                    match voices.get(v) {
+                        Some(v) => hurt |= read_voice(*v, &beats, &notes, &rhythms, info, &mut rep, at, &fermatas, &mut seq).is_err(),
+                        // -1 is how the format says "no voice here"
+                        None => hurt |= v != "-1",
                     }
                     vs.push(seq);
                 }
+            }
+            if hurt {
+                vs.clear();
+                damaged.push([ti, m]);
+                rep.missing("Battute danneggiate: lasciate vuote", at);
             }
             while vs.len() > 1 && vs.last().is_some_and(Vec::is_empty) { vs.pop(); }
             // a voice holding a single full rest adds nothing next to written ones
@@ -359,6 +370,7 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
 
     let artist = text(root, &["Score", "Artist"]).unwrap_or_default().to_owned();
     let title = text(root, &["Score", "Title"]).unwrap_or_default().to_owned();
+    let infos_len = infos.len();
     let mut tracks: Vec<Track> = infos.into_iter().map(|i| i.track).collect();
     for (i, t) in tracks.iter_mut().enumerate().filter(|(_, t)| t.kind == "keys") {
         to_keys(t);
@@ -369,7 +381,12 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
         let rows = t.bars.iter().flatten().flatten().flat_map(|b| &b.notes).map(|n| n.s + 1).max().unwrap_or(0);
         t.strings.truncate(rows.max(6));
     }
-    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish() })
+    // Bounded damage only: bar count and timing are established above, and no more than a quarter of the bars may be hurt.
+    let level = if damaged.is_empty() { Level::Normal } else { Level::Recovery };
+    if damaged.len() * 4 > out.len() * infos_len {
+        return Err("Il file è danneggiato in troppe battute per essere aperto, nemmeno in modalità di recupero.".into());
+    }
+    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish(), level, damaged })
 }
 
 #[allow(clippy::too_many_arguments)]

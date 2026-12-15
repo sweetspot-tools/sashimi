@@ -10,23 +10,31 @@ import type { SourceProfile } from "./score";
 import type { OpaqueBlock } from "./opaque";
 import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { player } from "./player";
-import { checkExternal, holdLock, onReload, resetSession } from "./savefile";
+import { checkExternal, holdLock, onReload, resetSession, session } from "./savefile";
 import { docKey, recovery, startRecovery } from "./recoverysession";
 
 /** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
-export interface Opened { name: string; song: Song; format: string; issues: S.Issue[]; source: SourceProfile; opaque?: OpaqueBlock[] }
+export interface Opened {
+  name: string; song: Song; format: string; issues: S.Issue[]; source: SourceProfile; opaque?: OpaqueBlock[];
+  /** `recovery`: il file era danneggiato in modo circoscritto; le parti rovinate sono vuote e si salva solo in un file nuovo. */
+  level?: "normal" | "recovery";
+  /** Parti rovinate come [traccia, battuta]. */
+  damaged?: [number, number][];
+}
 
 export function load(o: Opened) {
   void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
   if (player.playing) player.stop();
   player.loop = null;
   resetSession();
+  session.recoveryLevel = o.level === "recovery";
   if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
   ensureIds(o.song);
   if (o.opaque?.length) o.song.opaque = o.opaque;
   Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.refresh(true);
+  if (session.recoveryLevel) st.hint = `File danneggiato: ${o.damaged?.length ?? 0} battute lasciate vuote. Si può salvare solo in un file nuovo.`;
   const n = linkTwins(st.song, S.snap);
   if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
   S.markSaved();
