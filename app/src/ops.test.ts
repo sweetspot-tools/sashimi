@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
-import { Payload } from "./clipboard";
+import { Payload, copyPayload } from "./clipboard";
 import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan } from "./ops";
 import { newTrack } from "./model";
 import { Selection, expandAtomic } from "./selection";
@@ -254,5 +254,52 @@ describe("one common insertion span", () => {
     const v = s.tracks[0].bars[0][0];
     expect(v[1].notes).toEqual([]);
     expect(v[2].notes[0].f).toBe(7);
+  });
+});
+
+describe("multi-measure insert paste", () => {
+  const four = (n: string) => [bt(4, n), bt(4), bt(4), bt(4)];
+  const src = () => songOf([[[four("1/7")], [four("2/8")]]]);
+  const payload = (): Payload => copyPayload(src(), { level: "track-measure", from: { bar: 0, tick: 0 }, to: { bar: 1, tick: 0 }, scope: { kind: "current" } }, [0]);
+  const dest = () => songOf([[[four("6/0")], [four("6/1")], [four("6/2")], [four("6/3")]]]);
+  it("slices map to the next existing measures, each bar shifting only its own later content", () => {
+    const s = dest(), before = [0, 1, 2, 3].map(i => JSON.stringify(s.tracks[0].bars[i]));
+    const r = insertPayload(s, payload(), { bar: 1, voice: 0, beat: 0 }, [0]);
+    expect(r.ok).toBe(true);
+    const b = s.tracks[0].bars;
+    expect(b[1][0].map(x => x.notes[0]?.f)).toEqual([1, 7, ...Array(6).fill(undefined)]);
+    expect(b[2][0].map(x => x.notes[0]?.f)).toEqual([8, undefined, undefined, undefined, 2, undefined, undefined, undefined]);
+    expect(JSON.stringify(b[0])).toBe(before[0]);
+    expect(JSON.stringify(b[3])).toBe(before[3]);
+    expect(s.bars).toHaveLength(4);
+    expect(r.ok && r.caret).toEqual({ bar: 2, voice: 0, beat: 4 });
+  });
+  it("excess stays in its own bar and is diagnosed against it", () => {
+    const s = dest();
+    const r = insertPayload(s, payload(), { bar: 1, voice: 0, beat: 0 }, [0]);
+    const over = r.diagnostics.filter(d => d.code === "overflow").map(d => d.bar);
+    expect(over).toEqual([1, 2]);
+    expect(s.tracks[0].bars[3][0]).toHaveLength(4);
+  });
+  it("too few destination measures fail the whole operation without a mutation", () => {
+    const s = dest(), before = JSON.stringify(s);
+    const r = insertPayload(s, payload(), { bar: 3, voice: 0, beat: 0 }, [0]);
+    expect(r.ok).toBe(false);
+    expect(r.diagnostics[0].code).toBe("too-few-measures");
+    expect(JSON.stringify(s)).toBe(before);
+    expect(s.bars).toHaveLength(4);
+  });
+  it("the last measure that fits is enough", () => {
+    const s = dest();
+    expect(insertPayload(s, payload(), { bar: 2, voice: 0, beat: 0 }, [0]).ok).toBe(true);
+    expect(s.bars).toHaveLength(4);
+  });
+  it("a fragment taken across a barline keeps that barline", () => {
+    const p = copyPayload(src(), { level: "range", from: { bar: 0, tick: 40320 }, to: { bar: 1, tick: 40320 }, scope: { kind: "current" } }, [0]);
+    const s = dest();
+    insertPayload(s, p, { bar: 0, voice: 0, beat: 0 }, [0]);
+    expect(s.tracks[0].bars[0][0]).toHaveLength(6);
+    expect(s.tracks[0].bars[1][0]).toHaveLength(6);
+    expect(s.tracks[0].bars[1][0][0].notes[0]?.f).toBe(8);
   });
 });

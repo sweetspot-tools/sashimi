@@ -127,8 +127,8 @@ export interface Placed { at: number; beat: Beat }
 /** Una traccia copiata: i suoi dati (senza battute, servono ad adattare l'altezza) e le voci. */
 export interface Part { track: Track; voices: Placed[][] }
 export type Payload =
-  | { kind: "fragment"; span: number; parts: Part[] }
-  | { kind: "track-measure"; bars: number; parts: Part[] }
+  | { kind: "fragment"; span: number; parts: Part[]; bounds?: number[] }
+  | { kind: "track-measure"; bars: number; parts: Part[]; bounds?: number[] }
   | { kind: "block"; bars: Bar[]; parts: Part[] }
   | { kind: "section-ref"; link?: string; snapshot: boolean };
 
@@ -169,8 +169,11 @@ export function copyPayload(song: Song, sel: Selection, tracks: number[], voice?
     const bars = clone(song.bars.slice(sel.from.bar, sel.to.bar + 1)).map(b => { delete b.section; delete b.link; return b; });
     return { kind: "block", bars, parts };
   }
-  if (sel.level === "track-measure") return { kind: "track-measure", bars: sel.to.bar - sel.from.bar + 1, parts };
-  return { kind: "fragment", span: to - from, parts };
+  // le stanghette attraversate restano parte del contenuto: servono a incollarlo battuta per battuta
+  const bounds: number[] = [];
+  for (let m = sel.from.bar + 1; m <= sel.to.bar; m++) bounds.push(barStart(song, m) - start);
+  if (sel.level === "track-measure") return { kind: "track-measure", bars: sel.to.bar - sel.from.bar + 1, parts, ...(bounds.length ? { bounds } : {}) };
+  return { kind: "fragment", span: to - from, parts, ...(bounds.length ? { bounds } : {}) };
 }
 
 /* ---------- mappatura sulla destinazione ---------- */

@@ -132,23 +132,39 @@ export function insertPayload(song: Song, p: Payload, at: Pos, tracks: number[],
   if (at.bar < 0 || at.bar >= song.bars.length) return fail("RANGE_INVALID", "La battuta non esiste");
   const map = mapDestination(song, p, { tracks }, tracks);
   if (!map.ok) return map;
-  const refIndex = song.tracks[ref] ? ref : tracks[0], refTrack = song.tracks[refIndex];
-  const refVoice = refTrack.bars[at.bar][at.voice] ?? [];
-  const t0 = voiceTicks(refVoice.slice(0, Math.min(refVoice.length, at.beat + 1)));
-  // prima si prepara tutto su copie, poi si scrive: un errore non lascia metà lavoro
+  // ogni fetta va su una battuta che esiste già: si controlla prima di toccare qualcosa, e non nasce mai una battuta
+  const cuts = [0, ...(p.bounds ?? []), Infinity];
+  if (at.bar + cuts.length - 1 > song.bars.length) return fail("too-few-measures", `Il contenuto occupa ${cuts.length - 1} battute e dalla battuta ${at.bar + 1} ne restano ${song.bars.length - at.bar}: nessuna battuta viene creata, serve una battuta strutturale`);
+  const refIndex = song.tracks[ref] ? ref : tracks[0];
+  // si prepara tutto su copie, poi si scrive
   const diagnostics: Diagnostic[] = [];
   const plans = map.tracks.map((ti, k) => {
     const { part, diagnostics: d } = realize(p.parts[k], song.tracks[ti]);
     diagnostics.push(...d);
     return { ti, part };
   });
-  const span = payloadSpan(p);
-  let caret: Pos = { bar: at.bar, voice: at.voice, beat: Math.min(refVoice.length, at.beat + 1) };
-  for (const { ti, part } of plans) {
+  let caret: Pos = { bar: at.bar, voice: at.voice, beat: at.beat + 1 };
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const slice = plans.map(({ ti, part }) => ({ ti, voices: part.voices.map(v => v.filter(x => x.at >= cuts[i] - EPS && x.at < cuts[i + 1] - EPS).map(x => ({ at: x.at - cuts[i], beat: x.beat }))) }));
+    const c = insertSlice(song, slice, { bar: at.bar + i, voice: at.voice, beat: i ? -1 : at.beat }, refIndex);
+    if (c) caret = c;
+  }
+  const touched = new Set(map.tracks), last = at.bar + cuts.length - 2;
+  diagnostics.push(...overflow(song).filter(d => d.bar !== undefined && d.bar >= at.bar && d.bar <= last && d.track !== undefined && touched.has(d.track)));
+  return { ok: true, caret, diagnostics };
+}
+
+/** Inserisce una fetta in una battuta. Restituisce dove finisce il cursore, se la traccia di riferimento ne ha una. */
+function insertSlice(song: Song, slice: { ti: number; voices: Placed[][] }[], at: Pos, refIndex: number): Pos | undefined {
+  const refVoice = song.tracks[refIndex].bars[at.bar][at.voice] ?? [];
+  const t0 = voiceTicks(refVoice.slice(0, Math.min(refVoice.length, at.beat + 1)));
+  const span = Math.max(0, ...slice.flatMap(x => x.voices.map(v => layout(v).extent)));
+  let caret: Pos | undefined;
+  for (const { ti, voices } of slice) {
     const cell = song.tracks[ti].bars[at.bar];
-    for (let vi = 0; vi < Math.max(cell.length, part.voices.length); vi++) {
+    for (let vi = 0; vi < Math.max(cell.length, voices.length); vi++) {
       while (cell.length <= vi) cell.push([]);
-      const v = cell[vi], placed = part.voices[vi] ?? [];
+      const v = cell[vi], placed = voices[vi] ?? [];
       const later = voiceTicks(v) > t0 + EPS;
       // senza contenuto da spostare non si riempie nulla: il tempo vuoto in coda non serve e farebbe solo eccesso
       if (!placed.length && !later) continue;
@@ -162,7 +178,5 @@ export function insertPayload(song: Song, p: Payload, at: Pos, tracks: number[],
     }
     dropOrphanTies(song, ti, at.bar, at.bar + 1);
   }
-  const touched = new Set(map.tracks);
-  diagnostics.push(...overflow(song).filter(d => d.bar === at.bar && d.track !== undefined && touched.has(d.track)));
-  return { ok: true, caret, diagnostics };
+  return caret;
 }
