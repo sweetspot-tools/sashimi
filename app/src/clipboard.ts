@@ -30,7 +30,7 @@ export interface Part { track: Track; voices: Placed[][] }
 export type Payload =
   | { kind: "fragment"; span: number; parts: Part[]; bounds?: number[] }
   | { kind: "track-measure"; bars: number; parts: Part[]; bounds?: number[] }
-  | { kind: "block"; bars: Bar[]; parts: Part[] }
+  | { kind: "block"; bars: Bar[]; parts: Part[]; diagnostics?: Diagnostic[] }
   | { kind: "section-ref"; link?: string; snapshot: boolean };
 
 const barStart = (song: Song, bar: number) => song.bars.slice(0, bar).reduce((n, b) => n + barTicks(b), 0);
@@ -67,8 +67,15 @@ export function copyPayload(song: Song, sel: Selection, tracks: number[], voice?
     return { track: clone({ ...t, bars: [] }), voices };
   });
   if (sel.level === "measure") {
-    const bars = clone(song.bars.slice(sel.from.bar, sel.to.bar + 1)).map(b => { delete b.section; delete b.link; return b; });
-    return { kind: "block", bars, parts };
+    // identità nuove: nome e collegamento di sezione non si copiano; il tempo d'ingresso di una sezione nemmeno, non è contenuto
+    const diagnostics: Diagnostic[] = [];
+    const bars = clone(song.bars.slice(sel.from.bar, sel.to.bar + 1)).map((b, k) => {
+      if (b.link) diagnostics.push({ code: "link-omitted", bar: sel.from.bar + k, message: `Il collegamento della battuta ${sel.from.bar + k + 1} a un'altra occorrenza non si copia: la copia è indipendente` });
+      if (b.section || sel.from.bar + k === 0) delete b.tempo;
+      delete b.section; delete b.link;
+      return b;
+    });
+    return { kind: "block", bars, parts, ...(diagnostics.length ? { diagnostics } : {}) };
   }
   // le stanghette attraversate restano parte del contenuto: servono a incollarlo battuta per battuta
   const bounds: number[] = [];

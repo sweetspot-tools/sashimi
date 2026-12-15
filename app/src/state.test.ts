@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat, demoSong } from "./model";
 import { sections } from "./sections";
-import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste } from "./state";
+import { prefs, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures } from "./state";
 
 const full = (): Beat[] => [bt(4), bt(4), bt(4), bt(4)];
 const reset = (song: ReturnType<typeof songOf>) => {
-  st.song = song; st.undo = []; st.redo = []; st.anchor = null;
+  st.song = song; st.undo = []; st.redo = []; st.anchor = null; st.structural = null; st.clipboard = null; st.hint = "";
   st.cur = { track: 0, bar: 0, voice: 0, beat: 0, s: 5 };
   refresh(true);
 };
@@ -302,5 +302,57 @@ describe("deleting bars inside a repeat", () => {
     deleteBar(); undo();
     expect(st.song.bars).toHaveLength(16);
     expect(st.song.bars[7].repeatEnd).toBe(2);
+  });
+});
+
+describe("structural blocks in the editor", () => {
+  const bars = (base: number) => [0, 1, 2, 3].map(i => [[bt(4, `6/${base + i}`), bt(4), bt(4), bt(4)]]);
+  beforeEach(() => reset(songOf([bars(0), bars(10)])));
+  it("copy of a structural measure then paste inserts a block after the caret measure in every track", () => {
+    Object.assign(st.cur, { bar: 1, beat: 0 }); selectStructural(); copyAll();
+    st.anchor = null; st.structural = null; Object.assign(st.cur, { bar: 2, beat: 0 });
+    paste();
+    expect(st.song.bars).toHaveLength(5);
+    expect(st.song.tracks.map(t => t.bars.length)).toEqual([5, 5]);
+    expect(st.song.tracks[1].bars[3][0][0].notes[0].f).toBe(11);
+    expect(st.cur.bar).toBe(3);
+  });
+  it("pasteBlock is one undo record", () => {
+    selectStructural(); copyAll(); st.anchor = null; st.structural = null;
+    const n = st.undo.length;
+    pasteBlock();
+    expect(st.undo.length).toBe(n + 1);
+    undo();
+    expect(st.song.bars).toHaveLength(4);
+  });
+  it("duplicateMeasures copies the selected structural measures right after them", () => {
+    Object.assign(st.cur, { bar: 1, beat: 0 }); selectStructural(1, 2);
+    duplicateMeasures();
+    expect(st.song.bars).toHaveLength(6);
+    expect(st.song.tracks[0].bars[3][0][0].notes[0].f).toBe(1);
+    expect(st.song.tracks[0].bars[4][0][0].notes[0].f).toBe(2);
+    expect(st.song.tracks[0].bars[5][0][0].notes[0].f).toBe(3);
+  });
+  it("a block that would cross a section boundary is refused with a hint and nothing is copied", () => {
+    st.song.bars[0].section = "Intro"; st.song.bars[2].section = "Strofa"; refresh(true);
+    selectStructural(1, 3); copyAll();
+    expect(st.clipboard).toBeNull();
+    expect(st.hint).toMatch(/sezione/i);
+    const before = st.song.bars.length;
+    duplicateMeasures();
+    expect(st.song.bars).toHaveLength(before);
+  });
+  it("copying inside a repeat expands to the whole repeat and says so", () => {
+    reset(demoSong());
+    selectStructural(5, 6); copyAll();
+    expect(st.clipboard?.kind === "block" && st.clipboard.bars).toHaveLength(4);
+    expect(st.hint).toMatch(/ripetizione/i);
+  });
+  it("pasting a block over a content selection is refused", () => {
+    selectStructural(); copyAll();
+    Object.assign(st.cur, { bar: 2, beat: 1 }); st.anchor = { bar: 2, beat: 0 }; st.structural = null;
+    const before = JSON.stringify(st.song);
+    paste();
+    expect(JSON.stringify(st.song)).toBe(before);
   });
 });

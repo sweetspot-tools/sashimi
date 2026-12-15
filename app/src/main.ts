@@ -56,9 +56,9 @@ const btns = (...ids: string[]) => ids.map(btn).join("");
 /* ---------- menu ---------- */
 const MENUS: [string, string[]][] = [
   ["File", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
-  ["Modifica", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
+  ["Modifica", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "pasteBlock", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
   ["Traccia", ["trackSettings", "-", "newTrack", "dupTrack", "delTrack", "-", "trackUp", "trackDown", "-", "prevTrack", "nextTrack"]],
-  ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "delBar"]],
+  ["Battuta", ["ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "segno", "coda", "-", "section", "arrange", "selSection", "dupSection", "varSection", "detachSection", "delSection", "-", "insBar", "insBarAfter", "addBar", "duplicateMeasures", "delBar"]],
   ["Nota", ["rest", "tie", "dot", "ddot", "triplet", "tuplet", "-", "up", "down", "flip", "strUp", "strDown", "-", "ghost", "dead", "staccato", "accent", "heavy", "fermata", "grace", "-", "chord", "text"]],
   ["Tecniche", byGroup("Tecniche").map(c => c.id)],
   ["Suono", ["play", "playStart", "-", "toStart", "prevBar", "nextBar", "toEnd", "-", "loop", "metro", "countIn"]],

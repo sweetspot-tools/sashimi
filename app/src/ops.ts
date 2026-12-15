@@ -1,9 +1,9 @@
 // Operazioni pure sul brano: modificano `song` sul posto e restituiscono l'esito. Chi le chiama le avvolge in `edit()`.
 import { Diagnostic, OpResult } from "./engine";
-import { Part, Payload, Placed, figures, mapDestination, realize } from "./clipboard";
+import { Part, Payload, Placed, copyPayload, figures, mapDestination, realize } from "./clipboard";
 import { Beat, Song, barTicks, beatTicks, voiceTicks } from "./model";
 import type { Pos } from "./engine";
-import { Selection, resolveScope } from "./selection";
+import { Selection, resolveScope, selectStructuralMeasure } from "./selection";
 import type { Time } from "./selection";
 
 const EPS = 2;
@@ -271,4 +271,47 @@ export function expandConstruct(song: Song, from: number, to: number): { from: n
 export function crossesSection(song: Song, from: number, to: number): boolean {
   for (let i = from + 1; i <= Math.min(to, song.bars.length - 1); i++) if (song.bars[i].section) return true;
   return false;
+}
+
+/** Le voci di una traccia, battuta per battuta, a partire dai movimenti copiati con i loro scostamenti. */
+function cellsOf(part: Part | undefined, bars: { ts: [number, number] }[]): Beat[][][] {
+  let base = 0;
+  return bars.map(b => {
+    const size = barTicks(b as never), voices = (part?.voices ?? []).map(v => layout(v.filter(x => x.at >= base - EPS && x.at < base + size - EPS).map(x => ({ at: x.at - base, beat: x.beat }))).beats);
+    base += size;
+    return voices.length ? voices : [[]];
+  });
+}
+
+/**
+ * Inserisce un blocco di battute strutturali dopo la battuta `after`. Le battute successive scorrono in ogni traccia del gruppo:
+ * ogni traccia riceve la struttura e il suo contenuto. Un blocco con una sola traccia entra in `current`, le altre ricevono battute vuote.
+ */
+export function insertBlock(song: Song, p: Payload, after: number, opts: { current?: number } = {}): OpResult {
+  if (p.kind !== "block") return fail("incompatible", "Solo un blocco di battute strutturali si inserisce come battute");
+  if (after < 0 || after >= song.bars.length) return fail("RANGE_INVALID", "La battuta di riferimento non è nel brano");
+  const all = song.tracks.map((_, i) => i);
+  const targets = p.parts.length === 0 ? [] : p.parts.length === all.length ? all : p.parts.length === 1 ? [opts.current ?? 0] : null;
+  if (!targets) return fail("track-count-mismatch", `Il blocco ha ${p.parts.length} tracce e il brano ${all.length}: serve una mappatura esplicita`);
+  const map = mapDestination(song, p, { tracks: targets }, targets);
+  if (!map.ok) return map;
+  const diagnostics: Diagnostic[] = [...(p.diagnostics ?? [])];
+  const parts = new Map<number, Part>();
+  map.tracks.forEach((ti, k) => { const { part, diagnostics: d } = realize(p.parts[k], song.tracks[ti]); diagnostics.push(...d); parts.set(ti, part); });
+  // tutto è pronto: da qui si scrive
+  const at = after + 1, n = p.bars.length;
+  song.bars.splice(at, 0, ...clone(p.bars));
+  song.tracks.forEach((t, ti) => { t.bars.splice(at, 0, ...cellsOf(parts.get(ti), p.bars)); dropOrphanTies(song, ti, at, at + n); });
+  return { ok: true, caret: { bar: at, voice: 0, beat: 0 }, diagnostics: [...diagnostics, ...overflow(song).filter(d => d.bar !== undefined && d.bar >= at && d.bar < at + n)] };
+}
+
+/** Duplica le battute strutturali da `from` a `to` subito dopo `to`. Allarga alle costruzioni di flusso e non attraversa mai una sezione. */
+export function duplicateBlock(song: Song, from: number, to: number): OpResult {
+  if (from < 0 || to >= song.bars.length || from > to) return fail("RANGE_INVALID", "Le battute non sono nel brano");
+  const x = expandConstruct(song, from, to);
+  if (crossesSection(song, x.from, x.to)) return fail("crosses-section", "Un blocco di battute non attraversa il confine di una sezione: per più sezioni servono i comandi di sezione");
+  const p = copyPayload(song, selectStructuralMeasure(x.from, x.to, { kind: "all" }), song.tracks.map((_, i) => i));
+  const r = insertBlock(song, p, x.to);
+  if (!r.ok || !x.expanded) return r;
+  return { ...r, diagnostics: [{ code: "construct-expanded", message: `Una ripetizione si copia intera: battute ${x.from + 1}–${x.to + 1}` }, ...r.diagnostics] };
 }

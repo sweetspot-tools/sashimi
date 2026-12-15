@@ -1,5 +1,5 @@
 import { OpResult, Prepared, execute } from "./engine";
-import { clearBeat as opClearBeat, clearMeasureContent, clearRange, deleteNote, expandConstruct, insertPayload, replaceWithPayload } from "./ops";
+import { clearBeat as opClearBeat, clearMeasureContent, clearRange, crossesSection, deleteNote, duplicateBlock, expandConstruct, insertBlock, insertPayload, replaceWithPayload } from "./ops";
 import { Selection, TrackScope, expandAtomic, resolveScope, selectStructuralMeasure } from "./selection";
 import { Payload, copyPayload } from "./clipboard";
 import { Piece, assemble, blocks, carve, isRepeat, linkTwins, lockedChange, nextName, propagate, sections, tidyLinks } from "./sections";
@@ -358,10 +358,16 @@ const tickOf = (bar: number, beat: number) => voiceTicks(voice(bar).slice(0, bea
 export function copyAll() {
   const [a, z] = ends(), whole = typedSelection().level === "measure", from = tickOf(a.bar, a.beat), to = tickOf(z.bar, z.beat + 1);
   if (!whole && a.bar === z.bar && to <= from) { st.hint = "Seleziona prima qualcosa da copiare"; return refresh(); }
-  const typed = typedSelection({ kind: "all" });
+  let typed = typedSelection({ kind: "all" }), grown = "";
+  if (whole) {
+    // un blocco non attraversa una sezione; una ripetizione si copia intera, e l'allargamento si mostra prima
+    const x = expandConstruct(st.song, a.bar, z.bar);
+    if (crossesSection(st.song, x.from, x.to)) { st.hint = "Un blocco di battute non attraversa il confine di una sezione: per più sezioni servono i comandi di sezione"; return refresh(); }
+    if (x.expanded) { selectStructural(x.from, x.to); typed = typedSelection({ kind: "all" }); grown = `Una ripetizione si copia intera: battute ${x.from + 1}–${x.to + 1}. `; }
+  }
   st.clipboard = copyPayload(st.song, typed, resolveScope(st.song, typed.scope, st.cur.track));
-  const n = z.bar - a.bar + 1, m = st.song.tracks.length;
-  st.hint = `Copiat${n > 1 ? "e" : "a"} ${whole ? (n > 1 ? `${n} battute` : "1 battuta") : "la selezione"} di ${m > 1 ? `tutte le ${m} tracce` : "una traccia"}`;
+  const [b, y] = ends(), n = y.bar - b.bar + 1, m = st.song.tracks.length;
+  st.hint = `${grown}Copiat${n > 1 ? "e" : "a"} ${whole ? (n > 1 ? `${n} battute` : "1 battuta") : "la selezione"} di ${m > 1 ? `tutte le ${m} tracce` : "una traccia"}`;
   refresh();
 }
 /** Gli ambiti del contenuto: più parti vanno su tutte le tracce, una sola sulla traccia del cursore. */
@@ -394,10 +400,37 @@ function replacePaste(p: Payload) {
   if (res.ok) st.anchor = null;
   report(res);
 }
+/** Incolla un blocco di battute strutturali dopo l'ultima battuta selezionata, in ogni traccia del gruppo. */
+export function pasteBlock() {
+  const p = st.clipboard;
+  if (!p || p.kind !== "block") { st.hint = "Non c'è un blocco di battute strutturali da incollare"; return refresh(); }
+  const after = ends()[1].bar, tracks = st.song.tracks.map((_, i) => i), current = st.cur.track;
+  runBlock("Incolla battute", after, p.bars.length, song => insertBlock(song, p, after, { current }), tracks);
+}
+/** Duplica le battute strutturali selezionate subito dopo di esse. */
+export function duplicateMeasures() {
+  const [a, z] = ends(), x = expandConstruct(st.song, a.bar, z.bar);
+  runBlock(x.to > x.from ? "Duplica battute" : "Duplica battuta", x.to, x.to - x.from + 1, song => duplicateBlock(song, a.bar, z.bar), st.song.tracks.map((_, i) => i));
+}
+function runBlock(label: string, after: number, count: number, run: (song: Song) => OpResult, tracks: number[]) {
+  // i tempi e le sezioni dopo il punto scorrono con le battute: si dice, non si chiede
+  const later = st.song.bars.slice(after + 1).some(b => b.tempo || b.section);
+  const res = runPrepared({
+    rev: st.rev, label, fingerprint: JSON.stringify([label, after, count, tracks]),
+    impact: { tracks, occurrences: 1, globalEvents: later, syncAnchors: false, implicitDetach: false, discards: false, lossy: false },
+    run,
+  });
+  if (res.ok) { st.anchor = null; st.structural = null; st.hint = `${count === 1 ? "Inserita 1 battuta" : `Inserite ${count} battute`}${later ? ": le successive scorrono con i loro tempi e sezioni" : ""}`; }
+  report(res);
+}
 export function paste() {
   const p = st.clipboard;
   if (!p) return;
-  if (p.kind === "block" || p.kind === "section-ref") { st.hint = "Le battute strutturali non si incollano come contenuto: serve il comando strutturale"; return refresh(); }
+  if (p.kind === "section-ref") { st.hint = "Una sezione si incolla con i comandi di sezione"; return refresh(); }
+  if (p.kind === "block") {
+    if (st.anchor && typedSelection().level !== "measure") { st.hint = "Le battute strutturali non si incollano su una selezione di contenuto: seleziona una battuta strutturale o togli la selezione"; return refresh(); }
+    return pasteBlock();
+  }
   return st.anchor ? replacePaste(p) : insertPaste(p);
 }
 function voiceAt(bar: number) { const b = track().bars[bar]; while (b.length <= st.cur.voice) b.push([]); return b[st.cur.voice]; }

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
 import { Beat } from "./model";
 import { Payload, copyPayload } from "./clipboard";
-import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan, replaceWithPayload, expandConstruct, crossesSection } from "./ops";
+import { clearBeat, clearMeasureContent, clearRange, deleteNote, insertPayload, overflow, payloadSpan, replaceWithPayload, expandConstruct, crossesSection, insertBlock, duplicateBlock } from "./ops";
 import { demoSong, newTrack } from "./model";
-import { Selection, expandAtomic } from "./selection";
+import { Selection, expandAtomic, selectStructuralMeasure } from "./selection";
 
 const e3 = (notes = ""): Beat => bt(8, notes, { tup: [3, 2] });
 const sel = (fromTick: number, toTick: number, bar = 0): Selection => ({ level: "range", from: { bar, tick: fromTick }, to: { bar, tick: toTick }, scope: { kind: "current" } });
@@ -422,5 +422,106 @@ describe("flow constructs and section boundaries", () => {
     expect(crossesSection(demoSong(), 4, 7)).toBe(false);
     expect(crossesSection(demoSong(), 0, 3)).toBe(false);
     expect(crossesSection(demoSong(), 4, 8)).toBe(true);
+  });
+});
+
+describe("structural measure blocks", () => {
+  const bars = (base: number) => [0, 1, 2, 3].map(i => [[bt(4, `6/${base + i}`), bt(4), bt(4), bt(4)]]);
+  const two = () => songOf([bars(0), bars(10)]);
+  const block = (song = two(), a = 1, z = 1) => copyPayload(song, selectStructuralMeasure(a, z, { kind: "all" }), [0, 1]);
+  const f = (s: ReturnType<typeof two>, t: number, bar: number) => s.tracks[t].bars[bar][0][0]?.notes[0]?.f;
+  it("a block inserts after the target and shifts later measures in every track", () => {
+    const s = two();
+    const r = insertBlock(s, block(), 2);
+    expect(r.ok).toBe(true);
+    expect(s.bars).toHaveLength(5);
+    expect(s.tracks.every(t => t.bars.length === 5)).toBe(true);
+    expect([f(s, 0, 2), f(s, 0, 3), f(s, 0, 4)]).toEqual([2, 1, 3]);
+  });
+  it("copied content appears in every track of the group", () => {
+    const s = two();
+    insertBlock(s, block(), 2);
+    expect([f(s, 0, 3), f(s, 1, 3)]).toEqual([1, 11]);
+  });
+  it("a block never crosses a section boundary and a failed duplicate changes nothing", () => {
+    const s = two();
+    s.bars[0].section = "Intro"; s.bars[2].section = "Strofa";
+    const before = JSON.stringify(s);
+    const r = duplicateBlock(s, 1, 3);
+    expect(r.ok).toBe(false);
+    expect(r.diagnostics[0].code).toBe("crosses-section");
+    expect(JSON.stringify(s)).toBe(before);
+  });
+  it("copied bars get new identities: no link, no section name", () => {
+    const s = two();
+    s.bars[1].section = "B"; s.bars[1].link = "L1"; s.bars[3].section = "C"; s.bars[3].link = "L1";
+    const r = duplicateBlock(s, 1, 2);
+    expect(r.ok).toBe(true);
+    const copy = s.bars[3];
+    expect(copy.section).toBeUndefined();
+    expect(copy.link).toBeUndefined();
+    expect(s.bars[1].link).toBe("L1");
+  });
+  it("a link to an external entity is omitted and diagnosed", () => {
+    const s = two();
+    s.bars[1].section = "B"; s.bars[1].link = "L1"; s.bars[3].section = "C"; s.bars[3].link = "L1";
+    const r = duplicateBlock(s, 1, 2);
+    expect(r.ok && r.diagnostics).toContainEqual(expect.objectContaining({ code: "link-omitted" }));
+  });
+  it("the entry tempo of a section is not copied into the middle", () => {
+    const s = two();
+    s.bars[1].section = "B"; s.bars[1].tempo = 90; s.bars[2].tempo = 100;
+    duplicateBlock(s, 1, 2);
+    expect(s.bars[3].tempo).toBeUndefined();
+    expect(s.bars[4].tempo).toBe(100);
+    expect(s.bars[2].tempo).toBe(100);
+  });
+  it("a tempo change inside the block is ordinary content and is copied", () => {
+    const s = two();
+    s.bars[2].tempo = 100;
+    duplicateBlock(s, 1, 2);
+    expect(s.bars[4].tempo).toBe(100);
+  });
+  it("duplicating inside a repeat expands to the whole construct", () => {
+    const s = two();
+    s.bars[0].repeatStart = true; s.bars[2].repeatEnd = 2;
+    const r = duplicateBlock(s, 1, 1);
+    expect(r.ok).toBe(true);
+    expect(s.bars).toHaveLength(7);
+    expect(r.ok && r.diagnostics.map(d => d.code)).toContain("construct-expanded");
+    expect(s.bars[3].repeatStart).toBe(true);
+    expect(s.bars[5].repeatEnd).toBe(2);
+    expect(s.bars[2].repeatEnd).toBe(2);
+  });
+  it("one structural block carries one track when the destination has several: the other tracks get empty measures", () => {
+    const s = two(), p = copyPayload(s, selectStructuralMeasure(1, 1, { kind: "current" }), [0]);
+    const r = insertBlock(s, p, 2, { current: 1 });
+    expect(r.ok).toBe(true);
+    expect(f(s, 1, 3)).toBe(1);
+    expect(f(s, 0, 3)).toBeUndefined();
+    expect(s.tracks[0].bars[3]).toEqual([[]]);
+  });
+  it("a payload of several parts that does not match the track count fails without a mutation", () => {
+    const s = two(), p = block();
+    s.tracks.pop();
+    const before = JSON.stringify(s);
+    const r = insertBlock(s, p, 1);
+    expect(r.ok).toBe(false);
+    expect(r.diagnostics[0].code).toBe("track-count-mismatch");
+    expect(JSON.stringify(s)).toBe(before);
+  });
+  it("copying every note of a complete measure does not produce a block", () => {
+    const s = two();
+    const p = copyPayload(s, { level: "range", from: { bar: 1, tick: 0 }, to: { bar: 1, tick: 80640 }, scope: { kind: "all" } }, [0, 1]);
+    expect(p.kind).toBe("fragment");
+    const r = insertBlock(s, p, 2);
+    expect(r.ok).toBe(false);
+    expect(s.bars).toHaveLength(4);
+  });
+  it("after must be a measure of the song", () => {
+    const s = two();
+    expect(insertBlock(s, block(), -1).ok).toBe(false);
+    expect(insertBlock(s, block(), 4).ok).toBe(false);
+    expect(s.bars).toHaveLength(4);
   });
 });
