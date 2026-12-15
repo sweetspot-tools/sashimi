@@ -23,7 +23,7 @@ const withAlt = (g: Group, altId: string, fn: (a: Alternative) => Alternative): 
 };
 
 /** Le revisioni sono etichette opache, `r1`, `r2`...: la successiva supera la più alta già in uso nel documento. */
-function nextRevision(exp: Experiments): string {
+export function nextRevision(exp: Experiments): string {
   let max = 0;
   const see = (r: string) => { const m = /^r(\d+)$/.exec(r); if (m) max = Math.max(max, +m[1]); };
   for (const g of exp.groups) { see(g.base.revision); for (const a of g.alternatives) see(a.baseRevision); }
