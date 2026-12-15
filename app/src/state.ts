@@ -6,10 +6,11 @@ import { Piece, apartResize, assemble, blocks, carve, frozenViolation, isFrozen,
 import { restore, snapshot } from "./snapshot";
 import type { SourceProfile } from "./score";
 import { isDirty } from "./save";
+import type { Category } from "./loss";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
-export interface Issue { level: "approx" | "missing"; what: string; count: number; at: [number, number][] }
+export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][] }
 export interface Cursor { track: number; bar: number; voice: number; beat: number; s: number }
 export const prefs = {
   profile: "sidebar" as "sidebar" | "horizontal",
