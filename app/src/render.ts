@@ -399,7 +399,7 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
 }
 
 /** Zona cliccabile che apre la modifica di un'indicazione. `bar` è contata dall'inizio del sistema. */
-export interface Hot { cmd: string; bar: number; x: number; y: number; w: number; h: number; tip: string; at?: [number, number] }
+export interface Hot { /** Si attiva solo con il doppio clic: il clic singolo resta alla battuta. */ dbl?: boolean; cmd: string; bar: number; x: number; y: number; w: number; h: number; tip: string; at?: [number, number] }
 const hot = (cmd: string, bar: number, x: number, y: number, w: number, h: number, tip: string, at?: [number, number]): Hot => ({ cmd, bar, x, y, w, h, tip, at });
 
 /* ---------- sistemi e righi ---------- */
@@ -584,6 +584,7 @@ export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): 
   let thin = "", thick = "";
   list.forEach((c, i) => {
     const bar = bars[i], end = cols.last && i === bars.length - 1;
+    if (bar.repeatEnd && segs.length) hots.push({ ...hot("repEnd", i, c.x1 - 16, segs[0][0], 18, segs[segs.length - 1][1] - segs[0][0], "Doppio clic: modifica il numero di ripetizioni"), dbl: true });
     for (const [a0, z0] of segs) {
       const a = r1(a0), z = r1(z0), dots = (x: number) => { for (const q of [-1, 1]) out.dot(r1(x), r1((a0 + z0) / 2 + q * (z0 - a0) * 0.13), 2); };
       if (bar.repeatEnd || end) {
@@ -633,10 +634,7 @@ export function drawMarks(cols: Cols, from: number, list: Strip[], tops: number[
     if (bar.tempo) { out.text("m19", r1(mx), r1(markY), G.met[4]); out.text("tempo", r1(mx + 11), r1(markY), `= ${+bar.tempo.toFixed(2)}`); hots.push(hot("tempo", i, mx - 3, markY - 16, 54, 21, "Modifica la velocità")); mx += 60; }
     if (bar.sign) out.text("m22", r1(mx), r1(markY), G[bar.sign]);
     if (bar.ending) out.path("ln", `M${r1(c.x0 + 2)} ${r1(endY + 13)}V${r1(endY)}H${r1(c.x1 - 3)}`), out.text("fx", r1(c.x0 + 7), r1(endY + 11), i && String(bar.ending) === String(bars[i - 1].ending) ? "" : bar.ending.join(", ") + "."), hots.push(hot("ending", i, c.x0 + 2, endY, 34, 13, "Modifica il finale alternativo"));
-    if (bar.repeatEnd) {
-      out.text("fx", r1(c.x1 - 4), r1(sysTop - 5), `×${bar.repeatEnd}`, "end");
-      hots.push(hot("repEnd", i, c.x1 - 30, sysTop - 18, 30, 16, "Modifica il numero di ripetizioni"));
-    }
+    if (bar.repeatEnd && bar.repeatEnd > 2) out.text("fx", r1(c.x1 - 4), r1(sysTop - 5), `×${bar.repeatEnd}`, "end");
   });
   if (multi) out.path("thick", `M${L - 4} ${r1(sysTop)}V${r1(tops[n] + list[n].gBot)}`);
   return { ink: out, hots };

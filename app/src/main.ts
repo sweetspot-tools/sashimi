@@ -376,11 +376,18 @@ function contextAt(e: MouseEvent, el: Element) {
   if (num) bar(st.cur.track, +num.dataset.h!);
 }
 let drag: { bar: number; beat: number; track: number } | null = null;
+let lastZone = { cmd: "", bar: -1, at: 0, x: 0, y: 0 };
 let lastPress = { bar: -1, at: 0, x: 0, y: 0 };
 scroller.addEventListener("pointerdown", e => {
   if (e.target !== scroller && e.target !== scoreEl) return;
   if (e.target === scroller && e.offsetX > scroller.clientWidth) return; // barra di scorrimento
-  const q = e.button ? null : view.zone(e.clientX, e.clientY);
+  let q = e.button ? null : view.zone(e.clientX, e.clientY);
+  if (q?.dbl) {
+    // indicazione che si apre con il doppio clic: il primo clic resta alla battuta
+    const again = lastZone.cmd === q.cmd && lastZone.bar === q.bar && e.timeStamp - lastZone.at < 400 && Math.hypot(e.clientX - lastZone.x, e.clientY - lastZone.y) < 8;
+    lastZone = { cmd: again ? "" : q.cmd, bar: q.bar, at: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (!again) q = null;
+  }
   if (q) {
     // clic su un'indicazione: si modifica quella, dalla battuta in cui è scritta
     e.preventDefault();
