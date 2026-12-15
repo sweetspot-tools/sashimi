@@ -58,9 +58,10 @@
 ---
 
 ### Task 1: Rational musical time
+**Evidence:** commit cdf9be9
 **Files:** Create `app/src/core/rational.ts`; Test `app/src/core/rational.test.ts`
 **Interfaces:** Consumes none. Produces `interface Rat { readonly n: number; readonly d: number }` (reduced, d > 0), `rat(n: number, d?: number): Rat`, `add/sub/mul(a: Rat, b: Rat): Rat`, `cmp(a: Rat, b: Rat): -1 | 0 | 1`, `eq`, `ZERO`, `ratKey(a: Rat): string`, `interface Length { d: 1|2|4|8|16|32|64; dots?: number; tup?: [number, number] }`, `lengthOf(l: Length): Rat`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("triplet eighth is 1/12", () => expect(lengthOf({ d: 8, tup: [3, 2] })).toEqual(rat(1, 12)));
 it("double dotted quarter is 7/16", () => expect(lengthOf({ d: 4, dots: 2 })).toEqual(rat(7, 16)));
@@ -71,10 +72,10 @@ it("eleven sixteenths in the time of eight fill a half exactly", () => {
 it("thirteen in the time of eight fill a half exactly", () => { /* same with [13, 8] */ });
 it("normalises sign and gcd", () => expect(rat(2, -4)).toEqual(rat(-1, 2)));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/rational` expects "Failed to resolve import ./rational".
-- [ ] **Step 3: Implement** `lengthOf` as `(1/d) * (2 - 1/2^dots) * (tup[1]/tup[0])` in `app/src/core/rational.ts`; reduce with gcd on every constructor; throw `RangeError` on d = 0.
-- [ ] **Step 4: Run test to verify it passes** same command, all green.
-- [ ] **Step 5: Commit** `git add app/src/core/rational.ts app/src/core/rational.test.ts && git commit -m "feat(core): exact rational musical time"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- core/rational` expects "Failed to resolve import ./rational".
+- [x] **Step 3: Implement** `lengthOf` as `(1/d) * (2 - 1/2^dots) * (tup[1]/tup[0])` in `app/src/core/rational.ts`; reduce with gcd on every constructor; throw `RangeError` on d = 0.
+- [x] **Step 4: Run test to verify it passes** same command, all green.
+- [x] **Step 5: Commit** `git add app/src/core/rational.ts app/src/core/rational.test.ts && git commit -m "feat(core): exact rational musical time"`
 
 ### Task 2: Core types, stable identities, diagnostics registry
 **Files:** Create `app/src/core/types.ts`, `app/src/core/ids.ts`, `app/src/core/diagnostics.ts`, `app/src/core/fixtures.ts`; Test `app/src/core/diagnostics.test.ts`
