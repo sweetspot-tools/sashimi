@@ -27,7 +27,7 @@ export const BEAT_LOSS: Record<Exclude<keyof Beat, "notes">, Category> = {
   tremolo: "omitted", grace: "omitted", fermata: "omitted", hairpin: "omitted",
 };
 export const BAR_LOSS: Record<keyof Bar, Category> = {
-  ts: "lost", key: "omitted", section: "omitted", link: "reinterpreted", apart: "reinterpreted", frozen: "omitted", tempo: "omitted",
+  id: "omitted", /* identità interna: analyzeLoss non la riporta mai */ ts: "lost", key: "omitted", section: "omitted", link: "reinterpreted", apart: "reinterpreted", frozen: "omitted", tempo: "omitted",
   repeatStart: "approximated", repeatEnd: "approximated", ending: "approximated", double: "omitted", sign: "omitted",
 };
 
@@ -58,7 +58,7 @@ export function analyzeLoss(song: Song, target: TargetSupport): LossReport {
   };
 
   song.bars.forEach((b, i) => {
-    for (const k of Object.keys(b) as (keyof Bar)[]) if (k in BAR_LOSS && present(b[k]) && !target.bars.has(k)) add(BAR_LOSS[k], k, -1, i);
+    for (const k of Object.keys(b) as (keyof Bar)[]) if (k !== "id" && k in BAR_LOSS && present(b[k]) && !target.bars.has(k)) add(BAR_LOSS[k], k, -1, i);
   });
   song.tracks.forEach((t, ti) => {
     if (ti >= target.maxTracks) return add("lost", "track", ti, 0);

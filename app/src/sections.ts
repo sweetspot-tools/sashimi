@@ -34,7 +34,7 @@ function print(o: object): number {
  * tracce a parte appartengono all'occorrenza, non alla sezione.
  */
 function partsOf(snap: Song, b: Block): Map<string, string> {
-  const { tempo: _t, link: _l, frozen: _f, apart, ...first } = snap.bars[b.from];
+  const { id: _i, tempo: _t, link: _l, frozen: _f, apart, ...first } = snap.bars[b.from];
   let head = canon(first);
   for (let i = b.from + 1; i <= b.to; i++) head += "," + print(snap.bars[i]);
   const out = new Map([["", head]]);

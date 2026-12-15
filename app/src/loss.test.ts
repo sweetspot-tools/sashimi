@@ -100,8 +100,13 @@ describe("classification tables", () => {
     for (const k of Object.keys(BEAT)) expect(BEAT_LOSS[k as keyof Omit<Beat, "notes" | "tup">], `beat field ${k}`).toBeTruthy();
     expect(BEAT_LOSS.tup).toBeTruthy();
   });
+  it("a bar identity is internal and never reported as a loss", () => {
+    const s = songOf([bars(), bars()]);
+    s.bars.forEach((b, i) => { b.id = "b" + i; });
+    expect(analyzeLoss(s, without(fullSupport("t"), "id")).entries.filter(e => e.feature === "id")).toEqual([]);
+  });
   it("every bar field is classified", () => {
-    const sample: Bar = { ts: [4, 4], key: 0, section: "s", link: "l", apart: [], frozen: true, tempo: 1, repeatStart: true, repeatEnd: 2, ending: [1], double: true, sign: "coda" };
+    const sample: Bar = { id: "b1", ts: [4, 4], key: 0, section: "s", link: "l", apart: [], frozen: true, tempo: 1, repeatStart: true, repeatEnd: 2, ending: [1], double: true, sign: "coda" };
     for (const k of Object.keys(sample)) expect(BAR_LOSS[k as keyof Bar], `bar field ${k}`).toBeTruthy();
   });
   it("read-side issue levels map onto the six categories", () => {

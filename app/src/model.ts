@@ -46,6 +46,7 @@ export interface Beat {
 }
 
 export interface Bar {
+  id?: string; // identità stabile della battuta: le modifiche degli esperimenti la citano al posto della posizione
   ts: [number, number];
   key: number; // quinte, -7..7
   section?: string;
@@ -148,7 +149,17 @@ export function shapeError(song: unknown): string | null {
   return null;
 }
 
-export function ensureIds(song: Song) { for (const t of song.tracks) t.id ||= Math.random().toString(36).slice(2, 10); }
+const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+/** Dà un'identità a ogni battuta e traccia che non ne ha. Una copia che porta l'identità di un'altra ne riceve una nuova: la prima in ordine la tiene. */
+export function ensureIds(song: Song) {
+  for (const list of [song.bars, song.tracks] as { id?: string }[][]) {
+    const seen = new Set<string>();
+    for (const x of list) {
+      while (!x.id || seen.has(x.id)) x.id = newId();
+      seen.add(x.id);
+    }
+  }
+}
 
 export function newTrack(kind: Track["kind"], name: string, bars: number, color: string): Track {
   return {
@@ -264,5 +275,7 @@ export function demoSong(): Song {
     ];
   }
   drums.bars[15] = [[b(1, "1/49 6/36", { fermata: true })]];
-  return { title: "Bassa marea", artist: "Brano dimostrativo", bars, tracks: [rhythm, lead, piano, bass, drums] };
+  const song: Song = { title: "Bassa marea", artist: "Brano dimostrativo", bars, tracks: [rhythm, lead, piano, bass, drums] };
+  ensureIds(song);
+  return song;
 }

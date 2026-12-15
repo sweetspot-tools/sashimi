@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf, ticks } from "./fixtures";
-import { Beat, demoSong } from "./model";
+import { Beat, demoSong, ensureIds } from "./model";
 import { sections, isFrozen, linkedImpact } from "./sections";
 import { edit, onAsk, prefs, redo, addSection, deleteBar, deleteBeats, detachSection, moveSection, refresh, removeSection, runPrepared, setFret, snap, st, undo, clearSelection, expandSelection, extendToGroups, makeRest, removeNote, selectStructural, typedSelection, copy, copyAll, paste, pasteBlock, duplicateMeasures, swapSections, freezeSection, unfreezeSection, repeatSelection, editOnlyHere, detachTracks } from "./state";
 
@@ -540,6 +540,7 @@ describe("edit only this occurrence", () => {
     s.tracks[1].id = "t1"; s.tracks[0].id = "t0";
     reset(s);
     addSection(0, 1); addSection(0, 2);
+    ensureIds(st.song); // come all'apertura di un file: l'identità esiste prima della prima modifica
     st.hint = "";
   });
   it("full mode detaches the occurrence and applies the edit in one undo record", () => {
