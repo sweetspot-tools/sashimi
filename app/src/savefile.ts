@@ -118,15 +118,21 @@ export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
       const chosen = await sys.choosePath(ensureExtension(st.song.title));
       if (!chosen) return;
       path = ensureExtension(chosen);
-      // il chooser ha già chiesto conferma per il nome scelto; se il nome è cambiato aggiungendo l'estensione, un file esistente non si sostituisce
-      expected = path === chosen ? null : "absent";
-      identity = null; // un nuovo file è un nuovo documento: ha un'identità sua
+      if (op === "saveAs" && file?.format === "score" && path === file.path) {
+        // scegliere il file già aperto è un Salva: stessa identità, stessa cronologia, e si controlla che non sia cambiato
+        ({ expected, identity } = { expected: file.fingerprint, identity: file.identity });
+      } else {
+        // il chooser ha già chiesto conferma per il nome scelto; se il nome è cambiato aggiungendo l'estensione, un file esistente non si sostituisce
+        expected = path === chosen ? null : "absent";
+        identity = null; // un nuovo file è un nuovo documento: ha un'identità sua
+      }
     }
     const saved = await sys.save({ path, identity, current, expected, opaque: st.song.opaque ?? [] });
     if (op === "saveCopy") { st.hint = `Copia salvata in «${base(saved.path)}»`; return S.refresh(); }
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };
     S.markSaved(seen);
+    session.externalChanged = false; // il cambiamento esterno riguardava il file di prima: questo è appena scritto
     session.recoveryLevel = false; // il nuovo file è un documento a pieno titolo: quello che c'era di rovinato è già vuoto
     if (written.path !== file?.path) await holdLock(written, sys);
     // gli stati di recupero seguono il documento: un salvataggio verificato li libera alla chiusura; un nuovo file chiude il vecchio documento

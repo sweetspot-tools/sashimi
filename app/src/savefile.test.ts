@@ -166,5 +166,22 @@ describe("runSave", () => {
     expect(locked).toEqual(["/m/new.score"]);
     expect(session.lockedReadOnly).toBe(false);
   });
+  it("Save As after an outside change frees the session: the new file saves normally", async () => {
+    open(native); edit();
+    session.externalChanged = true;
+    const [io, c] = fakeIo();
+    await runSave("saveAs", io);
+    expect(session.externalChanged).toBe(false);
+    edit();
+    await runSave("save", io);
+    expect(c.saved.map(a => a.path)).toEqual(["/m/new.score", "/m/new.score"]);
+  });
+  it("Save As onto the file already open is a Save: identity and fingerprint are kept", async () => {
+    open(native); edit();
+    const [io, c] = fakeIo({}, native.path);
+    await runSave("saveAs", io);
+    expect(c.saved[0].identity).toBe("doc-1");
+    expect(c.saved[0].expected).toBe(native.fingerprint);
+  });
 });
 

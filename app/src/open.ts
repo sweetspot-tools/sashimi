@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as S from "./state";
 import { st } from "./state";
-import { Song, ensureIds } from "./model";
+import { Song, ensureIds, shapeError } from "./model";
 import { linkTwins } from "./sections";
 import type { SourceProfile } from "./score";
 import type { OpaqueBlock } from "./opaque";
@@ -23,6 +23,8 @@ export interface Opened {
 }
 
 export function load(o: Opened) {
+  const bad = shapeError(o.song);
+  if (bad) throw new Error(bad); // prima di toccare il documento che l'utente ha davanti
   void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
   if (player.playing) player.stop();
   player.loop = null;
@@ -84,8 +86,9 @@ async function offerRecovery() {
   const r = await invoke<{ song: Song; opaque: OpaqueBlock[] }>("recovery_load", { dir: p.dir });
   loadRecovered(r.song, r.opaque);
   // lo stato vive ora in un nuovo documento: lo si cattura subito, poi si libera il vecchio
-  await recovery.captureNow();
-  await invoke("recovery_discard", { dir: p.dir });
+  // se la copia nuova non è scritta, la vecchia è l'unica rimasta: non si tocca
+  if (await recovery.captureNow()) await invoke("recovery_discard", { dir: p.dir });
+  else st.hint = "Recuperato, ma non riesco a proteggere la copia: il file di recupero resta dov'è. Salva subito con nome.";
 }
 
 export function initOpen() {

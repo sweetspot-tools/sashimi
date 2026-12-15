@@ -135,6 +135,19 @@ export const drumName = (m: number) => DRUM_KIT.find(d => d[0] === m)?.[1] ?? `P
 export const TRACK_COLORS = ["#7b5cc4", "#d9705a", "#3f8fb5", "#c99a2e", "#4d9a6a", "#b8578f"];
 
 /** Dà un id alle tracce che non ne hanno, per esempio quelle lette da un file. */
+/** Il brano ha la forma che il resto dell'applicazione dà per scontata? Un file ben formato come JSON ma sbagliato qui non deve arrivare allo stato. */
+export function shapeError(song: unknown): string | null {
+  const s = song as Partial<Song> | null;
+  if (!s || typeof s !== "object" || typeof s.title !== "string" || typeof s.artist !== "string" || !Array.isArray(s.bars) || !Array.isArray(s.tracks))
+    return "Il file non contiene un brano valido.";
+  if (s.bars.some(b => !b || typeof b !== "object" || !Array.isArray((b as { ts?: unknown }).ts))) return "Il file contiene battute non valide.";
+  for (const t of s.tracks) {
+    if (!t || typeof t !== "object" || !Array.isArray(t.bars) || t.bars.length !== s.bars.length || !Array.isArray(t.strings) || t.bars.some(b => !Array.isArray(b)))
+      return "Il file contiene una traccia non valida.";
+  }
+  return null;
+}
+
 export function ensureIds(song: Song) { for (const t of song.tracks) t.id ||= Math.random().toString(36).slice(2, 10); }
 
 export function newTrack(kind: Track["kind"], name: string, bars: number, color: string): Track {

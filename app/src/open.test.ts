@@ -72,3 +72,17 @@ describe("recovery level", () => {
     expect(session.recoveryLevel).toBe(false);
   });
 });
+
+describe("a malformed song", () => {
+  it("is refused before anything of the document in front of the user is touched", () => {
+    load({ name: "a.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "x", issues: [], source, opaque: [] });
+    session.lockedReadOnly = true;
+    const before = st.song;
+    for (const bad of [{ title: "x" }, { title: "x", artist: "", bars: [], tracks: [{ bars: 5 }] }, { title: "x", artist: "", bars: [{}], tracks: [{ bars: [] }] }]) {
+      expect(() => load({ name: "b.score", song: bad as never, format: "x", issues: [], source, opaque: [] })).toThrow();
+      expect(st.song).toBe(before);
+      expect(session.lockedReadOnly).toBe(true);
+    }
+  });
+});
+

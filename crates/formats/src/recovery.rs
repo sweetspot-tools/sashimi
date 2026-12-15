@@ -132,6 +132,12 @@ impl Ring {
     }
 }
 
+/// A document key made private to one launch of the application. Two windows or two launches that open copies of one document
+/// (same identity) must not share a ring: closing one would delete the other's states, and rotation would push them out.
+pub fn scoped_key(launch: &str, key: &str) -> String {
+    format!("{launch}|{key}")
+}
+
 /// Directory of the ring that belongs to a document key (identity, path or session): a hash, so a key never names a path.
 pub fn dir_for(root: &Path, key: &str) -> PathBuf {
     root.join(&crate::fsio::to_hex(&crate::fsio::fingerprint(key.as_bytes()))[..32])

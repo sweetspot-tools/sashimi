@@ -40,21 +40,21 @@
 
 | Spec requirement area | State | Evidence |
 | --- | --- | --- |
-| Open from content, bounded, source untouched | done | `crates/formats/src/lib.rs:open`, `MAX_BYTES`, `app/src-tauri/src/lib.rs:read` (read-only handle) |
-| Compatibility report on read (approximated / missing) | done (read side) | `crates/formats/src/model.rs:Report`, `Issue`; review pane in `app/src/main.ts` |
-| Three handling levels | partial: normal and refused | `Song::validate` returns Err; no recovery level |
-| Dirty tracking, unsaved guard on open | partial | `app/src/state.ts:edit` sets `st.dirty`; `app/src/open.ts:guard`; no close guard, no saved-point comparison |
-| Atomic write | partial: library only | `app/src-tauri/src/lib.rs:library_save`; no document write |
-| `.score` container | not started | `commands.ts` Save/Save As carry `soon: IMPORT` |
-| Adapter capability profiles | not started | adapters expose only `open` |
-| Save / Save As / Save a Copy, source profile | not started | `st.file` holds name, format, issues only |
-| Loss analysis before write | not started | read-side `Issue` only |
-| Opaque round trip | not started | no opaque data in `model.ts` |
-| Native working copies, recovery, quota | not started | none |
-| Application lock, external-change guard | not started | none |
-| Versioning, detach, remote | not started | none; storage prototype required first (spec Remaining decisions) |
+| Open from content, bounded, source untouched | done | `crates/formats/src/lib.rs:open`, `read`, `MAX_BYTES` |
+| Compatibility report on read (approximated / missing) | done | `model.rs:Report`, `Issue`; review pane in `app/src/main.ts` |
+| Three handling levels | done for gpif; gp5 is normal or refused | `model.rs:Level`, `gpif.rs` damaged bars, `tests/recovery_open.rs` |
+| Dirty tracking, unsaved guard | done | `app/src/save.ts:isDirty`, `open.ts:guard`, window close guard |
+| Atomic write | done | `fsio.rs:write_atomic`, `transaction.rs:commit` |
+| `.score` container | done | `native.rs` (pack, unpack, save_score, write_doc) |
+| Adapter capability profiles | done | `profile.rs` |
+| Save / Save As / Save a Copy, source profile | done | `app/src/savefile.ts`, `save.ts` |
+| Loss analysis before write | done | `app/src/loss.ts`, `lossdialog.ts` |
+| Opaque round trip | done | `app/src/opaque.ts`, `native.rs` |
+| Native working copies, recovery, quota | done as policy and stores, quota and working copies not wired to the app | `workcopy.rs`, `quota.rs`, `recovery.rs`, `recoverysession.ts` |
+| Application lock, external-change guard | done | `lock.rs`, `savefile.ts:checkExternal` |
+| Versioning, detach, remote | done as storage and policy; no app flow yet | `history.rs`, `gitpack.rs`, `detach.rs`, `remote.rs`, `examples/history_proto.rs` |
 | Projects, catalog, `.scorep` | delegated | plan for spec 009 |
-| Closure review, external writers | delegated | plan for spec 008 |
+| Closure review, external writers | delegated | plan for spec 008 (`transaction.rs:Writer` is the hook) |
 
 ---
 

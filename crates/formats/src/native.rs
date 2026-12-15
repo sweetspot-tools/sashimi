@@ -287,6 +287,12 @@ pub fn save_score(
     use crate::fsio::WriteError;
     let id = identity.map(str::to_owned).unwrap_or_else(|| new_identity(&dest.to_string_lossy()));
     // An ordinary save keeps the history of the file it replaces; a history that cannot be read stops the save instead of vanishing.
+    // A new document (no identity) over a file that has a history would remove versioning as a side effect: refused.
+    if identity.is_none()
+        && std::fs::read(dest).is_ok_and(|old| old.len() as u64 <= MAX_BYTES && unpack(&old).is_ok_and(|p| p.history.is_some()))
+    {
+        return Err(WriteError::Verify("il file ha una cronologia: non può essere sostituito da un documento senza cronologia. Scegli un altro nome.".into()));
+    }
     let history = match (identity, std::fs::read(dest)) {
         (Some(_), Ok(old)) if old.len() as u64 <= MAX_BYTES => match unpack(&old) {
             Ok(prev) if prev.id == id => prev.history,

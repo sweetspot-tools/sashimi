@@ -289,3 +289,19 @@ fn reads_a_pack_made_by_git_with_deltas() {
     assert!(objects.contains_key(parent.as_deref().unwrap()));
     assert!(objects.values().any(|o| o.kind == ObjKind::Blob && o.data == big(3).into_bytes()));
 }
+
+#[test]
+fn save_as_never_replaces_a_versioned_file_with_an_unversioned_document() {
+    let d = dir("saveas-versioned");
+    let dest = d.join("a.score");
+    let mut doc = versioned(false);
+    doc.commit(Kind::Automatic).unwrap();
+    std::fs::write(&dest, pack(&doc).unwrap()).unwrap();
+    let before = std::fs::read(&dest).unwrap();
+    let known = fingerprint(&before);
+    // no identity: a "new document" written over a file that carries a history
+    assert!(save_score(&dest, None, &song(5), &[], Some(known)).is_err());
+    assert!(save_score(&dest, None, &song(5), &[], None).is_err());
+    assert_eq!(std::fs::read(&dest).unwrap(), before);
+}
+

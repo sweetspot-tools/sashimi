@@ -138,3 +138,19 @@ fn scan_lists_leftovers_of_every_document_newest_first() {
     assert!(discard(&root, "../elsewhere").is_err());
     assert!(scan(&dir("scan-missing"), Policy::default(), at(3000)).is_empty());
 }
+
+#[test]
+fn two_launches_never_share_a_ring_for_one_document() {
+    use sashimi_formats::recovery::scoped_key;
+    let root = dir("launches");
+    let (a, b) = (scoped_key("launch-a", "id:doc"), scoped_key("launch-b", "id:doc"));
+    assert_ne!(sashimi_formats::recovery::dir_for(&root, &a), sashimi_formats::recovery::dir_for(&root, &b));
+    let mut one = Ring::open(&sashimi_formats::recovery::dir_for(&root, &a), Policy::default()).unwrap();
+    let mut two = Ring::open(&sashimi_formats::recovery::dir_for(&root, &b), Policy::default()).unwrap();
+    one.capture(&doc(1), at(0)).unwrap();
+    two.capture(&doc(2), at(10)).unwrap();
+    one.on_verified_save().unwrap();
+    one.on_closure().unwrap();
+    assert_eq!(two.pending(at(20)).len(), 1, "closing one window leaves the other's states alone");
+}
+

@@ -95,3 +95,13 @@ describe("tick", () => {
     expect(calls).toEqual(["saved id:doc-1", "closed id:doc-1"]);
   });
 });
+
+describe("captureNow", () => {
+  it("says whether the state was really written, so a failure never frees the only copy", async () => {
+    const bad: RecoveryIo = { capture: async () => { throw new Error("disco pieno"); }, saved: async () => {}, closed: async () => {} };
+    const good: RecoveryIo = { capture: async () => {}, saved: async () => {}, closed: async () => {} };
+    expect(await recovery.captureNow(bad)).toBe(false);
+    expect(await recovery.captureNow(good)).toBe(true);
+  });
+});
+

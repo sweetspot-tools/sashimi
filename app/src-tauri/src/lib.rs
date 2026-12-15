@@ -163,11 +163,19 @@ fn changed_on_disk(path: PathBuf, known: String) -> Result<bool, String> {
 
 struct Rings(std::sync::Mutex<std::collections::HashMap<String, Ring>>);
 
+/// Names this launch, so its rings never mix with those of another window or of a crashed earlier launch.
+fn launch() -> &'static str {
+    static LAUNCH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    LAUNCH.get_or_init(|| sashimi_formats::native::new_identity("launch"))
+}
+
 fn recovery_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("recovery"))
 }
 /// `create` is false for notifications: a document that never captured a state has no ring to settle, and none is made for it.
 fn with_ring(app: &tauri::AppHandle, rings: &Rings, key: &str, create: bool, f: impl FnOnce(&mut Ring) -> std::io::Result<()>) -> Result<(), String> {
+    let scoped = recovery::scoped_key(launch(), key);
+    let key = scoped.as_str();
     let mut map = rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?;
     if !map.contains_key(key) {
         if !create && !recovery::dir_for(&recovery_root(app)?, key).exists() {
@@ -243,9 +251,11 @@ fn recovery_load(app: tauri::AppHandle, dir: String) -> Result<RecoveredFile, St
 /// Deletes every state of one document, after the user chose to discard them.
 #[tauri::command(async)]
 fn recovery_discard(app: tauri::AppHandle, rings: tauri::State<Rings>, dir: String) -> Result<(), String> {
-    recovery::discard(&recovery_root(&app)?, &dir).map_err(|e| e.to_string())?;
-    // a ring of this session that pointed at the directory must not write into a path that no longer exists
-    rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?.clear();
+    let root = recovery_root(&app)?;
+    recovery::discard(&root, &dir).map_err(|e| e.to_string())?;
+    // only a ring that pointed at the removed directory is forgotten: the others keep their saved and closed marks
+    let gone = root.join(&dir);
+    rings.0.lock().map_err(|_| "Il recupero automatico non è disponibile.".to_string())?.retain(|key, _| recovery::dir_for(&root, key) != gone);
     Ok(())
 }
 
