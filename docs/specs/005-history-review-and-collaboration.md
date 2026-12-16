@@ -289,7 +289,14 @@ asynchronous remotes remain functional without a live service.
   either way. Every change carries a glyph and a word (`+ added`, `− removed`, `~ changed`, `↦ moved`); colour only reinforces it.
   The overlay draws the marks of both sides on the new score, because the structure is the same. Side-by-side scrolls the two
   scores in proportion, which is enough while the two sides have similar length; aligning by bar is future work.
-- Define compact History and Changes received information architecture.
+- Define compact History and Changes received information architecture. **Prototype shell built (2026-12-16); layout not fixed.**
+  The Review tab of the sidebar holds three sub-tabs, History, Changes received and Comments (`app/src/history/reviewPanel.ts`, view models in
+  `panels.ts`, every term in `strings.ts` over the two locale catalogs; Playwright `app/e2e/proposals.mjs`, screenshot in
+  `docs/specs/evidence/005-review-panel.png`). Changes received carries a discreet count and a line of text, never a modal. A proposal shows who sent it
+  and how far that is verified before anything else, lists its changes one by one with Accept and Reject, and offers Compare, Apply the accepted changes,
+  Reply and Close without deciding; Apply stays disabled until the result of what is accepted has been shown in Compare, and shown again after any new
+  decision. The prototype has **not** been tried with a musician who does not know Git: that is still required before the layout, the labels and the
+  position of the actions are fixed.
 - Specify dependency expansion for partial acceptance and revert. **Prototype for revert done (2026-12-15)**, partial acceptance
   reuses it in Task 11. Rule: take the semantic differences between the current and the earlier state, pick the ones the selection
   names, apply them to a copy and validate. If the result introduces an invalid rhythm, a dangling identity or an unsynchronized

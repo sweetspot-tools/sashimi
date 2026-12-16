@@ -8,6 +8,7 @@ import { blank, changeLibrary, library, put, readLibrary, reason } from "./libra
 import { player } from "./player";
 import { resetSession } from "./savefile";
 import { docKey, recovery } from "./recoverysession";
+import { beginHistory, closeHistory } from "./history/lifecycle";
 import { exportSource } from "./experiments/exportSource";
 
 const open = (title: string, body: string, ok: string) => {
@@ -70,12 +71,14 @@ export async function newScoreDialog() {
     if (player.playing) player.stop();
     player.loop = null;
     void recovery.closed(docKey());
+    closeHistory();
     resetSession();
     Object.assign(st, { file: null, song: s, undo: [], redo: [], anchor: null, play: null, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: s.tracks[0].strings.length - 1 } });
     (document.getElementById("dialog") as HTMLDialogElement).close();
     S.resetExperiments();
     S.refresh(true);
     S.markSaved();
+    beginHistory();
   });
   get("title").select();
 }

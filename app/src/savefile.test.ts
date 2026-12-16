@@ -144,12 +144,39 @@ describe("runSave", () => {
     expect(reloaded).toEqual([native.path]);
     expect(c.saved).toEqual([]);
   });
-  it("compare and merge are not available yet and write nothing", async () => {
+  it("compare opens the comparison with the file on disk, writes nothing and keeps Save suspended", async () => {
+    open(native);
+    const seen: string[] = [];
+    const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => "compare", compareDisk: async p => { seen.push(p); } });
+    await runSave("save", io);
+    expect(seen).toEqual([native.path]);
+    expect(c.saved).toEqual([]);
+    expect(c.reports).toEqual([]);
+    expect(session.externalChanged).toBe(true);
+  });
+  it("merge hands the file on disk to review, writes nothing and keeps Save suspended", async () => {
+    open(native);
+    const seen: string[] = [];
+    const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => "merge", mergeDisk: async p => { seen.push(p); } });
+    await runSave("save", io);
+    expect(seen).toEqual([native.path]);
+    expect(c.saved).toEqual([]);
+    expect(session.externalChanged).toBe(true);
+  });
+  it("a failing comparison is reported and Save stays suspended", async () => {
+    open(native);
+    const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => "compare", compareDisk: async () => { throw new Error("unreadable"); } });
+    await runSave("save", io);
+    expect(c.saved).toEqual([]);
+    expect(c.reports[0]).toMatch(/unreadable/);
+    expect(session.externalChanged).toBe(true);
+  });
+  it("compare and merge without the revision actions say so and write nothing", async () => {
     open(native);
     const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => "compare" });
     await runSave("save", io);
     expect(c.saved).toEqual([]);
-    expect(c.reports[0]).toMatch(/revisioni/);
+    expect(c.reports[0]).toMatch(/Non ancora disponibile/);
   });
   it("an unchanged file does not suspend Save", async () => {
     open(native); edit();

@@ -1,0 +1,225 @@
+// Il pannello della scheda Revisione: Cronologia, Modifiche ricevute, Commenti. È il prototipo dell'architettura dell'informazione
+// (Spec 005, "Remaining design work"): la disposizione si fissa dopo averlo provato con una persona che non conosce Git.
+// Qui si disegna e si ascoltano i clic; che cosa mostrare lo decide `panels.ts`, che cosa succede ai dati `proposals.ts`, `revert.ts` e `session.ts`.
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { confirmDialog, form, h, message } from "../dialogs";
+import type { Song } from "../model";
+import { restore } from "../snapshot";
+import * as S from "../state";
+import { prefs, st } from "../state";
+import { openCompare } from "./compareView";
+import { applyChanges } from "./apply";
+import { receiveDisk } from "./disk";
+import { commentsView, historyView, indicator, receivedView } from "./panels";
+import { ScorecPackage, fingerprint } from "./package";
+import { Proposal, buildReply, closeProposal, decide, groupsOf, isPreviewed, previewAccepted } from "./proposals";
+import { Filter, summarize } from "./revisions";
+import { commitRevert, planRevert } from "./revert";
+import { docHistory } from "./session";
+import { T, fmt } from "./strings";
+
+type Sub = "history" | "received" | "comments";
+const ui = { sub: "history" as Sub, author: "", track: "", section: "", since: "" };
+const redraw = () => S.refresh();
+const now = () => Date.now();
+
+/** Il filtro che i controlli descrivono. */
+function filter(): Filter {
+  const f: Filter = {};
+  if (ui.author) f.author = ui.author;
+  if (ui.track !== "") f.track = +ui.track;
+  if (ui.section) f.section = ui.section;
+  const from = Date.parse(ui.since);
+  if (!Number.isNaN(from)) f.from = from;
+  return f;
+}
+
+const options = (list: [string, string][], value: string) => list.map(([v, l]) => `<option value="${h(v)}"${v === value ? " selected" : ""}>${h(l)}</option>`).join("");
+
+function historyHtml(): string {
+  const dh = docHistory(), all = dh.log.list(), head = all[0];
+  const rows = historyView(dh.log, filter());
+  const authors = [...new Set(all.map(r => r.author.name))], sections = [...new Set(all.flatMap(r => r.sections))];
+  const tracks = head ? head.song.tracks.map((t, i) => [String(i), t.name] as [string, string]) : [];
+  const bar = `<div class="rv-filters">
+    <label><span class="sr">${h(T.anyone)}</span><select data-rv-filter="author">${options([["", T.anyone], ...authors.map(a => [a, a] as [string, string])], ui.author)}</select></label>
+    <label><span class="sr">${h(T.anyTrack)}</span><select data-rv-filter="track">${options([["", T.anyTrack], ...tracks], ui.track)}</select></label>
+    <label><span class="sr">${h(T.anySection)}</span><select data-rv-filter="section">${options([["", T.anySection], ...sections.map(s => [s, s] as [string, string])], ui.section)}</select></label>
+    <label>${h(T.since)} <input type="date" data-rv-filter="since" value="${h(ui.since)}"></label></div>`;
+  const list = rows.length ? `<ol class="rv-list">${rows.map(r => `<li class="rv-row" data-rev="${h(r.id)}">
+    <div class="rv-head">${r.star ? `<span class="rv-star" role="img" aria-label="${h(T.important)}">★</span> ` : ""}<b>${h(r.title || r.summary)}</b></div>
+    <small>${h(fmt(T.by, { name: r.author }))} · ${h(r.date)}${r.duration ? ` · ${h(r.duration)}` : ""}</small>
+    <small>${h([...r.sections, ...r.tracks, ...r.ranges].join(" · "))}</small>${r.title ? `<p>${h(r.summary)}</p>` : ""}${r.description ? `<p>${h(r.description)}</p>` : ""}
+    <div class="rv-actions"><button type="button" data-rv="compare-rev" data-id="${h(r.id)}">${h(T.compare)}</button><button type="button" data-rv="return" data-id="${h(r.id)}">${h(T.returnToVersion)}</button></div></li>`).join("")}</ol>` : `<p>${h(T.noVersions)}</p>`;
+  return `<div class="rv-actions"><button type="button" data-rv="name">${h(T.nameVersion)}</button><button type="button" data-rv="send">${h(T.sendChanges)}</button></div>${bar}${list}<p class="note">${h(T.unversioned)}</p>`;
+}
+
+const where = (g: { section?: string; track?: number; bars: [number, number] }, song: Song) =>
+  [g.section, g.track !== undefined ? song.tracks[g.track]?.name : undefined, g.bars[0] >= 0 ? (g.bars[0] === g.bars[1] ? fmt(T.bar, { n: g.bars[0] + 1 }) : fmt(T.bars, { from: g.bars[0] + 1, to: g.bars[1] + 1 })) : undefined].filter(Boolean).join(" · ");
+
+function cardHtml(p: Proposal, row: ReturnType<typeof receivedView>[number], rest: ReturnType<typeof receivedView>, local: Song): string {
+  const state = (key: string) => (p.applied.has(key) ? T.applied : p.decisions.get(key) === "accepted" ? T.accepted : p.decisions.get(key) === "rejected" ? T.rejected : T.undecided);
+  const groups = groupsOf(p).map(g => {
+    const stale = p.stale.get(g.key), done = p.applied.has(g.key), d = p.decisions.get(g.key);
+    const btn = (to: "accepted" | "rejected", label: string, off: boolean) => `<button type="button" data-rv="decide" data-p="${h(p.id)}" data-g="${h(g.key)}" data-d="${to}" aria-pressed="${d === to}"${off ? " disabled" : ""}>${h(label)}</button>`;
+    return `<li data-g="${h(g.key)}"><span>${h(summarize(g.changes, local))}</span><small>${h(where(g, local))}</small><b class="rv-state">${h(state(g.key))}</b>${stale ? `<small class="rv-stale">${h(T.cannotApply)}: ${h(stale)}</small>` : ""}
+      <span class="rv-actions">${btn("accepted", T.accept, p.closed || !!stale || done)}${btn("rejected", T.reject, p.closed || done)}</span></li>`;
+  }).join("");
+  const extra = rest.filter(r => r.proposal === p.id && (r.kind === "discussion" || r.kind === "conflict"));
+  const actions = `<div class="rv-actions"><button type="button" data-rv="compare" data-p="${h(p.id)}">${h(T.compare)}</button>
+    <button type="button" data-rv="apply" data-p="${h(p.id)}"${isPreviewed(p, local) && !p.closedBy ? "" : " disabled"}>${h(T.applyAccepted)}</button>
+    <button type="button" data-rv="reply" data-p="${h(p.id)}">${h(T.reply)}</button>
+    <button type="button" data-rv="close" data-p="${h(p.id)}"${p.closed ? " disabled" : ""}>${h(T.close)}</button></div>`;
+  return `<section class="rv-card" data-p="${h(p.id)}"><h4>${h(row.title)}${row.detail ? ` <small>${h(row.detail)}</small>` : ""}</h4>
+    <p class="rv-trust" data-trust>${h(row.trust ?? "")}</p><p class="rv-count">${row.decided}/${row.total}${row.closed ? ` · ${h(T.closed)}` : ""}</p>
+    ${groups ? `<ul class="rv-groups">${groups}</ul>` : ""}${extra.length ? `<h5>${h(T.discussions)}</h5><ul class="rv-extra">${extra.map(r => `<li data-kind="${r.kind}"><b>${h(r.title)}</b> ${h(r.detail)}</li>`).join("")}</ul>` : ""}${actions}</section>`;
+}
+
+function receivedHtml(): string {
+  const dh = docHistory(), rows = receivedView(dh.proposals), local = S.originalNow();
+  const cards = rows.filter(r => r.kind === "proposal" || r.kind === "package").map(r => cardHtml(dh.find(r.proposal)!, r, rows, local)).join("");
+  return `<div class="rv-actions"><button type="button" data-rv="open-package">${h(T.openPackage)}</button></div>${cards || `<p>${h(T.noProposals)}</p>`}`;
+}
+
+function commentsHtml(): string {
+  const rows = commentsView(st.song.comments?.threads ?? []);
+  return rows.length ? `<ul class="rv-comments">${rows.map(r => `<li data-state="${r.resolved ? "resolved" : "open"}"><b>${h(r.author)}</b> ${h(r.text)}<small>${r.replies ? `${r.replies} · ` : ""}${h(r.state)}</small></li>`).join("")}</ul>` : `<p>${h(T.noComments)}</p>`;
+}
+
+/** Il corpo della scheda Revisione, dopo le informazioni sul file. */
+export function reviewHtml(): string {
+  const ind = indicator(docHistory().proposals);
+  const tab = (k: Sub, label: string, badge = "") => `<button type="button" role="tab" data-rv="sub" data-sub="${k}" aria-selected="${ui.sub === k}">${h(label)}${badge}</button>`;
+  const badge = ind.count ? ` <span class="rv-badge" title="${h(ind.text)}">${ind.count}</span>` : "";
+  const body = ui.sub === "history" ? historyHtml() : ui.sub === "received" ? receivedHtml() : commentsHtml();
+  return `<div class="rv"><div class="rv-tabs" role="tablist">${tab("history", T.history)}${tab("received", T.changesReceived, badge)}${tab("comments", T.comments)}</div>${ind.count && ui.sub !== "received" ? `<p class="rv-wait">${h(ind.text)}</p>` : ""}${body}</div>`;
+}
+
+/** Il documento di lavoro diventa `song`, come una modifica che si può annullare. Con un'alternativa attiva si rifiuta: le modifiche valgono per l'originale. */
+export function adopt(song: Song, label: string): boolean {
+  if (S.ex.exp.groups.some(g => g.active !== "original")) { message(T.applyAccepted, T.closeAlternative); return false; }
+  S.edit(label, () => { st.song = restore(song, st.song); });
+  return fingerprint(S.originalNow()) === fingerprint(song);
+}
+
+async function savePackage(pkg: ScorecPackage, suggested: string): Promise<boolean> {
+  if (!isTauri()) { message(T.sendChanges, T.appOnly); return false; }
+  try {
+    const path = await invoke<string | null>("choose_package_to_save", { suggested });
+    if (!path) return false;
+    await invoke("write_package", { path, package: pkg });
+    return true;
+  } catch (e) { message(T.sendChanges, fmt(T.refused, { why: String(e) })); return false; }
+}
+
+/** Mette un pacchetto ricevuto tra le modifiche ricevute. Il motivo di un rifiuto si dice a parole. */
+export function receivePackage(pkg: ScorecPackage) {
+  const o = docHistory().receive(pkg, S.originalNow());
+  if ("refused" in o) message(T.changesReceived, fmt(T.refused, { why: o.refused }));
+  else ui.sub = "received";
+  redraw();
+  return o;
+}
+
+/** Il file sul disco, cambiato fuori da Sashimi, come proposta da rivedere sopra il lavoro aperto. Si parte dallo stato in cui il file fu aperto. */
+export function receiveFromDisk(disk: Song): void {
+  const o = receiveDisk(docHistory(), st.saved ?? S.originalNow(), disk, S.originalNow(), now());
+  if ("refused" in o) message(T.changesReceived, fmt(T.refused, { why: o.refused }));
+  else { ui.sub = "received"; prefs.tab = "review"; prefs.sidebarOpen = true; S.savePrefs(); }
+  redraw();
+}
+
+async function openPackage() {
+  if (!isTauri()) return void message(T.changesReceived, T.appOnly);
+  try {
+    const path = await invoke<string | null>("choose_package_to_open");
+    if (!path) return;
+    receivePackage(await invoke<ScorecPackage>("read_package", { path }));
+  } catch (e) { message(T.changesReceived, fmt(T.refused, { why: String(e) })); }
+}
+
+/** Tutto ciò che si è fatto dopo la prima versione, come un pacchetto da mandare. */
+export function sendPackage(): { pkg: ScorecPackage } | { error: string } {
+  const dh = docHistory();
+  dh.checkpoint(S.originalNow(), prefs.author, now());
+  return dh.send(st.song.comments?.threads ?? [], prefs.author);
+}
+
+/** Che cosa darebbe tutto ciò che si può applicare, per chi non ha ancora accettato nulla: serve solo a guardare. */
+function previewOf(p: Proposal, local: Song): Song | null {
+  const r = applyChanges(local, groupsOf(p).filter(g => !p.stale.has(g.key) && !p.applied.has(g.key)).flatMap(g => g.changes));
+  return r.ok ? r.song : null;
+}
+
+function nameVersion() {
+  form(T.nameVersion, [{ id: "title", label: T.versionName, value: "" }, { id: "important", label: T.important, value: "no", options: [["no", "—"], ["yes", "★"]] }], v => {
+    const title = v.title.trim();
+    if (!title) return;
+    docHistory().name(S.originalNow(), title, prefs.author, now(), { important: v.important === "yes" });
+    st.hint = T.versionNamed;
+    redraw();
+  }, T.nameVersion);
+}
+
+function returnTo(id: string) {
+  const dh = docHistory(), rev = dh.log.list().find(r => r.id === id), local = S.originalNow();
+  if (!rev) return;
+  const plan = planRevert(local, rev.song, { kind: "composition" });
+  if (!plan.ok) return void message(T.returnToVersion, plan.reason);
+  const text = `${summarize(plan.changes, local)}.${plan.added.length ? ` ${fmt(T.alsoNeeded, { n: plan.added.length })}` : ""}`;
+  confirmDialog(T.returnToVersion, text, T.returnToVersion, () => {
+    try { const r = commitRevert(dh.log, plan, prefs.author, now()); adopt(r.song, T.undoLabelReturn); }
+    catch (e) { message(T.returnToVersion, String(e)); }
+    redraw();
+  });
+}
+
+function compareGroups(p: Proposal) {
+  const local = S.originalNow();
+  if (!groupsOf(p).some(g => p.decisions.get(g.key) === "accepted" && !p.applied.has(g.key))) {
+    // nothing accepted yet: look at everything that could be applied, without marking it as the result to apply
+    const all = previewOf(p, local);
+    return all ? openCompare(local, all, [T.before, T.after]) : void message(T.compare, T.nothingAccepted);
+  }
+  const r = previewAccepted(p, local);
+  if (!r.ok) message(T.compare, fmt(T.refused, { why: r.detail }));
+  else openCompare(local, r.song, [T.before, T.after]);
+  redraw();
+}
+
+function applyGroups(p: Proposal) {
+  const local = S.originalNow(), r = docHistory().apply(p, local, prefs.author, now());
+  if ("error" in r) message(T.applyAccepted, r.error);
+  else if (!adopt(r.revision.song, T.undoLabelApply)) message(T.applyAccepted, T.applyNothing);
+  redraw();
+}
+
+/** Un clic nel pannello. Vero se era suo. */
+export function reviewClick(e: Event): boolean {
+  const el = (e.target as Element).closest<HTMLElement>("[data-rv]");
+  if (!el || (el as HTMLButtonElement).disabled) return !!el;
+  const p = el.dataset.p ? docHistory().find(el.dataset.p) : undefined, id = el.dataset.id ?? "";
+  switch (el.dataset.rv) {
+    case "sub": ui.sub = el.dataset.sub as Sub; return redraw(), true;
+    case "name": return nameVersion(), true;
+    case "send": return void (async () => { const o = sendPackage(); if ("error" in o) message(T.sendChanges, o.error); else await savePackage(o.pkg, `${st.song.title || "score"}.scorec`); redraw(); })(), true;
+    case "compare-rev": { const rev = docHistory().log.list().find(r => r.id === id); if (rev) openCompare(rev.song, S.originalNow(), [rev.title ?? new Date(rev.at).toISOString().slice(0, 10), T.after]); return true; }
+    case "return": return returnTo(id), true;
+    case "open-package": return void openPackage(), true;
+    case "decide": if (p) { try { decide(p, [el.dataset.g!], el.dataset.d as "accepted" | "rejected"); } catch (x) { message(T.accept, String(x)); } redraw(); } return true;
+    case "compare": if (p) compareGroups(p); return true;
+    case "apply": if (p) applyGroups(p); return true;
+    case "reply": if (p) void savePackage(buildReply(p, prefs.author), `${st.song.title || "score"}-reply.scorec`).then(ok => { if (ok) st.hint = T.replySaved; redraw(); }); return true;
+    case "close": if (p) { closeProposal(p, prefs.author); redraw(); } return true;
+  }
+  return false;
+}
+
+/** Un controllo del filtro è cambiato. Vero se era suo. */
+export function reviewChange(e: Event): boolean {
+  const el = e.target as HTMLInputElement, key = el.dataset.rvFilter as "author" | "track" | "section" | "since" | undefined;
+  if (!key) return false;
+  ui[key] = el.value;
+  redraw();
+  return true;
+}

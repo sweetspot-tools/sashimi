@@ -328,6 +328,26 @@ fn write_package(path: PathBuf, package: Package) -> Result<(), String> {
         .map_err(|e| format!("Non riesco a salvare il pacchetto: {e}"))
 }
 
+/// Shows the chooser for a `.scorec` change package to read; `None` when it is cancelled.
+#[tauri::command(async)]
+fn choose_package_to_open(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let picked = app.dialog().file().set_title("Apri un file di modifiche").add_filter("Modifiche Sashimi", &["scorec", "SCOREC"]).blocking_pick_file();
+    match picked {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+/// Shows the "save as" chooser for a `.scorec` change package; `None` when it is cancelled.
+#[tauri::command(async)]
+fn choose_package_to_save(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
+    let picked = app.dialog().file().set_title("Salva le modifiche").set_file_name(&suggested).add_filter("Modifiche Sashimi", &["scorec"]).blocking_save_file();
+    match picked {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
 // Playback. `play`, `mix` and `halt` run in order of arrival and take microseconds; opening the output and rendering
 // voices take longer, so they run elsewhere and ahead of time.
 
@@ -375,7 +395,7 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package
+            open_path, choose_and_open, startup_file, save_document, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

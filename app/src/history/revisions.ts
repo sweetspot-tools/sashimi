@@ -6,7 +6,8 @@ import { Change, diffSongs } from "./diff";
 import type { Id } from "./ids";
 
 export interface Author { name: string; email?: string }
-export type RevisionKind = "auto" | "named" | "safety" | "recovered";
+/** `technical`: sincronizzazione, combinazione attiva, manutenzione e impacchettamento; si registra ma la cronologia normale non la mostra. */
+export type RevisionKind = "auto" | "named" | "safety" | "recovered" | "technical";
 export interface Revision {
   id: Id; parent: Id | null; author: Author; at: number; sessionMs?: number;
   kind: RevisionKind; title?: string; description?: string; important?: boolean;

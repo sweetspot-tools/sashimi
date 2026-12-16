@@ -754,6 +754,147 @@ select {
   border-bottom: 1px solid var(--line);
 }
 
+/* Scheda Revisione: cronologia, modifiche ricevute, commenti. Prototipo della disposizione. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rv-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+
+.rv-tabs button {
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+
+.rv-tabs button[aria-selected="true"] {
+  background: var(--on);
+  font-weight: 600;
+}
+
+.rv-badge {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  text-align: center;
+}
+
+.rv-wait {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.rv-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+
+.rv-actions button,
+.rv-filters select,
+.rv-filters input {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--raise);
+  color: var(--ink);
+}
+
+.rv-actions button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.rv-actions button:disabled {
+  opacity: 0.5;
+}
+
+.rv-actions button[aria-pressed="true"] {
+  background: var(--on);
+  font-weight: 600;
+}
+
+.rv-filters {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+
+.rv-list,
+.rv-groups,
+.rv-extra,
+.rv-comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rv-row,
+.rv-groups li,
+.rv-extra li,
+.rv-comments li {
+  display: grid;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rv-row p {
+  margin: 0;
+}
+
+.rv-star {
+  color: var(--accent);
+}
+
+.rv-card {
+  margin: 10px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raise);
+}
+
+.rv-card h4,
+.rv-card h5 {
+  margin: 0 0 4px;
+}
+
+.rv-card p {
+  margin: 2px 0;
+}
+
+.rv-trust {
+  font-style: italic;
+}
+
+.rv-state {
+  font-weight: 600;
+}
+
+.rv-stale {
+  color: var(--warn);
+}
+
+.cmp-play {
+  display: flex;
+  gap: 2px;
+}
+
 small {
   color: var(--muted);
 }

@@ -1,11 +1,15 @@
 // La finestra del confronto (Spec 005, "Comparing musical states"): sola lettura, due brani e i segni che li distinguono.
 // Sovrapposto: un solo spartito, il nuovo, con un segno su ogni battuta toccata. Affiancato: due spartiti con scorrimento sincronizzato.
 // Il segno è sempre un glifo più una parola, il colore è un aiuto in più. Ogni segno ha anche un elemento `[data-mark]` nell'elenco.
+import { Player } from "../audio";
 import { dialogHost, h } from "../dialogs";
 import type { Song } from "../model";
+import { player } from "../player";
 import { ScoreView } from "../view";
-import { Comparison, CompareLayout, Mark, compareOpen, marksFor, overlayMarks } from "./compare";
+import { Comparison, CompareLayout, Mark, compareOpen, marksFor, overlayMarks, playbackPlan } from "./compare";
+import { playComparison } from "./playback";
 import { summarize } from "./revisions";
+import { T } from "./strings";
 
 const COLOR = { added: "#2e7d32", removed: "#b3261e", changed: "#8a5a00", moved: "#1e5fb4" } as const;
 const ORDER: Mark["label"][] = ["removed", "added", "changed", "moved"];
@@ -79,6 +83,7 @@ export function openCompare(a: Song, b: Song, names: [string, string] = ["Prima"
     d.className = "compare";
     d.innerHTML = `<header><h2>Confronto</h2><span>${h(names[0])} contro ${h(names[1])}</span><div class="cmp-switch" role="group" aria-label="Disposizione">
       <button type="button" data-layout="overlay" aria-pressed="${layout === "overlay"}">Sovrapposto</button><button type="button" data-layout="side-by-side" aria-pressed="${layout === "side-by-side"}">Affiancato</button></div>
+      <div class="cmp-play" role="group" aria-label="${h(T.compare)}"><button type="button" data-play="before">${h(T.before)}</button><button type="button" data-play="after">${h(T.after)}</button><button type="button" data-play="alternate">${h(T.alternating)}</button><button type="button" data-play="stop">${h(T.stop)}</button></div>
       <button type="button" data-close class="primary">Chiudi</button></header>
       <div class="cmp-body"><div class="cmp-panes" data-layout="${layout}">${layout === "overlay" ? pane(1, names[1]) : pane(0, names[0]) + pane(1, names[1])}</div><aside>${list(cmp)}</aside></div>
       <p class="cmp-legend">+ added · − removed · ~ changed · ↦ moved. Il confronto non modifica il brano.</p>`;
@@ -99,16 +104,26 @@ export function openCompare(a: Song, b: Song, names: [string, string] = ["Prima"
   }
   const overlay = overlayMarks(cmp);
 
+  /** Ascolta solo le battute che cambiano: prima, dopo, o a turno. Chiudere la finestra ferma tutto. */
+  let run: { stop(): void } | null = null;
+  const halt = () => { const r = run; run = null; r?.stop(); };
   d.onclick = e => {
-    const t = e.target as Element, lay = t.closest<HTMLElement>("button[data-layout]");
+    const t = e.target as Element, mode = t.closest<HTMLElement>("[data-play]")?.dataset.play, lay = t.closest<HTMLElement>("button[data-layout]");
     if (t.closest("[data-close]")) return d.close();
+    if (mode) {
+      halt();
+      if (mode === "stop") return;
+      if (player.playing) player.stop();
+      run = playComparison(playbackPlan(a, b, mode as "before" | "after" | "alternate"), song => new Player(song), () => { run = null; });
+      return;
+    }
     if (lay) { layout = lay.dataset.layout as CompareLayout; build(); return; }
     const g = t.closest<HTMLElement>("[data-group]");
     if (g && +g.dataset.bar! >= 0) views.forEach((v, k) => { const song = views.length === 2 && k === 0 ? a : b; v.reveal(shown(song)[0], Math.min(+g.dataset.bar!, song.bars.length - 1)); });
   };
   const onresize = () => fit();
   addEventListener("resize", onresize);
-  d.onclose = () => { removeEventListener("resize", onresize); d.onclick = d.onclose = null; document.getElementById("score-scroll")!.focus({ preventScroll: true }); };
+  d.onclose = () => { halt(); removeEventListener("resize", onresize); d.onclick = d.onclose = null; document.getElementById("score-scroll")!.focus({ preventScroll: true }); };
   build();
   d.showModal();
   fit();

@@ -6,6 +6,11 @@ import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTick
 import { Command, byGroup, cmd, commands, enabled, keyLabel, tip } from "./commands";
 import { confirmDialog, h, message } from "./dialogs";
 import { openCompare } from "./history/compareView";
+import { receivePackage, reviewChange, reviewClick, reviewHtml, sendPackage } from "./history/reviewPanel";
+import { beginHistory } from "./history/lifecycle";
+import { buildPackage } from "./history/package";
+import { RevisionLog } from "./history/revisions";
+import { docHistory } from "./history/session";
 import { player } from "./player";
 import { trackDialog } from "./track";
 import { Box, ScoreView } from "./view";
@@ -113,7 +118,7 @@ function drawSidebar() {
       <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">♩ = ${+tempoAt(st.cur.bar).toFixed(2)}</button><span>Sezione</span><button type="button" data-cmd="section">${h(b.section ?? "Nessuna")}</button></div>
       <h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: ogni modifica vale anche per le altre occorrenze; si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}"><span><b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></div>`;
   }
-  if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}<h3>Cronologia di questa sessione</h3>${st.undo.length ? `<ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol>` : "<p>Nessuna modifica.</p>"}<h3>Confronto</h3><p><button type="button" data-compare>Confronta con l'ultimo salvataggio</button></p><p class="note">Commenti e proposte ricevute non sono ancora disponibili.</p></div>`;
+  if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}<h3>Cronologia di questa sessione</h3>${st.undo.length ? `<ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol>` : "<p>Nessuna modifica.</p>"}<h3>Confronto</h3><p><button type="button" data-compare>Confronta con l'ultimo salvataggio</button></p>${reviewHtml()}</div>`;
   const html = `<div class="tabs" role="tablist">${tabs.map(([id, key]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${t(key as any)}</button>`).join("")}</div><div class="body">${body}</div>`;
   if (html === sideKey) return;
   const sb = $("sidebar"), top = sb.querySelector(".body")?.scrollTop ?? 0, same = sb.dataset.tab === tab;
@@ -123,6 +128,7 @@ function drawSidebar() {
   if (same) sb.querySelector(".body")!.scrollTop = top;
 }
 $("sidebar").addEventListener("change", e => {
+  if (reviewChange(e)) return;
   const el = e.target as HTMLInputElement, f = el.dataset.f, v = el.value;
   if (!f) return;
   S.edit("Proprietà", () => {
@@ -137,6 +143,7 @@ const live = (e: Event) => {
   player.mix();
 };
 $("sidebar").addEventListener("click", e => {
+  if (reviewClick(e)) return;
   const t = e.target as Element, g = t.closest<HTMLElement>("[data-goto]");
   const is = t.closest<HTMLElement>("[data-issue]");
   if (t.closest("[data-compare]")) {
@@ -654,7 +661,8 @@ document.fonts.load("32px Bravura").then(() => {
   ready = true;
   layoutChrome();
   S.refresh(true);
+  beginHistory(); // il brano con cui si parte è la prima versione della cronologia
   scroller.focus({ preventScroll: true });
   initOpen();
 });
-if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view } });
+if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage } } });

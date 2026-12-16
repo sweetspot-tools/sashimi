@@ -1,5 +1,6 @@
 // Salvare, salvare con nome, salvare una copia: la parte che parla con il disco. Le decisioni sono in `save.ts`.
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { compareWithDisk, mergeWithDisk } from "./history/diskactions";
 import { choiceDialog, message } from "./dialogs";
 import { LossChoice, reviewLoss } from "./lossdialog";
 import { LossReport, TargetSupport, analyzeLoss, fullSupport } from "./loss";
@@ -31,6 +32,10 @@ export interface SaveIo {
   chooseExternal?(): Promise<ExternalChoice | null>;
   /** Ricarica il file dal disco, scartando il lavoro aperto. */
   reload?(path: string): void;
+  /** Apre il confronto tra il lavoro aperto e il file com'è sul disco. */
+  compareDisk?(path: string): Promise<void>;
+  /** Porta ciò che è cambiato sul disco tra le modifiche ricevute, da rivedere. */
+  mergeDisk?(path: string): Promise<void>;
   /** Prende il blocco di un file nuovo; `true` se è già in uso altrove. */
   lock?(path: string | null): Promise<boolean>;
 }
@@ -43,6 +48,8 @@ const tauriIo: SaveIo = {
     "<p>Dopo che l'hai aperto, il file è stato modificato fuori da Sashimi. Il salvataggio è sospeso per non cancellare quel lavoro.</p>",
     [["none", "Annulla"], ...EXTERNAL_CHOICES.map(([v, l]) => [v, l] as [ExternalChoice, string])], "none").then(c => (c === "none" ? null : c)),
   reload: path => reloadFromDisk?.(path),
+  compareDisk: compareWithDisk,
+  mergeDisk: mergeWithDisk,
   lock: lockFile,
 };
 
@@ -107,7 +114,12 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
     const choice = await sys.chooseExternal();
     if (choice === "copy") return save("saveCopy", io);
     if (choice === "reject" && file) return sys.reload?.(file.path);
-    if (choice === "compare" || choice === "merge") sys.report("Non ancora disponibile", "Confrontare e unire arrivano con il browser delle revisioni. Per ora puoi salvare una copia del tuo lavoro o ricaricare il file.");
+    if ((choice === "compare" || choice === "merge") && file) {
+      // il salvataggio resta sospeso: confrontare o rivedere non cambia il file, e il lavoro non si sovrascrive senza una scelta
+      const act = choice === "compare" ? sys.compareDisk : sys.mergeDisk;
+      if (!act) sys.report("Non ancora disponibile", "Confrontare e unire non sono disponibili qui. Per ora puoi salvare una copia del tuo lavoro o ricaricare il file.");
+      else try { await act.call(sys, file.path); } catch (e) { sys.report(choice === "compare" ? "Confronto non riuscito" : "Unione non riuscita", e instanceof Error ? e.message : String(e)); }
+    }
     return;
   }
   if (plan.kind === "reviewLoss") {

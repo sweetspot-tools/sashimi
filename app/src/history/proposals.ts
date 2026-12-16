@@ -107,6 +107,9 @@ export function closeProposal(p: Proposal, by: Author): void {
 const toApply = (p: Proposal): ChangeGroup[] => groupsOf(p).filter(g => p.decisions.get(g.key) === "accepted" && !p.applied.has(g.key));
 const previewKey = (p: Proposal, local: Song) => `${fingerprint(local)}|${toApply(p).map(g => g.key).sort().join(",")}`;
 
+/** Vero se l'anteprima vista è quella di ciò che si applicherebbe adesso: stesso brano, stessi gruppi accettati, e c'è qualcosa da applicare. */
+export const isPreviewed = (p: Proposal, local: Song): boolean => toApply(p).length > 0 && p.previewed === previewKey(p, local);
+
 /** Che cosa darebbe l'applicazione dei gruppi accettati, senza toccare nulla. L'applicazione la richiede. */
 export function previewAccepted(p: Proposal, local: Song): ApplyResult {
   p.previewed = previewKey(p, local);

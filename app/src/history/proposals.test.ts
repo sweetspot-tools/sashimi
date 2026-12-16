@@ -5,7 +5,7 @@ import { fingerprint, buildPackage, ScorecPackage } from "./package";
 import { Thread } from "./comments";
 import { diffSongs } from "./diff";
 import { RevisionLog } from "./revisions";
-import { Proposal, applyAccepted, buildReply, closeProposal, decide, groupsOf, openProposal, pending, previewAccepted } from "./proposals";
+import { Proposal, applyAccepted, buildReply, closeProposal, decide, groupsOf, isPreviewed, openProposal, pending, previewAccepted } from "./proposals";
 
 const bar = (f: number): Beat[][] => [[bt(4, `6/${f}`), bt(4, "5/2"), bt(4), bt(4)]];
 const make = (n = 12, tracks = 2): Song => { const s = songOf(Array.from({ length: tracks }, () => Array.from({ length: n }, (_, i) => bar(i % 10)))); ensureIds(s); return s; };
@@ -251,5 +251,34 @@ describe("the fingerprint a package carries", () => {
   it("is the base the proposal was built from", () => {
     const { a, pkg } = scenario();
     expect(pkg.context.fingerprint).toBe(fingerprint(a));
+  });
+});
+
+describe("isPreviewed", () => {
+  it("is true only while the result that would be applied is the one that was shown", () => {
+    const { a, pkg } = scenario(), o = open(pkg, a), ks = keys(o.proposal);
+    expect(isPreviewed(o.proposal, a)).toBe(false);
+    decide(o.proposal, ks.slice(0, 1), "accepted");
+    expect(isPreviewed(o.proposal, a)).toBe(false);
+    previewAccepted(o.proposal, a);
+    expect(isPreviewed(o.proposal, a)).toBe(true);
+    // another group accepted, or the song changed, and what was shown is no longer what applies
+    decide(o.proposal, ks.slice(1, 2), "accepted");
+    expect(isPreviewed(o.proposal, a)).toBe(false);
+    previewAccepted(o.proposal, a);
+    const moved = clone(a); cells(moved)[0][0][0].notes[0].f = 2;
+    expect(isPreviewed(o.proposal, moved)).toBe(false);
+  });
+  it("is false when nothing is accepted, even after a preview", () => {
+    const { a, pkg } = scenario(), o = open(pkg, a);
+    previewAccepted(o.proposal, a);
+    expect(isPreviewed(o.proposal, a)).toBe(false);
+  });
+  it("is false after the changes were applied", () => {
+    const { a, pkg, mine } = scenario(), o = open(pkg, a);
+    accept(o.proposal, a, keys(o.proposal));
+    expect(isPreviewed(o.proposal, a)).toBe(true);
+    applyAccepted(o.proposal, a, mine, bea, 9);
+    expect(isPreviewed(o.proposal, a)).toBe(false);
   });
 });

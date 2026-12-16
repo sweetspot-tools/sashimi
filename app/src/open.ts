@@ -12,6 +12,7 @@ import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { player } from "./player";
 import { checkExternal, holdLock, onReload, resetSession, session } from "./savefile";
 import { docKey, recovery, startRecovery } from "./recoverysession";
+import { beginHistory, closeHistory } from "./history/lifecycle";
 
 /** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
 export interface Opened {
@@ -26,6 +27,7 @@ export function load(o: Opened) {
   const bad = shapeError(o.song);
   if (bad) throw new Error(bad); // prima di toccare il documento che l'utente ha davanti
   void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
+  closeHistory();
   if (player.playing) player.stop();
   player.loop = null;
   resetSession();
@@ -41,6 +43,7 @@ export function load(o: Opened) {
   const n = linkTwins(st.song, S.snap);
   if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
   S.markSaved();
+  beginHistory();
   if (isTauri()) void holdLock(o.source);
 }
 
@@ -104,7 +107,7 @@ export function initOpen() {
   // chiudere la finestra con modifiche non salvate chiede conferma, come aprire un altro file
   void getCurrentWindow().onCloseRequested(e => {
     e.preventDefault();
-    const close = () => void recovery.closed(docKey()).then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
+    const close = () => void (closeHistory(), recovery.closed(docKey())).then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
     guard("Chiudendo Sashimi", "Chiudi lo stesso", close);
   });
   void getCurrentWebview().onDragDropEvent(e => {
