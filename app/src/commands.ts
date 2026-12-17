@@ -1,7 +1,7 @@
 import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel } from "./render";
-import { Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
+import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
 import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
 import { trackDialog } from "./track";
@@ -50,7 +50,7 @@ add("Durata",
   { id: "rest", label: "Pausa", glyph: G.rest[4], key: "r", run: S.makeRest, on: () => !!S.beat() && !S.beat()!.notes.length },
   { id: "tie", label: "Legatura di valore", text: "⁀", key: "l", run: S.tie, on: noteOn("tie") },
 );
-add("Voce", ...[0, 1, 2, 3].map(v => ({ id: `voice${v + 1}`, label: `Voce ${v + 1}`, text: String(v + 1), key: `Ctrl+${v + 1}`, run: () => S.setVoice(v), on: () => st.cur.voice === v })));
+add("Voce", { id: "voiceDim", label: "Sfuma le altre voci", run: () => { prefs.dimVoices = !prefs.dimVoices; S.savePrefs(); S.refresh(true); }, on: () => !prefs.dimVoices, words: "voci grigio evidenzia tutte" }, ...[0, 1, 2, 3].map(v => ({ id: `voice${v + 1}`, label: `Voce ${v + 1}: parte indipendente nello stesso rigo`, text: String(v + 1), key: `Ctrl+${v + 1}`, run: () => S.setVoice(v), on: () => st.cur.voice === v })));
 add("Nota",
   { id: "up", label: "Semitono su", glyph: G.sharp, key: "Shift+ArrowUp", run: () => S.shiftPitch(1), off: noNote, words: "diesis alterazione" },
   { id: "down", label: "Semitono giù", glyph: G.flat, key: "Shift+ArrowDown", run: () => S.shiftPitch(-1), off: noNote, words: "bemolle alterazione" },
@@ -114,6 +114,14 @@ add("Battuta",
       const old = String(bar().ts);
       for (let i = st.cur.bar; i < st.song.bars.length && (i === st.cur.bar || (v.all === "next" && String(st.song.bars[i].ts) === old)); i++) st.song.bars[i].ts = [+v.n, +v.d];
     })) },
+  {
+    id: "clef", label: "Chiave…", run: () => {
+      const t = S.track();
+      if (t.clef === "P") return;
+      form("Chiave", [{ id: "c", label: "Chiave della traccia", options: [["G8", "Violino, ottava sotto"], ["G", "Violino"], ["F8", "Basso, ottava sotto"], ["F", "Basso"]], value: t.clef }],
+        v => S.edit("Cambia chiave", () => { S.track().clef = v.c as Clef; }), "Cambia");
+    }, off: () => S.track().clef === "P", words: "chiave violino basso pentagramma",
+  },
   { id: "key", label: "Tonalità…", text: "♯♭", run: () => form("Tonalità", [{ id: "k", label: "Da questa battuta", options: KEY_NAMES.map(([k, n]) => [String(k), n]), value: String(bar().key) }],
     v => S.edit("Tonalità", () => { const old = bar().key; for (let i = st.cur.bar; i < st.song.bars.length && st.song.bars[i].key === old; i++) st.song.bars[i].key = +v.k; })) },
   { id: "tempo", label: "Velocità (BPM)…", text: "♩=", words: "metronomo bpm", on: () => !!bar().tempo, run: () => form("Velocità", [{ id: "t", label: "Semiminime al minuto da questa battuta", type: "number", min: 20, max: 400, value: String(tempoAt()) }],
@@ -258,6 +266,7 @@ add("Suono",
   { id: "countIn", label: "Conteggio iniziale", text: "1234", run: flag("countIn"), on: () => player.countIn },
 );
 add("Aiuto",
+  { id: "settings", label: "Impostazioni…", key: "Ctrl+,", run: () => document.dispatchEvent(new CustomEvent("open-settings")), words: "tema lingua preferenze opzioni pulsanti" },
   { id: "search", label: "Cerca un comando…", key: "Ctrl+k", run: openSearch },
   { id: "shortcuts", label: "Scorciatoie da tastiera", key: "F1", run: showShortcuts },
 );

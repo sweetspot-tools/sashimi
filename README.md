@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/design/branding/sashimi/sashimi-bacchette.png" width="160" alt="Sashimi">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/icon-bianco.png">
+    <img src="docs/assets/icon-nero.png" width="128" alt="Sashimi">
+  </picture>
 </p>
 
 # Sashimi — Tab & Score Editor
@@ -15,6 +18,10 @@ arranging, and playing musical notation and tablature.
 The repository currently contains the product vision, specifications, design
 decisions, and public project notes. Implementation will begin only after the
 relevant specifications have been discussed and approved.
+
+<p align="center">
+  <img src="docs/assets/screenshot.png" width="900" alt="Sashimi: partitura e tablatura, struttura del brano e tracce">
+</p>
 
 ## Install
 

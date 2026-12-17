@@ -13,7 +13,8 @@
   "dependencies": {
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
-    "@vexflow-fonts/bravura": "^1.0.2"
+    "@vexflow-fonts/bravura": "^1.0.2",
+    "lucide": "0.468.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
