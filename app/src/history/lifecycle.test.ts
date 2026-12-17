@@ -103,3 +103,95 @@ describe("applying a state to the open document", () => {
     } finally { S.ex.exp = { groups: [] }; }
   });
 });
+
+describe("adopt when the editor changes more than it was given", () => {
+  it("takes its own entry back, and says it did not happen, when a linked section was kept in step", async () => {
+    const { adopt } = await import("./reviewPanel");
+    // two bars with the same music, bars 0 and 2 named alike and linked: a change to one is made to the other too
+    const s = songOf([[[[bt(4, "6/1"), bt(4), bt(4), bt(4)]], [[bt(4, "6/2"), bt(4), bt(4), bt(4)]], [[bt(4, "6/1"), bt(4), bt(4), bt(4)]], [[bt(4, "6/2"), bt(4), bt(4), bt(4)]]]]);
+    ensureIds(s); s.bars[0].section = "A"; s.bars[1].section = "A2"; s.bars[2].section = "A"; s.bars[3].section = "A2";
+    st.song = s; st.undo = []; st.redo = []; S.resetExperiments(); S.refresh(true); S.markSaved();
+    S.linkSections();
+    S.edit("prima", () => { st.song.tracks[0].bars[1][0][0].notes[0].f = 5; });
+    const before = st.undo.length, then = JSON.stringify(S.originalNow());
+    const target = structuredClone(S.originalNow()); target.tracks[0].bars[0][0][0].notes[0].f = 9;
+    const linked = S.originalNow().bars[0].link !== undefined && S.originalNow().bars[0].link === S.originalNow().bars[2].link;
+    expect(linked).toBe(true);
+    expect(adopt(target, "Applica")).toBe(false);
+    expect(st.undo).toHaveLength(before);
+    expect(JSON.stringify(S.originalNow())).toBe(then);
+  });
+});
+
+describe("applying and returning keep the log and the document together", () => {
+  const scenario = async () => {
+    const { buildPackage } = await import("./package"), { RevisionLog } = await import("./revisions"), { decide, groupsOf, previewAccepted } = await import("./proposals");
+    beginHistory(0);
+    const base = structuredClone(S.originalNow()), next = structuredClone(base); next.tracks[0].bars[1][0][0].notes[0].f = 9;
+    const log = new RevisionLog(); log.commit(base, "auto", { name: "Ada" }, 1); const r = log.commit(next, "auto", { name: "Ada" }, 2)!;
+    const o = docHistory().receive(buildPackage(base, [r], [], { name: "Ada" }, "doc-1"), S.originalNow());
+    if (!("proposal" in o)) throw new Error(o.refused);
+    decide(o.proposal, groupsOf(o.proposal).map(g => g.key), "accepted");
+    previewAccepted(o.proposal, S.originalNow());
+    return { p: o.proposal, next };
+  };
+  it("applyProposal changes the document and the log together, once", async () => {
+    const { applyProposal } = await import("./reviewPanel");
+    const { p, next } = await scenario(), n = docHistory().log.list().length;
+    expect(applyProposal(p)).toBe(true);
+    expect(st.song.tracks[0].bars[1][0][0].notes[0].f).toBe(9);
+    expect(docHistory().log.list()).toHaveLength(n + 1);
+    expect(JSON.stringify(docHistory().log.list()[0].song)).toBe(JSON.stringify(S.originalNow()));
+    expect(p.applied.size).toBe(1);
+    expect(next).toBeTruthy();
+  });
+  it("applyProposal leaves no revision behind when the document cannot take the change", async () => {
+    const { applyProposal } = await import("./reviewPanel");
+    const { p } = await scenario(), n = docHistory().log.list().length, before = JSON.stringify(st.song);
+    S.ex.exp = { groups: [{ id: "g", name: "g", active: "alt", alts: [] } as never] };
+    try {
+      expect(applyProposal(p)).toBe(false);
+      expect(docHistory().log.list()).toHaveLength(n);
+      expect(JSON.stringify(st.song)).toBe(before);
+      expect(p.applied.size).toBe(0);
+      expect(messages.length).toBeGreaterThan(0);
+    } finally { S.ex.exp = { groups: [] }; }
+  });
+  it("applyProposal says why when it cannot start, and writes nothing", async () => {
+    const { applyProposal } = await import("./reviewPanel");
+    const { p } = await scenario(), n = docHistory().log.list().length;
+    p.previewed = undefined;
+    expect(applyProposal(p)).toBe(false);
+    expect(messages[0][1]).toBe("Preview the result before applying it");
+    expect(docHistory().log.list()).toHaveLength(n);
+  });
+  it("performReturn that fails after adopting takes back only its own change, never an earlier one", async () => {
+    const { performReturn } = await import("./reviewPanel");
+    const { planRevert } = await import("./revert");
+    beginHistory(0); fret(7); fret(6, 1);
+    docHistory().checkpoint(S.originalNow(), prefs.author, 5);
+    // a plan whose result is the document as it is: adopting changes nothing, and the log refuses a revision that changes nothing
+    const other = structuredClone(S.originalNow()); other.tracks[0].bars[0][0][0].notes[0].f = 3;
+    const plan = planRevert(S.originalNow(), other, { kind: "composition" });
+    if (!plan.ok) throw new Error(plan.reason);
+    const same = { ...plan, song: S.originalNow() }, before = st.undo.length, n = docHistory().log.list().length;
+    expect(performReturn(same)).toBe(false);
+    expect(st.undo).toHaveLength(before);
+    expect(docHistory().log.list().length).toBeGreaterThanOrEqual(n);
+    expect(messages.length).toBeGreaterThan(0);
+  });
+  it("performReturn changes the document and the log together, and leaves no revision when the document refuses", async () => {
+    const { performReturn } = await import("./reviewPanel");
+    const { planRevert } = await import("./revert");
+    beginHistory(0); fret(7); docHistory().checkpoint(S.originalNow(), prefs.author, 5);
+    const first = docHistory().log.list().at(-1)!, plan = planRevert(S.originalNow(), first.song, { kind: "composition" });
+    if (!plan.ok) throw new Error(plan.reason);
+    const n = docHistory().log.list().length;
+    S.ex.exp = { groups: [{ id: "g", name: "g", active: "alt", alts: [] } as never] };
+    try { expect(performReturn(plan)).toBe(false); expect(docHistory().log.list()).toHaveLength(n); } finally { S.ex.exp = { groups: [] }; }
+    expect(performReturn(plan)).toBe(true);
+    expect(st.song.tracks[0].bars[0][0][0].notes[0].f).toBe(1);
+    expect(docHistory().log.list().length).toBeGreaterThan(n);
+    expect(JSON.stringify(docHistory().log.list()[0].song)).toBe(JSON.stringify(S.originalNow()));
+  });
+});

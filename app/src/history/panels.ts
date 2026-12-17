@@ -30,14 +30,6 @@ export interface ReceivedRow {
   trust?: string; decided?: number; total?: number; closed?: boolean;
 }
 
-/** Il livello di fiducia a parole, nella lingua di adesso. Chi legge lo vede prima di applicare. */
-export function trustText(p: Proposal, known: KnownIdentity[] = [], remote?: string): string {
-  const t = trustOf(p.pkg, known, remote), name = p.pkg.author.name;
-  if (t.level === "remote-verified") return fmt(T.trustRemote, { name });
-  if (t.level === "signed-known") return fmt(T.trustKnown, { name: t.signer ?? name });
-  return fmt(p.pkg.signature ? T.trustUnknownSigner : T.trustDeclared, { name });
-}
-
 /** Ciò che è arrivato, separato dalla cronologia: ogni pacchetto, le discussioni ancora aperte e ciò che non si può applicare. */
 export function receivedView(ps: Proposal[], ctx: { known?: KnownIdentity[]; remote?: string } = {}): ReceivedRow[] {
   const rows: ReceivedRow[] = [];
@@ -45,7 +37,7 @@ export function receivedView(ps: Proposal[], ctx: { known?: KnownIdentity[]; rem
     const all = groupsOf(p), last = p.pkg.revisions[p.pkg.revisions.length - 1];
     rows.push({
       id: p.id, kind: all.length ? "proposal" : "package", proposal: p.id, title: fmt(T.by, { name: p.pkg.author.name }), detail: last?.summary ?? "",
-      trust: trustText(p, ctx.known, ctx.remote), decided: all.filter(g => p.decisions.get(g.key) !== "undecided").length, total: all.length, closed: p.closed,
+      trust: trustOf(p.pkg, ctx.known ?? [], ctx.remote).label, decided: all.filter(g => p.decisions.get(g.key) !== "undecided").length, total: all.length, closed: p.closed,
     });
     for (const t of p.pkg.comments) {
       if (t.state === "resolved") continue;

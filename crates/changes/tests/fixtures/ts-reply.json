@@ -1,0 +1,32 @@
+{
+  "identity": "doc-1",
+  "base": {
+    "revision": "r0"
+  },
+  "revisions": [],
+  "changes": [],
+  "comments": [],
+  "author": {
+    "name": "Bea"
+  },
+  "context": {
+    "fingerprint": "fe50e95253e98db68c264d9bc62dad1c9df2e97539ea5f2dac5b329b8904fe35",
+    "song": {
+      "title": "Etude",
+      "artist": "Ada",
+      "bars": [],
+      "tracks": []
+    }
+  },
+  "reply": {
+    "to": "p1",
+    "decisions": {
+      "section:|0#0": "accepted",
+      "section:Verse|0#0": "rejected"
+    },
+    "notes": {
+      "section:|0#0": "yes"
+    },
+    "applied": []
+  }
+}

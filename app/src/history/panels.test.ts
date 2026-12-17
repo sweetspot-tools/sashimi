@@ -154,6 +154,11 @@ describe("receivedView", () => {
     expect(receivedView([p], { known: [{ name: "Ada Lovelace", keys: [key] }] })[0].trust).toBe("Signed by Ada Lovelace, a person you know");
     expect(receivedView([p])[0].trust).toBe("Signed by someone you do not know. Author Ada is declared, not verified");
   });
+  it("the trust line follows the language of the interface", () => {
+    const { p } = received();
+    setLocale("it", false);
+    try { expect(receivedView([p])[0].trust).toBe("L'autore Ada è dichiarato dal pacchetto, non verificato"); } finally { setLocale("en", false); }
+  });
   it("a closed proposal says so and counts as decided", () => {
     const { p } = received();
     decide(p, groupsOf(p).map(g => g.key), "rejected");

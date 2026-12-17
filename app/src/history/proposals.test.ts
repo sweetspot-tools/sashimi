@@ -5,7 +5,7 @@ import { fingerprint, buildPackage, ScorecPackage } from "./package";
 import { Thread } from "./comments";
 import { diffSongs } from "./diff";
 import { RevisionLog } from "./revisions";
-import { Proposal, applyAccepted, buildReply, closeProposal, decide, groupsOf, isPreviewed, openProposal, pending, previewAccepted } from "./proposals";
+import { Proposal, applyAccepted, blockedReason, buildReply, closeProposal, decide, groupsOf, isPreviewed, openProposal, pending, previewAccepted, resultOf } from "./proposals";
 
 const bar = (f: number): Beat[][] => [[bt(4, `6/${f}`), bt(4, "5/2"), bt(4), bt(4)]];
 const make = (n = 12, tracks = 2): Song => { const s = songOf(Array.from({ length: tracks }, () => Array.from({ length: n }, (_, i) => bar(i % 10)))); ensureIds(s); return s; };
@@ -280,5 +280,29 @@ describe("isPreviewed", () => {
     expect(isPreviewed(o.proposal, a)).toBe(true);
     applyAccepted(o.proposal, a, mine, bea, 9);
     expect(isPreviewed(o.proposal, a)).toBe(false);
+  });
+});
+
+describe("blockedReason and resultOf", () => {
+  it("blockedReason says why an application cannot start, in the order the application checks, and changes nothing", () => {
+    const { a, pkg } = scenario(), o = open(pkg, a), ks = keys(o.proposal);
+    expect(blockedReason(o.proposal, a)).toBe("Nothing accepted to apply");
+    decide(o.proposal, ks.slice(0, 1), "accepted");
+    expect(blockedReason(o.proposal, a)).toBe("Preview the result before applying it");
+    previewAccepted(o.proposal, a);
+    expect(blockedReason(o.proposal, a)).toBeNull();
+    closeProposal(o.proposal, bea);
+    expect(blockedReason(o.proposal, a)).toBe("The proposal was closed");
+    expect(o.proposal.applied.size).toBe(0);
+  });
+  it("resultOf is the song the accepted groups give, and it does not count as having looked at it", () => {
+    const { a, pkg } = scenario(), o = open(pkg, a), ks = keys(o.proposal);
+    decide(o.proposal, ks.slice(0, 1), "accepted");
+    const r = resultOf(o.proposal, a);
+    if (!r.ok) throw new Error(r.detail);
+    expect(JSON.stringify(r.song)).not.toBe(JSON.stringify(a));
+    expect(isPreviewed(o.proposal, a)).toBe(false);
+    const shown = previewAccepted(o.proposal, a);
+    expect(shown.ok && JSON.stringify(shown.song)).toBe(JSON.stringify(r.song));
   });
 });

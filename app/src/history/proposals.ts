@@ -118,13 +118,22 @@ export function previewAccepted(p: Proposal, local: Song): ApplyResult {
 
 const ref = (r: Revision): RevisionRef => ({ id: r.id, parent: r.parent, at: r.at, author: declared(r.author), summary: r.summary });
 
+/** Perché adesso non si può applicare, o null. Non cambia nulla: l'interfaccia lo chiede prima di toccare il documento. */
+export function blockedReason(p: Proposal, local: Song): string | null {
+  if (p.closedBy) return "The proposal was closed";
+  if (!toApply(p).length) return "Nothing accepted to apply";
+  if (p.previewed !== previewKey(p, local)) return "Preview the result before applying it";
+  return null;
+}
+
+/** Il brano che darebbero i gruppi accettati, senza contare come anteprima vista: serve a chi deve cambiare il documento prima di registrare. */
+export const resultOf = (p: Proposal, local: Song): ApplyResult => applyGuarded(local, toApply(p).flatMap(g => g.changes));
+
 /** Tutti i gruppi accettati insieme, in una revisione, o niente: dopo la revisione di sicurezza del brano di adesso se la testa non lo contiene. */
 export function applyAccepted(p: Proposal, local: Song, log: RevisionLog, author: Author, at: number): { revision: Revision; proposal: Proposal } | { error: string } {
-  if (p.closedBy) return { error: "The proposal was closed" };
-  const todo = toApply(p);
-  if (!todo.length) return { error: "Nothing accepted to apply" };
-  if (p.previewed !== previewKey(p, local)) return { error: "Preview the result before applying it" };
-  const r = applyGuarded(local, todo.flatMap(g => g.changes));
+  const why = blockedReason(p, local);
+  if (why) return { error: why };
+  const todo = toApply(p), r = resultOf(p, local);
   if (!r.ok) return { error: r.detail };
   const revision = log.guard(local, author, at, () => log.commit(r.song, "auto", author, at));
   if (!revision) return { error: "The accepted changes do not change the song" };

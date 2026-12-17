@@ -12,9 +12,9 @@ import { applyChanges } from "./apply";
 import { receiveDisk } from "./disk";
 import { commentsView, historyView, indicator, receivedView } from "./panels";
 import { ScorecPackage, fingerprint } from "./package";
-import { Proposal, buildReply, closeProposal, decide, groupsOf, isPreviewed, previewAccepted } from "./proposals";
+import { Proposal, blockedReason, buildReply, closeProposal, decide, groupsOf, isPreviewed, previewAccepted, resultOf } from "./proposals";
 import { Filter, summarize } from "./revisions";
-import { commitRevert, planRevert } from "./revert";
+import { RevertPlan, commitRevert, planRevert } from "./revert";
 import { docHistory } from "./session";
 import { T, fmt } from "./strings";
 
@@ -95,12 +95,21 @@ export function reviewHtml(): string {
   return `<div class="rv"><div class="rv-tabs" role="tablist">${tab("history", T.history)}${tab("received", T.changesReceived, badge)}${tab("comments", T.comments)}</div>${ind.count && ui.sub !== "received" ? `<p class="rv-wait">${h(ind.text)}</p>` : ""}${body}</div>`;
 }
 
-/** Il documento di lavoro diventa `song`, come una modifica che si può annullare. Con un'alternativa attiva si rifiuta: le modifiche valgono per l'originale. */
+/**
+ * Il documento di lavoro diventa `song`, come una modifica che si può annullare. Con un'alternativa attiva si rifiuta: le modifiche valgono per l'originale.
+ * Vero solo se il documento è proprio quello: se l'editor ha cambiato qualcosa per conto suo la modifica si toglie. Il log si scrive dopo, mai prima.
+ */
 export function adopt(song: Song, label: string): boolean {
   if (S.ex.exp.groups.some(g => g.active !== "original")) { message(T.applyAccepted, T.closeAlternative); return false; }
+  const before = st.undo.length;
   S.edit(label, () => { st.song = restore(song, st.song); });
-  return fingerprint(S.originalNow()) === fingerprint(song);
+  if (fingerprint(S.originalNow()) === fingerprint(song)) return true;
+  rollback(before);
+  return false;
 }
+
+/** Toglie ciò che `adopt` ha messo tra le modifiche annullabili, e solo quello: se non ne ha messe, non tocca le altre. */
+const rollback = (before: number) => { if (st.undo.length > before) S.undo(); };
 
 async function savePackage(pkg: ScorecPackage, suggested: string): Promise<boolean> {
   if (!isTauri()) { message(T.sendChanges, T.appOnly); return false; }
@@ -161,17 +170,21 @@ function nameVersion() {
   }, T.nameVersion);
 }
 
+/** Tornare a una versione: prima il documento, poi la revisione, così un rifiuto dell'editor non lascia una revisione che il documento non ha. */
+export function performReturn(plan: RevertPlan & { ok: true }): boolean {
+  const before = st.undo.length;
+  if (!adopt(plan.song, T.undoLabelReturn)) return false;
+  try { commitRevert(docHistory().log, plan, prefs.author, now()); return true; }
+  catch (e) { rollback(before); message(T.returnToVersion, String(e)); return false; }
+}
+
 function returnTo(id: string) {
   const dh = docHistory(), rev = dh.log.list().find(r => r.id === id), local = S.originalNow();
   if (!rev) return;
   const plan = planRevert(local, rev.song, { kind: "composition" });
   if (!plan.ok) return void message(T.returnToVersion, plan.reason);
   const text = `${summarize(plan.changes, local)}.${plan.added.length ? ` ${fmt(T.alsoNeeded, { n: plan.added.length })}` : ""}`;
-  confirmDialog(T.returnToVersion, text, T.returnToVersion, () => {
-    try { const r = commitRevert(dh.log, plan, prefs.author, now()); adopt(r.song, T.undoLabelReturn); }
-    catch (e) { message(T.returnToVersion, String(e)); }
-    redraw();
-  });
+  confirmDialog(T.returnToVersion, text, T.returnToVersion, () => { performReturn(plan); redraw(); });
 }
 
 function compareGroups(p: Proposal) {
@@ -187,11 +200,17 @@ function compareGroups(p: Proposal) {
   redraw();
 }
 
-function applyGroups(p: Proposal) {
-  const local = S.originalNow(), r = docHistory().apply(p, local, prefs.author, now());
-  if ("error" in r) message(T.applyAccepted, r.error);
-  else if (!adopt(r.revision.song, T.undoLabelApply)) message(T.applyAccepted, T.applyNothing);
-  redraw();
+/** Applica ciò che si è accettato: prima il documento, poi la revisione. Chi chiama controlla il permesso quando ci sarà un ruolo. */
+export function applyProposal(p: Proposal): boolean {
+  const local = S.originalNow(), why = blockedReason(p, local);
+  if (why) { message(T.applyAccepted, why); return false; }
+  const res = resultOf(p, local);
+  if (!res.ok) { message(T.applyAccepted, res.detail); return false; }
+  const before = st.undo.length;
+  if (!adopt(res.song, T.undoLabelApply)) { message(T.applyAccepted, T.applyNothing); return false; }
+  const r = docHistory().apply(p, local, prefs.author, now());
+  if ("error" in r) { rollback(before); message(T.applyAccepted, r.error); return false; }
+  return true;
 }
 
 /** Un clic nel pannello. Vero se era suo. */
@@ -208,7 +227,7 @@ export function reviewClick(e: Event): boolean {
     case "open-package": return void openPackage(), true;
     case "decide": if (p) { try { decide(p, [el.dataset.g!], el.dataset.d as "accepted" | "rejected"); } catch (x) { message(T.accept, String(x)); } redraw(); } return true;
     case "compare": if (p) compareGroups(p); return true;
-    case "apply": if (p) applyGroups(p); return true;
+    case "apply": if (p) { applyProposal(p); redraw(); } return true;
     case "reply": if (p) void savePackage(buildReply(p, prefs.author), `${st.song.title || "score"}-reply.scorec`).then(ok => { if (ok) st.hint = T.replySaved; redraw(); }); return true;
     case "close": if (p) { closeProposal(p, prefs.author); redraw(); } return true;
   }
