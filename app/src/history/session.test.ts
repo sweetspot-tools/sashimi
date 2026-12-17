@@ -126,6 +126,50 @@ function packageFrom(a: Song) {
   return buildPackage(a, [r], [], ada, "doc-1");
 }
 
+describe("Session identity from the document", () => {
+  it("a package carrying the identity the file has is accepted, whatever the title says", () => {
+    const s = new Session(), a = make(), pkg = packageFrom(a), other = clone(a); other.title = "Renamed";
+    s.begin(other, bea, 0);
+    expect("proposal" in s.receive(pkg, other, "doc-1")).toBe(true);
+  });
+  it("a package with another identity is refused even when title and artist are the same", () => {
+    const s = new Session(), a = make(), pkg = packageFrom(a);
+    s.begin(a, bea, 0);
+    expect(s.receive(pkg, a, "doc-other")).toEqual({ refused: "This package belongs to another composition" });
+    expect(s.proposals).toEqual([]);
+  });
+  it("an identity adopted before the first save still matches after the file gets its own", () => {
+    const s = new Session(), a = make(), pkg = packageFrom(a);
+    s.begin(a, bea, 0);
+    expect("proposal" in s.receive(pkg, a)).toBe(true);
+    const again = { ...clone(pkg), revisions: pkg.revisions.map(r => ({ ...r, id: `${r.id}-2` })) };
+    expect("proposal" in s.receive(again, a, "doc-from-the-file")).toBe(true);
+  });
+  it("once the file has its own identity a package with that one is accepted, though the session had adopted another", () => {
+    const s = new Session(), a = make(), pkg = packageFrom(a);
+    s.begin(a, bea, 0); s.receive(pkg, a);
+    expect(s.identity).toBe("doc-1");
+    const mine = { ...clone(pkg), identity: "doc-from-the-file", revisions: pkg.revisions.map(r => ({ ...r, id: `${r.id}-3` })) };
+    expect("proposal" in s.receive(mine, a, "doc-from-the-file")).toBe(true);
+  });
+  it("sending after an identity was adopted uses the identity of the file when there is one", () => {
+    const s = new Session(), a = make();
+    s.begin(a, bea, 0); s.close(edit(a, 2, 9), bea, 10); s.receive(packageFrom(a), a);
+    expect(s.identity).toBe("doc-1");
+    const out = s.send([], bea, "doc-from-the-file");
+    if (!("pkg" in out)) throw new Error(out.error);
+    expect(out.pkg.identity).toBe("doc-from-the-file");
+  });
+  it("sends with the identity of the file, and the session does not keep another one", () => {
+    const s = new Session(), a = make();
+    s.begin(a, bea, 0); s.close(edit(a, 2, 9), bea, 10);
+    const out = s.send([], bea, "doc-from-the-file");
+    if (!("pkg" in out)) throw new Error(out.error);
+    expect(out.pkg.identity).toBe("doc-from-the-file");
+    expect(s.identity).toBeUndefined();
+  });
+});
+
 describe("Session receiving", () => {
   it("opens a package of the same piece and lists it as a proposal", () => {
     const s = new Session(), a = make(), pkg = packageFrom(a);

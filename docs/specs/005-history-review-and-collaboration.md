@@ -325,3 +325,11 @@ Approved for implementation planning on 2026-11-17. The semantic-diff,
 information-architecture, signing, dependency-expansion, and package-size
 prototypes listed under Remaining design work must produce evidence before
 their mechanics or final interface are fixed for production.
+
+## Composition identity in the prototype
+
+The identity of a composition is the document identity that the `.score` container already writes at the first save, keeps across saves and
+replaces on Save As and on duplicate (Spec 003, `NativeDoc.id`, read as `SourceProfile.identity`). A `.scorec` carries it, and a package with
+another identity is refused. Two files with the same title and artist are two compositions. A document that has not been saved as `.score`
+(a new one, or an import) has no identity yet: until it has, the identity of the first package accepted, or the fingerprint of its first
+version when it sends, stands in, and a package carrying the identity the file receives later is still accepted. Nothing was added to the file format.

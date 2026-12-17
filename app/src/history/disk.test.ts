@@ -59,6 +59,14 @@ describe("diskProposal", () => {
     expect(s.proposals).toHaveLength(1);
     expect(s.identity).toBeTruthy();
   });
+  it("receiveDisk uses the identity of the file when it has one", () => {
+    const base = make(), disk = edit(base, 6, 9), s = new Session();
+    s.begin(base, { name: "Me" }, 0);
+    const o = receiveDisk(s, base, disk, base, 5, "doc-from-the-file");
+    if (!("proposal" in o)) throw new Error("refused");
+    expect(o.proposal.pkg.identity).toBe("doc-from-the-file");
+    expect(s.identity).toBeUndefined();
+  });
   it("receiveDisk keeps the identity the document already has", () => {
     const base = make(), disk = edit(base, 6, 9);
     const s = new Session();

@@ -21,6 +21,8 @@ import { T, fmt } from "./strings";
 type Sub = "history" | "received" | "comments";
 const ui = { sub: "history" as Sub, author: "", track: "", section: "", since: "" };
 const redraw = () => S.refresh();
+/** L'identità che il contenitore ha scritto nel file aperto, se è stato salvato come `.score`: è quella della composizione. */
+const fileIdentity = (): string | null => st.file?.source?.identity ?? null;
 const now = () => Date.now();
 
 /** Il filtro che i controlli descrivono. */
@@ -123,7 +125,7 @@ async function savePackage(pkg: ScorecPackage, suggested: string): Promise<boole
 
 /** Mette un pacchetto ricevuto tra le modifiche ricevute. Il motivo di un rifiuto si dice a parole. */
 export function receivePackage(pkg: ScorecPackage) {
-  const o = docHistory().receive(pkg, S.originalNow());
+  const o = docHistory().receive(pkg, S.originalNow(), fileIdentity());
   if ("refused" in o) message(T.changesReceived, fmt(T.refused, { why: o.refused }));
   else ui.sub = "received";
   redraw();
@@ -132,7 +134,7 @@ export function receivePackage(pkg: ScorecPackage) {
 
 /** Il file sul disco, cambiato fuori da Sashimi, come proposta da rivedere sopra il lavoro aperto. Si parte dallo stato in cui il file fu aperto. */
 export function receiveFromDisk(disk: Song): void {
-  const o = receiveDisk(docHistory(), st.saved ?? S.originalNow(), disk, S.originalNow(), now());
+  const o = receiveDisk(docHistory(), st.saved ?? S.originalNow(), disk, S.originalNow(), now(), fileIdentity());
   if ("refused" in o) message(T.changesReceived, fmt(T.refused, { why: o.refused }));
   else { ui.sub = "received"; prefs.tab = "review"; prefs.sidebarOpen = true; S.savePrefs(); }
   redraw();
@@ -151,7 +153,7 @@ async function openPackage() {
 export function sendPackage(): { pkg: ScorecPackage } | { error: string } {
   const dh = docHistory();
   dh.checkpoint(S.originalNow(), prefs.author, now());
-  return dh.send(st.song.comments?.threads ?? [], prefs.author);
+  return dh.send(st.song.comments?.threads ?? [], prefs.author, fileIdentity());
 }
 
 /** Che cosa darebbe tutto ciò che si può applicare, per chi non ha ancora accettato nulla: serve solo a guardare. */

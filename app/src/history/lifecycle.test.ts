@@ -195,3 +195,38 @@ describe("applying and returning keep the log and the document together", () => 
     expect(JSON.stringify(docHistory().log.list()[0].song)).toBe(JSON.stringify(S.originalNow()));
   });
 });
+
+describe("the identity of the open file reaches the history", () => {
+  const withIdentity = (identity: string | null) => { st.file = { name: "a.score", format: "x", issues: [], source: { path: "/m/a.score", format: "score", version: "1", fingerprint: "00".repeat(32), identity, readOnly: false } as never }; };
+  it("a package sent from a saved file carries the identity the file has", async () => {
+    const { sendPackage } = await import("./reviewPanel");
+    withIdentity("doc-from-the-file");
+    beginHistory(0); fret(7);
+    const out = sendPackage();
+    if (!("pkg" in out)) throw new Error(out.error);
+    expect(out.pkg.identity).toBe("doc-from-the-file");
+  });
+  it("what changed on disk is listed with the identity of the file", async () => {
+    const { receiveFromDisk } = await import("./reviewPanel");
+    vi.stubGlobal("localStorage", { setItem: () => {}, getItem: () => null });
+    withIdentity("doc-from-the-file");
+    beginHistory(0);
+    const disk = structuredClone(S.originalNow()); disk.tracks[0].bars[1][0][0].notes[0].f = 9;
+    receiveFromDisk(disk);
+    expect(docHistory().proposals).toHaveLength(1);
+    expect(docHistory().proposals[0].pkg.identity).toBe("doc-from-the-file");
+    vi.unstubAllGlobals();
+  });
+  it("a package of another identity is refused, and said in words", async () => {
+    const { receivePackage, sendPackage } = await import("./reviewPanel");
+    withIdentity("doc-from-the-file");
+    beginHistory(0); fret(7);
+    const out = sendPackage();
+    if (!("pkg" in out)) throw new Error(out.error);
+    withIdentity("another-file");
+    messages.length = 0;
+    const o = receivePackage({ ...out.pkg, revisions: out.pkg.revisions.map(r => ({ ...r, id: "x1" })) });
+    expect("refused" in o).toBe(true);
+    expect(messages[0][1]).toMatch(/another composition/);
+  });
+});

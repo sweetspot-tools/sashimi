@@ -17,10 +17,10 @@ export function diskProposal(base: Song, disk: Song, at: number, identity?: stri
   return buildPackage(base, [r], [], author, identity ?? fingerprint(base));
 }
 
-/** Mette la proposta del disco tra quelle ricevute del documento. Il file sul disco è questo stesso documento: l'identità è la sua. */
-export function receiveDisk(s: Session, base: Song, disk: Song, local: Song, at: number) {
+/** Mette la proposta del disco tra quelle ricevute del documento. Il file sul disco è questo stesso documento: l'identità è quella del file, o quella della sessione. */
+export function receiveDisk(s: Session, base: Song, disk: Song, local: Song, at: number, container?: string | null) {
   let pkg: ScorecPackage;
-  try { pkg = diskProposal(base, disk, at, s.identity); } catch { return { refused: T.nothingToSend }; }
-  s.identity ??= pkg.identity;
-  return s.receive(pkg, local);
+  try { pkg = diskProposal(base, disk, at, container ?? s.identity); } catch { return { refused: T.nothingToSend }; }
+  if (!container) s.identity ??= pkg.identity;
+  return s.receive(pkg, local, container);
 }

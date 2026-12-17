@@ -11,7 +11,10 @@ import { T } from "./strings";
 export class Session {
   readonly log = new RevisionLog();
   proposals: Proposal[] = [];
-  /** L'identità della composizione: quella del primo pacchetto accettato, o l'impronta della prima versione quando si invia. */
+  /**
+   * L'identità della composizione finché il file non ne ha una: quella del primo pacchetto accettato, o l'impronta della prima versione quando si invia.
+   * Un file salvato ha la sua (`SourceProfile.identity`, scritta dal contenitore): chi chiama la passa e vale quella.
+   */
   identity?: string;
   private startedAt?: number;
 
@@ -45,23 +48,24 @@ export class Session {
   }
 
   /** Tutto ciò che è stato fatto dopo la prima versione, come un solo pacchetto. */
-  send(comments: Thread[], author: Author): { pkg: ScorecPackage } | { error: string } {
+  send(comments: Thread[], author: Author, container?: string | null): { pkg: ScorecPackage } | { error: string } {
     const all = this.log.list().reverse(), first = all[0];
     if (!first || all.length < 2) return { error: T.nothingToSend };
-    this.identity ??= fingerprint(first.song);
-    return { pkg: buildPackage(first.song, all.slice(1), comments, author, this.identity) };
+    if (!container) this.identity ??= fingerprint(first.song);
+    return { pkg: buildPackage(first.song, all.slice(1), comments, author, container ?? this.identity) };
   }
 
-  /** Apre un pacchetto ricevuto sul brano di adesso e lo mette tra le proposte. */
-  receive(pkg: ScorecPackage, local: Song): ReturnType<typeof openProposal> | { refused: string } {
+  /**
+   * Apre un pacchetto ricevuto sul brano di adesso e lo mette tra le proposte. Con l'identità del file (`container`) un pacchetto è dello stesso brano
+   * solo se la porta, o se è quella che la sessione aveva adottato prima che il file ne avesse una; senza, si va per titolo e autore la prima volta.
+   */
+  receive(pkg: ScorecPackage, local: Song, container?: string | null): ReturnType<typeof openProposal> | { refused: string } {
     if (this.proposals.some(p => sameRevisions(p.pkg, pkg))) return { refused: T.alreadyOpen };
-    if (this.identity === undefined) {
-      // nessun file porta ancora un'identità: il primo pacchetto di una composizione con lo stesso titolo e autore la dà
-      if (pkg.context.song.title !== local.title || pkg.context.song.artist !== local.artist) return { refused: OTHER };
-    }
-    const o = openProposal(pkg, local, this.identity ?? pkg.identity);
+    if (container) { if (pkg.identity !== container && pkg.identity !== this.identity) return { refused: T.otherComposition }; }
+    else if (this.identity === undefined && (pkg.context.song.title !== local.title || pkg.context.song.artist !== local.artist)) return { refused: T.otherComposition };
+    const o = openProposal(pkg, local, container ? pkg.identity : this.identity ?? pkg.identity);
     if ("refused" in o) return o;
-    this.identity ??= pkg.identity;
+    if (!container) this.identity ??= pkg.identity;
     this.proposals.push(o.proposal);
     return o;
   }
@@ -74,7 +78,6 @@ export class Session {
   find(id: Id): Proposal | undefined { return this.proposals.find(p => p.id === id); }
 }
 
-const OTHER = "This package belongs to another composition";
 const sameRevisions = (a: ScorecPackage, b: ScorecPackage) => a.identity === b.identity && a.revisions.map(r => r.id).join("|") === b.revisions.map(r => r.id).join("|");
 
 let current = new Session();
