@@ -343,3 +343,15 @@ application stays one undoable change. If the recovery data cannot be written, n
 resolves, reopens, edits and removes comments; these do not go through the undo list, so undoing music never takes comments away. A record of
 edits, resolutions, reopenings and removals stays with the discussion and is read in words. Deleting the whole discussion first says that the
 record cannot be brought back, and the music is untouched. Moderation by the owner, which leaves a tombstone, waits for roles in the interface.
+
+## Technical revisions in the prototype
+
+The history of a versioned `.score` (Spec 003) holds two categories in one integrity-checked chain. Musical revisions are what the history
+panel lists. Technical revisions record a comment-only change, a review decision or a proposal state: they carry the head's music unchanged
+and a small payload beside it, name their author and time, and are hidden from the musical list. They do not count in the four-revision
+safety window and are never pruned. The category is the entry's own field in `history/meta.json`, not a word in the commit text, and the
+checker refuses an entry whose tree disagrees with it. A state equal to the head's never makes a second musical revision, even after
+technical revisions in between. Every commit is built on a copy, checked, and only then replaces the history, so a failed commit leaves the
+document as it was. What may be pruned is decided by the retention rule of Spec 003 (`retained`) with the protected revisions (unpushed,
+pending proposals, unresolved conflicts, named without a remote, merge bases) added to the kept set. The chain is one line: the separate
+reference for technical commits that the remote needs belongs to Task 17.

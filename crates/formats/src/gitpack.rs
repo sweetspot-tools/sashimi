@@ -87,9 +87,20 @@ pub fn insert(objects: &mut Objects, o: Object) -> ObjectId {
 
 /// A tree holding one file, `name`, with the blob `blob`.
 pub fn single_file_tree(name: &str, blob: &str) -> Result<Object> {
-    let raw = unhex(blob).ok_or("Identificatore di oggetto non valido.")?;
-    let mut data = format!("100644 {name}\0").into_bytes();
-    data.extend_from_slice(&raw);
+    tree_of(&[(name, blob)])
+}
+
+/// A tree of plain files, `(name, blob)`. Git keeps the entries ordered by name, so the caller gives them in that order.
+pub fn tree_of(files: &[(&str, &str)]) -> Result<Object> {
+    if files.windows(2).any(|w| w[0].0 >= w[1].0) {
+        return Err("Le voci di un albero devono essere in ordine di nome.".into());
+    }
+    let mut data = Vec::new();
+    for (name, blob) in files {
+        let raw = unhex(blob).ok_or("Identificatore di oggetto non valido.")?;
+        data.extend_from_slice(format!("100644 {name}\0").as_bytes());
+        data.extend_from_slice(&raw);
+    }
     Ok(Object { kind: ObjKind::Tree, data })
 }
 

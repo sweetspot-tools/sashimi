@@ -172,6 +172,10 @@ fn history_with(objects: &Objects, entry_id: &str, state: &str) -> History {
         offline_pinned: false,
         local: true,
         name: None,
+        category: sashimi_formats::history::Category::Musical,
+        author: String::new(),
+        at: 0,
+        technical: None,
     });
     h.meta.pack_sha256 = to_hex(&fingerprint(&h.pack));
     h

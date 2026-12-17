@@ -16,6 +16,9 @@ pub enum Kind {
     Safety,
     /// Made when a recovered state is accepted and saved.
     Recovered,
+    /// A comment, a review decision or a proposal state recorded without changing the music. It is never part of the safety window
+    /// and never dropped: it holds who decided what.
+    Technical,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,15 +79,18 @@ pub fn is_synchronized(commit: &str, remote_ref_target: Option<&str>) -> bool {
 
 /// The revisions whose content must stay in the local file. Anything else may be dropped to reach a size target, or kept remote-only.
 ///
-/// Always kept: the head, branch tips and merge data (`tips_and_merge`), objects pinned offline, and, when a remote exists,
+/// Technical revisions are always kept and never count. Always kept: the head (the last musical revision), branch tips and merge data (`tips_and_merge`), objects pinned offline, and, when a remote exists,
 /// every revision it does not have yet. Besides the head the window keeps the newest `preceding_synchronized` revisions of
 /// kind automatic, safety or recovered. A named revision outside those rules is kept unless a remote can supply it again.
 /// Without a remote nothing can be synchronized, so the window counts by recency alone.
-pub fn retained(revs: &[Revision], w: &Window, has_remote: bool, tips_and_merge: &[String]) -> BTreeSet<String> {
+pub fn retained(all: &[Revision], w: &Window, has_remote: bool, tips_and_merge: &[String]) -> BTreeSet<String> {
     let mut keep: BTreeSet<String> = tips_and_merge.iter().cloned().collect();
+    // technical revisions are always kept and never count: the window is over the musical ones
+    keep.extend(all.iter().filter(|r| r.kind == Kind::Technical).map(|r| r.id.clone()));
+    let revs: Vec<&Revision> = all.iter().filter(|r| r.kind != Kind::Technical).collect();
     let Some((head, older)) = revs.split_last() else { return keep };
     keep.insert(head.id.clone());
-    for r in revs {
+    for r in revs.iter() {
         let unrecoverable = has_remote && !r.synced || !has_remote && r.kind == Kind::Named;
         if r.offline_pinned || unrecoverable {
             keep.insert(r.id.clone());
@@ -125,6 +131,27 @@ pub struct Entry {
     /// The objects of this revision are in the local pack.
     pub local: bool,
     pub name: Option<String>,
+    /// Musical revisions are the history the musician reads; technical ones are hidden records of comments and review decisions.
+    /// The category lives here, not only in the commit text, so a name written into a commit cannot change it.
+    #[serde(default)]
+    pub category: Category,
+    /// Declared author, as the revision was made.
+    #[serde(default)]
+    pub author: String,
+    /// When the revision was made, in milliseconds.
+    #[serde(default)]
+    pub at: i64,
+    /// What a technical revision records (`comment-only`, `review-decision`, `proposal-state`).
+    #[serde(default)]
+    pub technical: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Category {
+    #[default]
+    Musical,
+    Technical,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +161,7 @@ pub enum KindName {
     Named,
     Safety,
     Recovered,
+    Technical,
 }
 impl From<Kind> for KindName {
     fn from(k: Kind) -> Self {
@@ -142,6 +170,7 @@ impl From<Kind> for KindName {
             Kind::Named => KindName::Named,
             Kind::Safety => KindName::Safety,
             Kind::Recovered => KindName::Recovered,
+            Kind::Technical => KindName::Technical,
         }
     }
 }
@@ -152,6 +181,7 @@ impl From<KindName> for Kind {
             KindName::Named => Kind::Named,
             KindName::Safety => Kind::Safety,
             KindName::Recovered => Kind::Recovered,
+            KindName::Technical => Kind::Technical,
         }
     }
 }
@@ -181,6 +211,9 @@ pub struct History {
 
 const BAD: &str = "La cronologia nel file è danneggiata.";
 const FILE: &str = "current.json";
+const TECHNICAL_FILE: &str = "technical.json";
+/// A technical record is a few comments or decisions, not a score.
+pub const MAX_TECHNICAL_BYTES: usize = 1024 * 1024;
 
 impl History {
     /// A history with no revisions yet.
@@ -230,10 +263,18 @@ impl History {
             let commit = objects.get(&e.id).ok_or(BAD)?;
             let links = gitpack::commit_links(commit)?;
             let tree = objects.get(&links.tree).ok_or(BAD)?;
-            let blob_id = gitpack::tree_entries(tree)?.into_iter().find(|(n, _)| n == FILE).map(|(_, id)| id).ok_or(BAD)?;
+            let files = gitpack::tree_entries(tree)?;
+            let blob_id = files.iter().find(|(n, _)| n == FILE).map(|(_, id)| id.clone()).ok_or(BAD)?;
             let blob: &Object = objects.get(&blob_id).filter(|o| o.kind == ObjKind::Blob).ok_or(BAD)?;
             if to_hex(&crate::fsio::fingerprint(&blob.data)) != e.state_hash {
                 return Err(BAD.into());
+            }
+            // the category is the entry's word, and the tree has to agree with it: a technical revision carries its payload, a musical one has none
+            let payload = files.iter().find(|(n, _)| n == TECHNICAL_FILE);
+            match (e.category, payload) {
+                (Category::Technical, Some((_, id))) if objects.get(id).is_some_and(|o| o.kind == ObjKind::Blob) => {}
+                (Category::Musical, None) => {}
+                _ => return Err(BAD.into()),
             }
         }
         if let Some(h) = &self.meta.head
@@ -258,26 +299,87 @@ impl History {
 
     /// Adds a revision holding `state`. A state equal to the head's adds nothing and gives `None`.
     pub fn commit_state(&mut self, state: &str, kind: Kind, name: Option<String>, secs: u64) -> Result<Option<RevisionId>> {
+        self.commit_revision(state, kind, name, "", 0, secs)
+    }
+
+    /// `commit_state` that also records who made the revision and when (`at`, in milliseconds). Technical is not a kind of musical revision.
+    pub fn commit_revision(&mut self, state: &str, kind: Kind, name: Option<String>, author: &str, at: i64, secs: u64) -> Result<Option<RevisionId>> {
+        if kind == Kind::Technical {
+            return Err("Una revisione musicale non può essere tecnica.".into());
+        }
         let hash = to_hex(&crate::fsio::fingerprint(state.as_bytes()));
         if self.head().is_some_and(|h| h.state_hash == hash) {
             return Ok(None);
         }
+        let entry = Entry { id: String::new(), kind: kind.into(), state_hash: hash, synced: false, offline_pinned: false, local: true, name, category: Category::Musical, author: author.to_owned(), at, technical: None };
+        self.append(state, None, entry, secs).map(Some)
+    }
+
+    /// Adds a technical revision after the head: the music of the head, unchanged, and `payload` beside it. It is a hidden record of what
+    /// was commented, decided or changed in a proposal, and it never changes what the head state is.
+    pub fn commit_technical(&mut self, what: &str, author: &str, at: i64, payload: &[u8], secs: u64) -> Result<RevisionId> {
+        if what.is_empty() || what.len() > 32 || !what.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+            return Err("Tipo di registrazione tecnica non valido.".into());
+        }
+        if payload.len() > MAX_TECHNICAL_BYTES {
+            return Err("La registrazione tecnica è troppo grande.".into());
+        }
+        let state = match self.head() {
+            Some(h) => self.state_of(&h.id)?,
+            None => String::new(),
+        };
+        let entry = Entry {
+            id: String::new(), kind: KindName::Technical, state_hash: to_hex(&crate::fsio::fingerprint(state.as_bytes())), synced: false, offline_pinned: false, local: true,
+            name: None, category: Category::Technical, author: author.to_owned(), at, technical: Some(what.to_owned()),
+        };
+        self.append(&state, Some(payload), entry, secs)
+    }
+
+    /// The payload of a technical revision that is in the local pack.
+    pub fn technical_payload(&self, id: &str) -> Result<Vec<u8>> {
+        let e = self.meta.entries.iter().find(|e| e.id == id).ok_or("Revisione sconosciuta.")?;
+        if e.category != Category::Technical || !e.local {
+            return Err("Questa revisione non ha una registrazione tecnica locale.".into());
+        }
+        let objects = self.objects()?;
+        let links = gitpack::commit_links(objects.get(id).ok_or(BAD)?)?;
+        let blob = gitpack::tree_entries(objects.get(&links.tree).ok_or(BAD)?)?.into_iter().find(|(n, _)| n == TECHNICAL_FILE).ok_or(BAD)?.1;
+        Ok(objects.get(&blob).ok_or(BAD)?.data.clone())
+    }
+
+    /// Writes the objects of a revision (`state` always, `payload` for a technical one), adds the entry and makes it the head.
+    /// Nothing of `self` changes unless everything was built.
+    fn append(&mut self, state: &str, payload: Option<&[u8]>, mut entry: Entry, secs: u64) -> Result<RevisionId> {
         if self.meta.entries.len() >= MAX_ENTRIES {
             return Err("La cronologia nel file contiene troppe revisioni.".into());
         }
         let mut objects = self.objects()?;
         let blob = gitpack::insert(&mut objects, Object { kind: ObjKind::Blob, data: state.as_bytes().to_vec() });
-        let tree = gitpack::insert(&mut objects, gitpack::single_file_tree(FILE, &blob)?);
+        let tree = match payload {
+            None => gitpack::single_file_tree(FILE, &blob)?,
+            Some(p) => {
+                let extra = gitpack::insert(&mut objects, Object { kind: ObjKind::Blob, data: p.to_vec() });
+                gitpack::tree_of(&[(FILE, &blob), (TECHNICAL_FILE, &extra)])?
+            }
+        };
+        let tree = gitpack::insert(&mut objects, tree);
         let parent: Option<ObjectId> = self.meta.head.clone();
-        let id = gitpack::insert(&mut objects, gitpack::commit_object(&tree, parent.as_deref(), secs, &format!("revisione {}", self.meta.lineage)));
-        self.pack = gitpack::encode_pack(&objects)?;
-        self.meta.entries.push(Entry { id: id.clone(), kind: kind.into(), state_hash: hash, synced: false, offline_pinned: false, local: true, name });
+        // the text names the category for whoever reads the commit alone; the entry is what the document believes
+        let trailer = match payload {
+            None => String::new(),
+            Some(_) => format!("\n\nSashimi-Category: technical\nSashimi-Kind: {}\nSashimi-Author: {}", entry.technical.as_deref().unwrap_or(""), entry.author.replace(['\n', '\r'], " ")),
+        };
+        let id = gitpack::insert(&mut objects, gitpack::commit_object(&tree, parent.as_deref(), secs, &format!("revisione {}{trailer}", self.meta.lineage)));
+        let pack = gitpack::encode_pack(&objects)?;
+        entry.id = id.clone();
+        self.pack = pack;
+        self.meta.entries.push(entry);
         self.meta.head = Some(id.clone());
         if self.meta.boundary.is_none() {
             self.meta.boundary = Some(id.clone());
         }
         self.seal();
-        Ok(Some(id))
+        Ok(id)
     }
 
     /// Records that a revision's commit reached the remote and the remote reference was seen to resolve to it.
@@ -287,16 +389,21 @@ impl History {
         }
     }
 
-    /// Applies the retention rules. A revision that must stay is never dropped, whatever the size.
-    /// Dropped revisions with a remote become remote-only (the entry stays, the objects go); without a remote they disappear.
-    pub fn compact(&mut self, w: &Window, tips_and_merge: &[String]) -> Result<()> {
+    /// The revisions `compact` would keep, by the rules of `retained`.
+    pub fn retained_ids(&self, w: &Window, tips_and_merge: &[String]) -> BTreeSet<String> {
         let revs: Vec<Revision> = self
             .meta
             .entries
             .iter()
             .map(|e| Revision { id: e.id.clone(), state_hash: from_hex(&e.state_hash).unwrap_or_default(), kind: e.kind.into(), synced: e.synced, offline_pinned: e.offline_pinned })
             .collect();
-        let keep = retained(&revs, w, self.meta.has_remote, tips_and_merge);
+        retained(&revs, w, self.meta.has_remote, tips_and_merge)
+    }
+
+    /// Applies the retention rules. A revision that must stay is never dropped, whatever the size.
+    /// Dropped revisions with a remote become remote-only (the entry stays, the objects go); without a remote they disappear.
+    pub fn compact(&mut self, w: &Window, tips_and_merge: &[String]) -> Result<()> {
+        let keep = self.retained_ids(w, tips_and_merge);
         let objects = self.objects()?;
         let mut kept = Objects::new();
         for e in self.meta.entries.iter().filter(|e| e.local && keep.contains(&e.id)) {

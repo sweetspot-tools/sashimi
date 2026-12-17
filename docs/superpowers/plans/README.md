@@ -36,7 +36,7 @@ Counts come from the checkboxes. Regenerate them after each task.
 | [002 Editing Operations](2026-12-15-002-editing-operations.md) | docs/specs/002-editing-operations.md | 27 | 27 | 0 | 0 |
 | [003 File Lifecycle and Compatibility](2026-12-15-003-file-lifecycle-and-compatibility.md) | docs/specs/003-file-lifecycle-and-compatibility.md | 23 | 23 | 0 | 0 |
 | [004 Experiments](2026-12-15-004-experiments.md) | docs/specs/004-experiments.md | 16 | 16 | 0 | 0 |
-| [005 History, Review, and Asynchronous Collaboration](2026-12-15-005-history-review-and-collaboration.md) | docs/specs/005-history-review-and-collaboration.md | 17 | 15 | 1 | 1 |
+| [005 History, Review, and Asynchronous Collaboration](2026-12-15-005-history-review-and-collaboration.md) | docs/specs/005-history-review-and-collaboration.md | 17 | 16 | 0 | 1 |
 | [006 Workspace, Notation Presentation and Layout](2026-12-15-006-workspace-notation-and-layout.md) | docs/specs/006-workspace-notation-and-layout.md | 22 | 7 | 0 | 15 |
 | [007 Playback, MIDI, and Tempo-Map Export](2026-12-15-007-playback-midi-and-tempo-map-export.md) | docs/specs/007-playback-midi-and-tempo-map-export.md | 19 | 2 | 0 | 17 |
 | [008 Format Adapters and Round-Trip Compatibility](2026-12-15-008-format-adapters-and-round-trip-compatibility.md) | docs/specs/008-format-adapters-and-round-trip-compatibility.md | 23 | 3 | 0 | 20 |

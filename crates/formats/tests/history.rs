@@ -128,3 +128,82 @@ fn without_a_remote_the_window_counts_automatic_revisions_by_recency() {
     let keep = retained(&revs, &Window::default(), false, &[]);
     assert_eq!(ids(&keep), ["r4", "r5", "r6", "r7", "r8"]);
 }
+
+#[test]
+fn technical_revisions_never_use_up_the_window_and_are_always_kept() {
+    // four preceding synchronized revisions plus the head: technical ones in between must not push any of them out
+    let mut revs = vec![];
+    for i in 0..5 {
+        revs.push(rev(&format!("m{i}"), Kind::Automatic, true));
+        revs.push(rev(&format!("t{i}"), Kind::Technical, true));
+    }
+    revs.push(rev("head", Kind::Automatic, true));
+    revs.push(rev("t-last", Kind::Technical, true));
+    let keep = retained(&revs, &Window::default(), true, &[]);
+    // the head is the last musical revision, the newest four before it stay, the oldest musical one goes, every technical one stays
+    assert_eq!(ids(&keep), ["head", "m1", "m2", "m3", "m4", "t-last", "t0", "t1", "t2", "t3", "t4"]);
+}
+
+#[test]
+fn a_history_made_only_of_technical_revisions_keeps_them_all() {
+    let revs = vec![rev("t1", Kind::Technical, false), rev("t2", Kind::Technical, false)];
+    assert_eq!(ids(&retained(&revs, &Window::default(), false, &[])), ["t1", "t2"]);
+}
+
+#[test]
+fn an_entry_written_before_categories_existed_reads_as_musical() {
+    let old = r#"{"id":"0000000000000000000000000000000000000001","kind":"automatic","stateHash":"00","synced":false,"offlinePinned":false,"local":true,"name":null}"#;
+    let e: Entry = serde_json::from_str(old).unwrap();
+    assert_eq!((e.category, e.author.as_str(), e.at, e.technical), (Category::Musical, "", 0, None));
+}
+
+#[test]
+fn verify_checks_that_a_technical_entry_has_its_payload() {
+    let mut hist = History::empty(false);
+    hist.commit_state("{\"n\":1}", Kind::Automatic, None, 1).unwrap();
+    hist.commit_technical("comment-only", "Bea", 5, b"{}", 2).unwrap();
+    hist.verify().unwrap();
+    // a musical commit relabelled as technical has no payload to read
+    let mut bad = hist.clone();
+    bad.meta.entries[0].category = Category::Technical;
+    assert!(bad.verify().is_err());
+    // a technical commit relabelled as musical is a payload nobody reads, and says it holds music it does not own
+    let mut also = hist.clone();
+    also.meta.entries[1].category = Category::Musical;
+    assert!(also.verify().is_err());
+}
+
+#[test]
+fn a_technical_revision_names_what_it_records_in_plain_words() {
+    let mut hist = History::empty(false);
+    for bad in ["", "Comment", "comment only", "comment_only", "comment-only\n", &"x".repeat(33)] {
+        assert!(hist.commit_technical(bad, "Bea", 1, b"{}", 1).is_err(), "{bad:?}");
+    }
+    assert!(hist.commit_technical(&"x".repeat(32), "Bea", 1, b"{}", 1).is_ok());
+    assert!(hist.commit_technical("review-decision", "Bea", 1, &vec![b'x'; MAX_TECHNICAL_BYTES], 1).is_ok());
+    assert!(hist.commit_technical("review-decision", "Bea", 1, &vec![b'x'; MAX_TECHNICAL_BYTES + 1], 1).is_err());
+    assert_eq!(hist.entries().len(), 2);
+}
+
+#[test]
+fn verify_refuses_a_technical_entry_whose_payload_object_is_missing() {
+    use sashimi_formats::gitpack;
+    let mut hist = History::empty(false);
+    hist.commit_state("{\"n\":1}", Kind::Automatic, None, 1).unwrap();
+    let t = hist.commit_technical("comment-only", "Bea", 5, b"{\"only-here\":true}", 2).unwrap();
+    hist.verify().unwrap();
+    let mut objects = gitpack::decode_pack(&hist.pack).unwrap();
+    let payload = objects.iter().find(|(_, o)| o.data == b"{\"only-here\":true}").map(|(id, _)| id.clone()).unwrap();
+    objects.remove(&payload);
+    hist.pack = gitpack::encode_pack(&objects).unwrap();
+    hist.meta.pack_sha256 = sashimi_formats::fsio::to_hex(&fingerprint(&hist.pack));
+    assert!(hist.verify().is_err(), "{t}");
+}
+
+#[test]
+fn a_tree_of_files_must_be_in_name_order() {
+    let id = "0123456789abcdef0123456789abcdef01234567";
+    assert!(sashimi_formats::gitpack::tree_of(&[("a", id), ("b", id)]).is_ok());
+    assert!(sashimi_formats::gitpack::tree_of(&[("b", id), ("a", id)]).is_err());
+    assert!(sashimi_formats::gitpack::tree_of(&[("a", id), ("a", id)]).is_err());
+}
