@@ -549,6 +549,7 @@ export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): 
     out.path("sl", d);
     const cl = tr.clef, cy = sTop + (cl[0] === "G" ? 24 : cl[0] === "F" ? 8 : 16);
     out.text("m32", L + 5, r1(cy), { G: G.clefG, G8: G.clefG8, F: G.clefF, F8: G.clefF8, P: G.clefP }[cl]);
+    if (cl !== "P") hots.push(hot("clef", 0, L + 2, sTop - 8, 30, STAFF + 16, "Cambia la chiave"));
     const sig = (kk: number, sx: number, nat = false) => {
       if (cl === "P") return;
       const steps = kk > 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1], dd = cl[0] === "F" ? -2 : 0;

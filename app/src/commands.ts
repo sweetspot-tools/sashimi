@@ -1,7 +1,7 @@
 import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel } from "./render";
-import { Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
+import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
 import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
 import { trackDialog } from "./track";
@@ -114,6 +114,14 @@ add("Battuta",
       const old = String(bar().ts);
       for (let i = st.cur.bar; i < st.song.bars.length && (i === st.cur.bar || (v.all === "next" && String(st.song.bars[i].ts) === old)); i++) st.song.bars[i].ts = [+v.n, +v.d];
     })) },
+  {
+    id: "clef", label: "Chiave…", run: () => {
+      const t = S.track();
+      if (t.clef === "P") return;
+      form("Chiave", [{ id: "c", label: "Chiave della traccia", options: [["G8", "Violino, ottava sotto"], ["G", "Violino"], ["F8", "Basso, ottava sotto"], ["F", "Basso"]], value: t.clef }],
+        v => S.edit("Cambia chiave", () => { S.track().clef = v.c as Clef; }), "Cambia");
+    }, off: () => S.track().clef === "P", words: "chiave violino basso pentagramma",
+  },
   { id: "key", label: "Tonalità…", text: "♯♭", run: () => form("Tonalità", [{ id: "k", label: "Da questa battuta", options: KEY_NAMES.map(([k, n]) => [String(k), n]), value: String(bar().key) }],
     v => S.edit("Tonalità", () => { const old = bar().key; for (let i = st.cur.bar; i < st.song.bars.length && st.song.bars[i].key === old; i++) st.song.bars[i].key = +v.k; })) },
   { id: "tempo", label: "Velocità (BPM)…", text: "♩=", words: "metronomo bpm", on: () => !!bar().tempo, run: () => form("Velocità", [{ id: "t", label: "Semiminime al minuto da questa battuta", type: "number", min: 20, max: 400, value: String(tempoAt()) }],

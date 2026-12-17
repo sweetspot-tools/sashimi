@@ -388,8 +388,8 @@ scroller.addEventListener("pointerdown", e => {
   if (q) {
     // clic su un'indicazione: si modifica quella, dalla battuta in cui è scritta
     e.preventDefault();
-    const tr = !!q.at && q.track !== null && q.track !== st.cur.track;
-    Object.assign(st.cur, q.at ? { track: q.track ?? st.cur.track, voice: q.at[0], beat: q.at[1] } : { beat: 0 }, { bar: q.bar });
+    const tr = (!!q.at || q.cmd === "clef") && q.track !== null && q.track !== st.cur.track;
+    Object.assign(st.cur, q.at ? { track: q.track ?? st.cur.track, voice: q.at[0], beat: q.at[1] } : q.cmd === "clef" && q.track !== null ? { track: q.track, beat: 0 } : { beat: 0 }, { bar: q.bar });
     st.anchor = null; S.clamp(); S.follow();
     lastScroll = here();
     S.refresh(tr);
