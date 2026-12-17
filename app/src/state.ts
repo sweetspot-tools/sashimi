@@ -465,7 +465,10 @@ export function tie() {
  */
 export function removeNote() {
   if (st.anchor) return clearSelection();
-  if (!note()) return;
+  const b = beat();
+  if (!b?.notes.length) { st.hint = `Nessuna nota da cancellare qui (voce ${st.cur.voice + 1}): le voci si cambiano in basso`; return refresh(); }
+  // è voluto che Canc su una corda senza note non faccia niente (lo dice il test): si avvisa soltanto
+  if (!note()) { st.hint = `Su questa corda non c'è nessuna nota: scegli la corda della nota (Maiusc+Canc svuota tutto il movimento)`; return refresh(); }
   const at = { bar: st.cur.bar, voice: st.cur.voice, beat: st.cur.beat };
   edit("Elimina nota", () => { deleteNote(st.song, st.cur.track, at, st.cur.s); });
 }
