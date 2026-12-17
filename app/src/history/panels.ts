@@ -1,8 +1,8 @@
 // Le viste della cronologia e delle modifiche ricevute: funzioni pure che dicono che cosa mostrare, senza toccare il DOM.
 // Il pannello (`reviewPanel.ts`) le disegna; qui si decide l'ordine, i testi e che cosa resta nascosto (Spec 005, "Revision history").
-import type { Thread } from "./comments";
+import type { AuditEntry, Thread } from "./comments";
 import type { Id } from "./ids";
-import { Filter, RevisionKind, RevisionLog } from "./revisions";
+import { Author, Filter, RevisionKind, RevisionLog } from "./revisions";
 import { Proposal, groupsOf, isDone, pending } from "./proposals";
 import { KnownIdentity, trustOf } from "./trust";
 import { T, fmt } from "./strings";
@@ -55,13 +55,33 @@ export function indicator(ps: Proposal[]): { count: number; text: string } {
   return { count, text: count === 0 ? "" : count === 1 ? T.waitingOne : fmt(T.waitingMany, { n: count }) };
 }
 
-export interface CommentRow { id: Id; author: string; text: string; replies: number; state: string; resolved: boolean }
+export interface CommentItem { id: Id; author: string; text: string; at: number; own: boolean; removed: boolean }
+export interface CommentRow { id: Id; author: string; text: string; replies: number; state: string; resolved: boolean; items: CommentItem[] }
 const STATE = { open: () => T.threadOpen, resolved: () => T.threadResolved, reopened: () => T.threadReopened };
+const sameAuthor = (a: Author, b: Author | undefined) => !!b && a.name === b.name && a.email === b.email;
 
-/** Le discussioni del brano come elenco: chi, che cosa, quante risposte, lo stato. Le operazioni sulle discussioni sono del Task 15. */
-export function commentsView(threads: Thread[]): CommentRow[] {
+/** Le discussioni del brano come elenco: chi, che cosa, quante risposte, lo stato, e ogni commento con l'indicazione se è di chi legge. */
+export function commentsView(threads: Thread[], me?: Author): CommentRow[] {
   return threads.map(t => {
     const first = t.comments[0];
-    return { id: t.id, author: first?.author.name ?? "", text: first && !first.removed ? first.text : "", replies: Math.max(0, t.comments.length - 1), state: STATE[t.state](), resolved: t.state === "resolved" };
+    return {
+      id: t.id, author: first?.author.name ?? "", text: first && !first.removed ? first.text : "", replies: Math.max(0, t.comments.length - 1), state: STATE[t.state](), resolved: t.state === "resolved",
+      items: t.comments.map(c => ({ id: c.id, author: c.author.name, text: c.removed ? "" : c.text, at: c.at, own: sameAuthor(c.author, me), removed: !!c.removed })),
+    };
   });
+}
+
+export interface AuditRow { at: number; date: string; author: string; what: string }
+/** La verifica della discussione a parole, dalla prima voce all'ultima: nessun termine tecnico. */
+export function auditView(entries: AuditEntry[]): AuditRow[] {
+  const what = (e: AuditEntry): string => {
+    switch (e.op) {
+      case "edit": return fmt(T.auditEdit, { before: e.before ?? "" });
+      case "resolve": return T.auditResolve;
+      case "reopen": return T.auditReopen;
+      case "delete": return T.auditDelete;
+      case "tombstone": return T.auditTombstone;
+    }
+  };
+  return entries.map(e => ({ at: e.at, date: new Date(e.at).toISOString().slice(0, 10), author: e.author.name, what: what(e) }));
 }

@@ -19,6 +19,10 @@ const KEYS = {
   nothingToSend: "history.nothingToSend", otherComposition: "history.otherComposition", alreadyOpen: "history.alreadyOpen",
   nothingAccepted: "history.nothingAccepted", appOnly: "history.appOnly", alsoNeeded: "history.alsoNeeded", undoLabelApply: "history.undoLabelApply", undoLabelReturn: "history.undoLabelReturn",
   closeAlternative: "history.closeAlternative", discussions: "history.discussions", versionNamed: "history.versionNamed", since: "history.since",
+  addComment: "history.addComment", commentText: "history.commentText", resolve: "history.resolve", reopen: "history.reopen", edit: "history.edit", remove: "history.remove",
+  removedComment: "history.removedComment", removeConfirm: "history.removeConfirm", discussionRecord: "history.discussionRecord",
+  auditEdit: "history.auditEdit", auditResolve: "history.auditResolve", auditReopen: "history.auditReopen", auditDelete: "history.auditDelete", auditTombstone: "history.auditTombstone",
+  deleteDiscussion: "history.deleteDiscussion", purgeExplain: "history.purgeExplain", purgeConfirm: "history.purgeConfirm",
   anyone: "history.anyone", anyTrack: "history.anyTrack", anySection: "history.anySection", applyNothing: "history.applyNothing", myWork: "history.myWork",
 } as const satisfies Record<string, TranslationKey>;
 

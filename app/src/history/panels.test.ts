@@ -6,7 +6,7 @@ import { buildPackage } from "./package";
 import { Thread } from "./comments";
 import { RevisionLog } from "./revisions";
 import { decide, groupsOf, openProposal, Proposal } from "./proposals";
-import { commentsView, historyView, indicator, receivedView } from "./panels";
+import { auditView, commentsView, historyView, indicator, receivedView } from "./panels";
 import { T, TermKey, fmt } from "./strings";
 import { playComparison } from "./playback";
 import { playbackPlan } from "./compare";
@@ -211,6 +211,43 @@ describe("commentsView", () => {
   });
   it("an empty store is an empty list", () => {
     expect(commentsView([])).toEqual([]);
+  });
+  it("gives every comment of a thread, in order, with whether it is the reader's own and whether it was removed", () => {
+    const t = thread("t1", "open", ["Too high?", "I think so", "Gone"]);
+    t.comments[2].removed = "author"; t.comments[2].text = "";
+    const row = commentsView([t], ada)[0];
+    expect(row.items.map(i => [i.id, i.author, i.text, i.own, i.removed])).toEqual([
+      ["t1.0", "Ada", "Too high?", true, false], ["t1.1", "Bea", "I think so", false, false], ["t1.2", "Bea", "", false, true],
+    ]);
+  });
+  it("a removed comment shows no text in the items either, whatever the file says it held", () => {
+    const t = thread("t1", "open", ["secret"]);
+    t.comments[0].removed = "owner";
+    expect(commentsView([t])[0].items[0]).toMatchObject({ text: "", removed: true });
+  });
+  it("a comment is the reader's own when name and email both match, and nobody's without a reader", () => {
+    const t = thread("t1", "open", ["x"]);
+    expect(commentsView([t], { name: "Ada" })[0].items[0].own).toBe(false);
+    expect(commentsView([t])[0].items[0].own).toBe(false);
+  });
+});
+
+describe("auditView", () => {
+  it("says in words who did what and when, and shows what an edited comment said before", () => {
+    const rows = auditView([
+      { at: 1_000_000_000_000, author: ada, op: "edit", comment: "c1", before: "Old text" },
+      { at: 1_000_000_000_000 + DAY, author: bea, op: "resolve" },
+      { at: 1_000_000_000_000 + 2 * DAY, author: ada, op: "reopen" },
+      { at: 1_000_000_000_000 + 3 * DAY, author: bea, op: "delete", comment: "c2" },
+      { at: 1_000_000_000_000 + 4 * DAY, author: ada, op: "tombstone", comment: "c3" },
+    ]);
+    expect(rows.map(r => [r.date, r.author])).toEqual([["2001-09-09", "Ada"], ["2001-09-10", "Bea"], ["2001-09-11", "Ada"], ["2001-09-12", "Bea"], ["2001-09-13", "Ada"]]);
+    expect(rows[0].what).toContain("Old text");
+    expect(new Set(rows.map(r => r.what)).size).toBe(5);
+    expect(rows.map(r => r.what).join(" ")).not.toMatch(/\b(tombstone|audit)\b/i);
+  });
+  it("an empty audit is an empty list", () => {
+    expect(auditView([])).toEqual([]);
   });
 });
 

@@ -112,5 +112,22 @@
     "history.anyTrack": "Ogni traccia",
     "history.anySection": "Ogni sezione",
     "history.applyNothing": "Non è stato applicato nulla.",
-    "history.myWork": "Il mio lavoro"
+    "history.myWork": "Il mio lavoro",
+    "history.addComment": "Aggiungi un commento",
+    "history.commentText": "Commento",
+    "history.resolve": "Risolvi",
+    "history.reopen": "Riapri",
+    "history.edit": "Modifica",
+    "history.remove": "Elimina",
+    "history.removedComment": "Eliminato",
+    "history.removeConfirm": "Eliminare questo commento? Resta al suo posto senza testo, così le risposte non perdono il commento a cui rispondono, e l'eliminazione viene registrata.",
+    "history.discussionRecord": "Registro della discussione",
+    "history.auditEdit": "ha modificato un commento che diceva: {before}",
+    "history.auditResolve": "ha risolto la discussione",
+    "history.auditReopen": "ha riaperto la discussione",
+    "history.auditDelete": "ha eliminato il suo commento",
+    "history.auditTombstone": "ha eliminato un commento come proprietario",
+    "history.deleteDiscussion": "Elimina l'intera discussione",
+    "history.purgeExplain": "Elimina tutti i commenti e anche il registro di modifiche, risoluzioni, riaperture ed eliminazioni. Quel registro non si recupera. La musica non viene toccata.",
+    "history.purgeConfirm": "Elimina la discussione"
 }

@@ -46,6 +46,10 @@ export const recovery = {
   async captureNow(io: RecoveryIo = defaultIo()): Promise<boolean> {
     try { const source = exportSource(); await io.capture(docKey(), serializeScore(source), source.opaque ?? []); captured(tracker, Date.now()); return true; } catch (e) { console.warn(e); return false; }
   },
+  /** Scrive subito un testo dato, per esempio lo stato di prima di un'applicazione. Rende se è stato scritto; un errore non lancia. */
+  async captureText(text: string, opaque: OpaqueBlock[], io: RecoveryIo = defaultIo()): Promise<boolean> {
+    try { await io.capture(docKey(), text, opaque); captured(tracker, Date.now()); return true; } catch (e) { console.warn(e); return false; }
+  },
   /** Un salvataggio verificato: gli stati restano finché il documento non si chiude. */
   async saved(key: string, io: RecoveryIo = defaultIo()) { tracker.changedSince = null; try { await io.saved(key); } catch (e) { console.warn(e); } },
   /** Il documento si chiude, o è stato sostituito da un altro. */

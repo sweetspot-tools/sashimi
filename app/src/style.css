@@ -890,6 +890,26 @@ select {
   color: var(--warn);
 }
 
+.rv-thread > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+}
+
+.rv-thread > ul > li {
+  border-bottom: 0;
+  padding: 2px 0;
+}
+
+.rv-audit {
+  margin: 8px 0;
+}
+
+.rv-audit ol {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
 .cmp-play {
   display: flex;
   gap: 2px;

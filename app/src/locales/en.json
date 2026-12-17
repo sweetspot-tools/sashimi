@@ -112,5 +112,22 @@
     "history.anyTrack": "Any track",
     "history.anySection": "Any section",
     "history.applyNothing": "Nothing was applied.",
-    "history.myWork": "My work"
+    "history.myWork": "My work",
+    "history.addComment": "Add a comment",
+    "history.commentText": "Comment",
+    "history.resolve": "Resolve",
+    "history.reopen": "Reopen",
+    "history.edit": "Edit",
+    "history.remove": "Remove",
+    "history.removedComment": "Removed",
+    "history.removeConfirm": "Remove this comment? It stays in its place without text, so the replies keep their parent, and the removal is recorded.",
+    "history.discussionRecord": "Record of the discussion",
+    "history.auditEdit": "edited a comment that said: {before}",
+    "history.auditResolve": "resolved the discussion",
+    "history.auditReopen": "reopened the discussion",
+    "history.auditDelete": "removed their comment",
+    "history.auditTombstone": "removed a comment as the owner",
+    "history.deleteDiscussion": "Delete the whole discussion",
+    "history.purgeExplain": "This deletes every comment and also the record of edits, resolutions, reopenings and removals. That record cannot be brought back. The music is not touched.",
+    "history.purgeConfirm": "Delete the discussion"
 }

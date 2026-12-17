@@ -333,3 +333,13 @@ replaces on Save As and on duplicate (Spec 003, `NativeDoc.id`, read as `SourceP
 another identity is refused. Two files with the same title and artist are two compositions. A document that has not been saved as `.score`
 (a new one, or an import) has no identity yet: until it has, the identity of the first package accepted, or the fingerprint of its first
 version when it sends, stands in, and a package carrying the identity the file receives later is still accepted. Nothing was added to the file format.
+
+## Unversioned compositions in the prototype
+
+Until the lasting history of Spec 003 is stored in the `.score` (plan 005, Task 16), every composition is unversioned: the revision list lives
+in memory for the session and `offersVersioning` is true for every song. Applying accepted changes first copies the song as it is into
+protected recovery data (a copy in memory for the session, and the document's regular recovery write as far as the disk allows), and the
+application stays one undoable change. If the recovery data cannot be written, nothing is applied. The Comments sub-tab adds, replies to,
+resolves, reopens, edits and removes comments; these do not go through the undo list, so undoing music never takes comments away. A record of
+edits, resolutions, reopenings and removals stays with the discussion and is read in words. Deleting the whole discussion first says that the
+record cannot be brought back, and the music is untouched. Moderation by the owner, which leaves a tombstone, waits for roles in the interface.

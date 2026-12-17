@@ -10,9 +10,12 @@ import { prefs, st } from "../state";
 import { openCompare } from "./compareView";
 import { applyChanges } from "./apply";
 import { receiveDisk } from "./disk";
-import { commentsView, historyView, indicator, receivedView } from "./panels";
+import { auditView, commentsView, historyView, indicator, receivedView } from "./panels";
+import { addComment, editOwn, purgeAll, removeOwn, replyIn, setThreadState } from "./commentOps";
 import { ScorecPackage, fingerprint } from "./package";
-import { Proposal, blockedReason, buildReply, closeProposal, decide, groupsOf, isPreviewed, previewAccepted, resultOf } from "./proposals";
+import { Proposal, buildReply, closeProposal, decide, groupsOf, isPreviewed, previewAccepted } from "./proposals";
+import { appRecovery } from "./appRecovery";
+import { applyUnversioned, discussionAudit } from "./unversioned";
 import { Filter, summarize } from "./revisions";
 import { RevertPlan, commitRevert, planRevert } from "./revert";
 import { docHistory } from "./session";
@@ -83,9 +86,18 @@ function receivedHtml(): string {
   return `<div class="rv-actions"><button type="button" data-rv="open-package">${h(T.openPackage)}</button></div>${cards || `<p>${h(T.noProposals)}</p>`}`;
 }
 
+const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+
 function commentsHtml(): string {
-  const rows = commentsView(st.song.comments?.threads ?? []);
-  return rows.length ? `<ul class="rv-comments">${rows.map(r => `<li data-state="${r.resolved ? "resolved" : "open"}"><b>${h(r.author)}</b> ${h(r.text)}<small>${r.replies ? `${r.replies} · ` : ""}${h(r.state)}</small></li>`).join("")}</ul>` : `<p>${h(T.noComments)}</p>`;
+  const threads = st.song.comments?.threads ?? [], rows = commentsView(threads, prefs.author);
+  const btn = (rv: string, label: string, data: Record<string, string> = {}) => `<button type="button" data-rv="${rv}"${Object.entries(data).map(([k, v]) => ` data-${k}="${h(v)}"`).join("")}>${h(label)}</button>`;
+  const item = (t: string, i: (typeof rows)[number]["items"][number]) => `<li data-c="${h(i.id)}"><b>${h(i.author)}</b> ${i.removed ? `<i>${h(T.removedComment)}</i>` : h(i.text)} <small>${h(day(i.at))}</small>${i.own && !i.removed ? `<span class="rv-actions">${btn("c-edit", T.edit, { t, id: i.id })}${btn("c-remove", T.remove, { t, id: i.id })}</span>` : ""}</li>`;
+  const list = rows.length ? `<ul class="rv-comments">${rows.map(r => `<li class="rv-thread" data-state="${r.resolved ? "resolved" : "open"}" data-t="${h(r.id)}"><small class="rv-state">${h(r.state)}</small>
+    <ul>${r.items.map(i => item(r.id, i)).join("")}</ul>
+    <div class="rv-actions">${btn("c-reply", T.reply, { t: r.id })}${btn("c-state", r.resolved ? T.reopen : T.resolve, { t: r.id, to: r.resolved ? "reopened" : "resolved" })}</div></li>`).join("")}</ul>` : `<p>${h(T.noComments)}</p>`;
+  const record = auditView(discussionAudit(st.song));
+  const audit = record.length ? `<details class="rv-audit"><summary>${h(T.discussionRecord)}</summary><ol>${record.map(a => `<li><small>${h(a.date)}</small> <b>${h(a.author)}</b> ${h(a.what)}</li>`).join("")}</ol></details>` : "";
+  return `<div class="rv-actions">${btn("c-add", T.addComment)}</div>${list}${audit}${threads.length ? `<div class="rv-actions">${btn("c-purge", T.deleteDiscussion)}</div>` : ""}`;
 }
 
 /** Il corpo della scheda Revisione, dopo le informazioni sul file. */
@@ -162,6 +174,16 @@ function previewOf(p: Proposal, local: Song): Song | null {
   return r.ok ? r.song : null;
 }
 
+/** Un'operazione sui commenti: se il documento la rifiuta lo si dice e non cambia nulla. */
+function doComment(run: () => unknown): void {
+  try { run(); } catch (e) { message(T.comments, e instanceof Error ? e.message : String(e)); }
+  redraw();
+}
+/** Chiede un testo e lo dà a `run`; un testo che il documento rifiuta (vuoto, di un altro autore) si dice e basta. */
+function askText(title: string, value: string, run: (text: string) => unknown): void {
+  form(title, [{ id: "text", label: T.commentText, value }], v => doComment(() => run(v.text)), title);
+}
+
 function nameVersion() {
   form(T.nameVersion, [{ id: "title", label: T.versionName, value: "" }, { id: "important", label: T.important, value: "no", options: [["no", "—"], ["yes", "★"]] }], v => {
     const title = v.title.trim();
@@ -204,9 +226,8 @@ function compareGroups(p: Proposal) {
 
 /** Applica ciò che si è accettato: prima il documento, poi la revisione. Chi chiama controlla il permesso quando ci sarà un ruolo. */
 export function applyProposal(p: Proposal): boolean {
-  const local = S.originalNow(), why = blockedReason(p, local);
-  if (why) { message(T.applyAccepted, why); return false; }
-  const res = resultOf(p, local);
+  const local = S.originalNow();
+  const res = applyUnversioned(p, local, appRecovery);
   if (!res.ok) { message(T.applyAccepted, res.detail); return false; }
   const before = st.undo.length;
   if (!adopt(res.song, T.undoLabelApply)) { message(T.applyAccepted, T.applyNothing); return false; }
@@ -232,6 +253,12 @@ export function reviewClick(e: Event): boolean {
     case "apply": if (p) { applyProposal(p); redraw(); } return true;
     case "reply": if (p) void savePackage(buildReply(p, prefs.author), `${st.song.title || "score"}-reply.scorec`).then(ok => { if (ok) st.hint = T.replySaved; redraw(); }); return true;
     case "close": if (p) { closeProposal(p, prefs.author); redraw(); } return true;
+    case "c-add": return askText(T.addComment, "", text => addComment(text, prefs.author, now())), true;
+    case "c-reply": return askText(T.reply, "", text => replyIn(el.dataset.t!, text, prefs.author, now())), true;
+    case "c-edit": return askText(T.edit, st.song.comments?.threads.find(t => t.id === el.dataset.t)?.comments.find(c => c.id === id)?.text ?? "", text => editOwn(el.dataset.t!, id, text, prefs.author, now())), true;
+    case "c-state": return doComment(() => setThreadState(el.dataset.t!, el.dataset.to as "resolved" | "reopened", prefs.author, now())), true;
+    case "c-remove": return confirmDialog(T.remove, T.removeConfirm, T.remove, () => doComment(() => removeOwn(el.dataset.t!, id, prefs.author, now()))), true;
+    case "c-purge": return confirmDialog(T.deleteDiscussion, T.purgeExplain, T.purgeConfirm, () => doComment(purgeAll)), true;
   }
   return false;
 }

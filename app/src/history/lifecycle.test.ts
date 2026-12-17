@@ -165,6 +165,55 @@ describe("applying and returning keep the log and the document together", () => 
     expect(messages[0][1]).toBe("Preview the result before applying it");
     expect(docHistory().log.list()).toHaveLength(n);
   });
+  it("applyProposal writes protected recovery data of the song as it was, before the change", async () => {
+    const { applyProposal } = await import("./reviewPanel"), { appRecovery } = await import("./appRecovery");
+    const { p } = await scenario();
+    expect(appRecovery.list()).toHaveLength(0);
+    expect(applyProposal(p)).toBe(true);
+    const kept = appRecovery.list();
+    expect(kept).toHaveLength(1);
+    expect(kept[0].song.tracks[0].bars[1][0][0].notes[0].f).toBe(2);
+    expect(st.song.tracks[0].bars[1][0][0].notes[0].f).toBe(9);
+  });
+  it("applyProposal does not write recovery data when it cannot start", async () => {
+    const { applyProposal } = await import("./reviewPanel"), { appRecovery } = await import("./appRecovery");
+    const { p } = await scenario();
+    p.previewed = undefined;
+    expect(applyProposal(p)).toBe(false);
+    expect(appRecovery.list()).toHaveLength(0);
+  });
+  it("applyProposal changes nothing when the recovery data cannot be written", async () => {
+    const { applyProposal } = await import("./reviewPanel"), { appRecovery } = await import("./appRecovery");
+    const { p } = await scenario(), n = docHistory().log.list().length, before = JSON.stringify(st.song), undo = st.undo.length;
+    const spy = vi.spyOn(appRecovery, "protect").mockImplementation(() => { throw new Error("disk full"); });
+    try {
+      expect(applyProposal(p)).toBe(false);
+      expect(JSON.stringify(st.song)).toBe(before);
+      expect(st.undo).toHaveLength(undo);
+      expect(docHistory().log.list()).toHaveLength(n);
+      expect(p.applied.size).toBe(0);
+      expect(messages[0][1]).toContain("disk full");
+    } finally { spy.mockRestore(); }
+  });
+  it("the application stays undoable in the session", async () => {
+    const { applyProposal } = await import("./reviewPanel");
+    const { p } = await scenario(), undo = st.undo.length;
+    expect(applyProposal(p)).toBe(true);
+    expect(st.undo).toHaveLength(undo + 1);
+    S.undo();
+    expect(st.song.tracks[0].bars[1][0][0].notes[0].f).toBe(2);
+  });
+  it("opening or closing a document forgets the recovery data of the one before", async () => {
+    const { applyProposal } = await import("./reviewPanel"), { appRecovery } = await import("./appRecovery");
+    const { p } = await scenario();
+    applyProposal(p);
+    expect(appRecovery.list()).toHaveLength(1);
+    closeHistory(1);
+    expect(appRecovery.list()).toHaveLength(0);
+    appRecovery.protect(S.originalNow(), "x");
+    beginHistory(2);
+    expect(appRecovery.list()).toHaveLength(0);
+  });
   it("performReturn that fails after adopting takes back only its own change, never an earlier one", async () => {
     const { performReturn } = await import("./reviewPanel");
     const { planRevert } = await import("./revert");
