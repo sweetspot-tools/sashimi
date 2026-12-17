@@ -1,4 +1,4 @@
-import { Ink, LineName, TextName } from "./ink";
+import { DIM_LINE, DIM_TEXT, Ink, LineName, TextName } from "./ink";
 import { Bar, Beat, Song, Track, barTicks, beatTicks, pitchName, voiceTicks, Q } from "./model";
 
 // Glifi SMuFL del font Bravura
@@ -116,10 +116,14 @@ class Pen {
   max = 0;
   constructor(public h: number) { this.max = h; }
   see(y: number) { if (y < this.min) this.min = y; if (y > this.max) this.max = y; }
-  g(x: number, y: number, ch: string, size: 32 | 28 | 24 | 20 = 32) { this.ink.text(`m${size}`, r1(x), r1(y), ch); }
-  t(x: number, y: number, s: string, name: TextName, anchor: "start" | "middle" = "middle") { this.ink.text(name, r1(x), r1(y), s, anchor); }
-  l(x1: number, y1: number, x2: number, y2: number, name: LineName = "ln") { this.ink.path(name, `M${r1(x1)} ${r1(y1)}L${r1(x2)} ${r1(y2)}`); }
-  p(d: string, name: LineName) { this.ink.path(name, d); }
+  /** Vero mentre si disegna una voce sfumata, cioè non quella che si sta scrivendo: ogni suo segno esce in grigio. */
+  dim = false;
+  private tn(n: TextName): TextName { return this.dim && (DIM_TEXT as readonly string[]).includes(n) ? (`${n}~` as TextName) : n; }
+  private ln(n: LineName): LineName { return this.dim && (DIM_LINE as readonly string[]).includes(n) ? (`${n}~` as LineName) : n; }
+  g(x: number, y: number, ch: string, size: 32 | 28 | 24 | 20 = 32) { this.ink.text(this.tn(`m${size}`), r1(x), r1(y), ch); }
+  t(x: number, y: number, s: string, name: TextName, anchor: "start" | "middle" = "middle") { this.ink.text(this.tn(name), r1(x), r1(y), s, anchor); }
+  l(x1: number, y1: number, x2: number, y2: number, name: LineName = "ln") { this.ink.path(this.ln(name), `M${r1(x1)} ${r1(y1)}L${r1(x2)} ${r1(y2)}`); }
+  p(d: string, name: LineName) { this.ink.path(this.ln(name), d); }
 }
 const arc = (x1: number, x2: number, y: number, up: boolean) => {
   const h = (up ? -1 : 1) * Math.min(9, 4 + (x2 - x1) * 0.07), mid = (x1 + x2) / 2;
@@ -215,6 +219,7 @@ function drawStaff(song: Song, track: Track, placed: Placed[], centers: Map<numb
   }
 
   for (const p of placed) {
+    pen.dim = fade(track, p);
     const { notes, up } = geo.get(p)!;
     const bt = p.beat, vshift = track.bars[p.bar].filter(v => v.length).length > 1 ? (p.voice % 2 ? 12 : -8) : 0;
     if (!notes.length) {
@@ -263,7 +268,9 @@ function drawStaff(song: Song, track: Track, placed: Placed[], centers: Map<numb
       stems.set(p, { x: sx, y: ey, from: up ? y(lo) : y(hi) });
     }
   }
+  pen.dim = false;
   for (const g of groups) {
+    pen.dim = fade(track, g[0]);
     const up = geo.get(g[0])!.up, st = g.map(p => stems.get(p)!);
     const a = st[0], z = st[st.length - 1];
     const dy = Math.max(-8, Math.min(8, z.y - a.y)), k = dy / Math.max(1, z.x - a.x);
@@ -273,6 +280,7 @@ function drawStaff(song: Song, track: Track, placed: Placed[], centers: Map<numb
     drawBeams(pen, st.map((s, i) => ({ x: s.x, y: s.y, d: g[i].beat.d })), up);
   }
   for (const p of placed) {
+    pen.dim = fade(track, p);
     const { notes, up } = geo.get(p)!;
     if (!notes.length) continue;
     const s = stems.get(p), bt = p.beat;
@@ -293,6 +301,7 @@ function drawStaff(song: Song, track: Track, placed: Placed[], centers: Map<numb
     if (bt.fermata) { const fy = Math.min(-8, (up && s ? s.y : y(notes[notes.length - 1].step)) - 8); pen.g(p.x - 9, fy, G.fermata); pen.see(fy - 14); }
   }
   for (const run of tupletRuns(placed)) {
+    pen.dim = fade(track, run[0]);
     const a = run[0], z = run[run.length - 1], up = geo.get(a)!.up || !a.beat.notes.length;
     const ys = run.map(p => stems.get(p)?.y ?? (up ? 0 : STAFF));
     const ty = up ? Math.min(...ys, 0) - 7 : Math.max(...ys, STAFF) + 14;
@@ -304,6 +313,7 @@ function drawStaff(song: Song, track: Track, placed: Placed[], centers: Map<numb
     }
     pen.see(up ? ty - 11 : ty + 3);
   }
+  pen.dim = false;
   centers.forEach(([c0, c1]) => pen.g((c0 + c1) / 2 - 5, 8, G.rest[1]));
   return pen;
 }
@@ -329,6 +339,7 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
   const h = (track.strings.length - 1) * TAB, pen = new Pen(h);
   const last = new Map<string, { x: number; f: number; n: Beat["notes"][0] }>();
   for (const p of placed) {
+    pen.dim = fade(track, p);
     for (const n of p.beat.notes) {
       const y = n.s * TAB;
       const txt = n.unassigned !== undefined ? `${pitchName(n.unassigned)}${Math.floor(n.unassigned / 12) - 1}` : n.dead ? "X" : n.harmonic ? `<${n.f}>` : n.ghost || n.tie ? `(${n.f})` : String(n.f);
@@ -345,7 +356,7 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
       if (n.slide === "out") pen.l(p.x + w / 2 + 1, y - 2, p.x + w / 2 + 10, y + 4);
       if (n.slide === "in") pen.l(p.x - w / 2 - 10, y + 4, p.x - w / 2 - 1, y - 2);
       pen.ink.rect("bg", r1(p.x - w / 2), y - 5, r1(w), 10);
-      pen.t(p.x, y + 4.2, txt, n.unassigned !== undefined ? "fretWarn" : p.voice ? "fret2" : "fret");
+      pen.t(p.x, y + 4.2, txt, n.unassigned !== undefined ? "fretWarn" : "fret");
       if (p.beat.grace !== undefined && n === p.beat.notes[0]) pen.t(p.x - 14, y + 3, String(p.beat.grace), "grace");
       if (n.bend) {
         const tx = p.x + 17, ty = -9;
@@ -355,18 +366,20 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
       }
       last.set(lk, { x: p.x, f: n.f, n });
     }
-    if (p.beat.stroke) { pen.g(p.x - 4, h + 22, p.beat.stroke === "down" ? G.downBow : G.upBow, 24); pen.see(h + 24); }
+    if (p.beat.stroke) { const dn = p.beat.stroke === "down"; pen.g(p.x - (dn ? 4.7 : 2.5), h + 22, dn ? G.downBow : G.upBow, dn ? 28 : 20); pen.see(h + 24); } // stessa altezza (circa 9 px): il glifo "su" è più alto di quello "giù"
   }
   if (rhythm) {
     const sy = h + 12, ey = h + 32, groups = beamGroups(song, placed), inBeam = new Set(groups.flat());
     for (const p of placed) {
+      pen.dim = fade(track, p);
       if (!p.beat.notes.length) { pen.g(p.x - 4, h / 2, G.rest[p.beat.d], 28); continue; }
       if (p.beat.d > 1) pen.l(p.x, p.beat.d === 2 ? sy + 9 : sy, p.x, ey, "stem");
       if (p.beat.d >= 8 && !inBeam.has(p)) pen.g(p.x - 0.6, ey, G.flagDown[p.beat.d], 24);
       if (p.beat.dots) pen.g(p.x + 4, ey - 3, G.dot);
     }
-    groups.forEach(g => drawBeams(pen, g.map(p => ({ x: p.x, y: ey, d: p.beat.d })), false));
-    for (const run of tupletRuns(placed)) pen.t((run[0].x + run[run.length - 1].x) / 2, ey + 12, String(run[0].beat.tup![0]), "tup");
+    groups.forEach(g => { pen.dim = fade(track, g[0]); drawBeams(pen, g.map(p => ({ x: p.x, y: ey, d: p.beat.d })), false); });
+    for (const run of tupletRuns(placed)) { pen.dim = fade(track, run[0]); pen.t((run[0].x + run[run.length - 1].x) / 2, ey + 12, String(run[0].beat.tup![0]), "tup"); }
+    pen.dim = false;
     pen.see(ey + 14);
   }
   // effetti sopra la tablatura, una riga per tipo
@@ -378,6 +391,7 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
       let j = k;
       if (sp.wave || sp.line) while (j + 1 < idx.length && idx[j + 1] === idx[j] + 1 && placed[idx[j + 1]].voice === placed[idx[j]].voice) j++;
       const a = placed[idx[k]], z = placed[idx[j]], nx = placed[idx[j] + 1];
+      pen.dim = fade(track, a);
       const end = nx && nx.voice === z.voice && nx.x > z.x ? Math.min(nx.x - 10, z.x + 60) : z.x + 26;
       if (sp.wave) {
         let d = `M${r1(a.x - 4)} ${r1(row - 3)}`;
@@ -393,6 +407,7 @@ function drawTab(song: Song, track: Track, placed: Placed[], x0: number, rhythm:
     }
     row -= 13;
   }
+  pen.dim = false;
   pen.see(row + 2);
   void x0;
   return pen;
@@ -470,10 +485,13 @@ export function breakSystems(song: Song, ids: number[], width: number): { from: 
   return out;
 }
 
+const fade = (_track: Track, p: { voice: number }) => voiceFocus.v !== null && p.voice !== voiceFocus.v;
+/** La voce da mettere in evidenza: le altre si sfumano. `null` le mostra tutte uguali. */
+export const voiceFocus = { v: null as number | null };
 const stripKey = (tr: Track, cols: Cols, from: number, top: boolean) => {
-  let k = `${cols.id}|${top}|${trackKey(tr)}|`;
-  for (let i = 0; i < cols.bars.length; i++) k += uid(tr.bars[from + i]) + ",";
-  return k;
+  let k = `${cols.id}|${top}|${trackKey(tr)}|`, poly = false;
+  for (let i = 0; i < cols.bars.length; i++) { const c = tr.bars[from + i]; k += uid(c) + ","; if (c.filter(v => v.some(b => b.notes.length)).length > 1) poly = true; }
+  return poly || (voiceFocus.v ?? 0) > 0 ? k + `f${voiceFocus.v}` : k;
 };
 // altezza dell'ultimo rigo in cui si è vista una battuta: ottima stima per i sistemi non ancora disegnati
 const seenHeight = new WeakMap<object, number>();
@@ -535,7 +553,7 @@ export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): 
       if (cl === "P") return;
       const steps = kk > 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1], dd = cl[0] === "F" ? -2 : 0;
       for (let i = 0; i < Math.abs(kk); i++)
-        out.text("m32", r1(sx + i * 8), r1(sTop + STAFF - (steps[i] + dd) * 4), nat ? G.natural : kk > 0 ? G.sharp : G.flat);
+        out.text("m24", r1(sx + i * 7), r1(sTop + STAFF - (steps[i] + dd) * 4), nat ? G.natural : kk > 0 ? G.sharp : G.flat);
     };
     const key = bars[0].key;
     sig(key, L + 34);
@@ -544,7 +562,7 @@ export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): 
         out.text("m32", r1(tx), r1(sTop + ty), digits(n), "middle");
     };
     if (cols.first) { time(bars[0].ts, L + head - 8); hots.push(hot("ts", 0, L + head - 18, sTop - 2, 20, STAFF + 4, "Modifica il tempo della battuta")); }
-    if (key && cl !== "P") hots.push(hot("key", 0, L + 32, sTop - 4, Math.abs(key) * 8 + 2, STAFF + 8, "Modifica la tonalità"));
+    if (key && cl !== "P") hots.push(hot("key", 0, L + 32, sTop - 4, Math.abs(key) * 7 + 2, STAFF + 8, "Modifica la tonalità"));
     list.forEach((c, i) => {
       const bar = bars[i], prev = i ? bars[i - 1] : cols.prev;
       let sx = c.x0 + 8;
@@ -565,7 +583,7 @@ export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): 
     if (p.beat.chord) out.text("chord", r1(p.x - 5), r1(upY), p.beat.chord), hots.push(hot("chord", p.bar, p.x - 7, upY - 12, p.beat.chord.length * 8 + 6, 16, "Modifica la sigla", at(p)));
     const over = !!p.beat.text && p.x + p.beat.text.length * 6.2 > width - R;
     if (p.beat.text) out.text("txt", over ? width - R : r1(p.x - 5), r1(upY - (p.beat.chord ? 13 : 0)), p.beat.text, over ? "end" : "start"), hots.push(hot("text", p.bar, Math.max(L, Math.min(p.x - 7, width - R - p.beat.text.length * 6.5)), upY - (p.beat.chord ? 25 : 12), p.beat.text.length * 6.5 + 6, 16, "Modifica il testo", at(p)));
-    if (p.beat.dyn) out.text("m28", r1(p.x - 6), r1(dynY), G.dyn[p.beat.dyn]);
+    if (p.beat.dyn) out.text(fade(track, p) ? "m22~" : "m22", r1(p.x - 5), r1(dynY), G.dyn[p.beat.dyn]);
   }
   for (let i = 0; i < placed.length; i++) {
     const kind = placed[i].beat.hairpin;

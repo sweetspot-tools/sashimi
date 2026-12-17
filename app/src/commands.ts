@@ -50,7 +50,7 @@ add("Durata",
   { id: "rest", label: "Pausa", glyph: G.rest[4], key: "r", run: S.makeRest, on: () => !!S.beat() && !S.beat()!.notes.length },
   { id: "tie", label: "Legatura di valore", text: "⁀", key: "l", run: S.tie, on: noteOn("tie") },
 );
-add("Voce", ...[0, 1, 2, 3].map(v => ({ id: `voice${v + 1}`, label: `Voce ${v + 1}`, text: String(v + 1), key: `Ctrl+${v + 1}`, run: () => S.setVoice(v), on: () => st.cur.voice === v })));
+add("Voce", { id: "voiceDim", label: "Sfuma le altre voci", run: () => { prefs.dimVoices = !prefs.dimVoices; S.savePrefs(); S.refresh(true); }, on: () => !prefs.dimVoices, words: "voci grigio evidenzia tutte" }, ...[0, 1, 2, 3].map(v => ({ id: `voice${v + 1}`, label: `Voce ${v + 1}: parte indipendente nello stesso rigo`, text: String(v + 1), key: `Ctrl+${v + 1}`, run: () => S.setVoice(v), on: () => st.cur.voice === v })));
 add("Nota",
   { id: "up", label: "Semitono su", glyph: G.sharp, key: "Shift+ArrowUp", run: () => S.shiftPitch(1), off: noNote, words: "diesis alterazione" },
   { id: "down", label: "Semitono giù", glyph: G.flat, key: "Shift+ArrowDown", run: () => S.shiftPitch(-1), off: noNote, words: "bemolle alterazione" },
@@ -258,6 +258,7 @@ add("Suono",
   { id: "countIn", label: "Conteggio iniziale", text: "1234", run: flag("countIn"), on: () => player.countIn },
 );
 add("Aiuto",
+  { id: "settings", label: "Impostazioni…", key: "Ctrl+,", run: () => document.dispatchEvent(new CustomEvent("open-settings")), words: "tema lingua preferenze opzioni pulsanti" },
   { id: "search", label: "Cerca un comando…", key: "Ctrl+k", run: openSearch },
   { id: "shortcuts", label: "Scorciatoie da tastiera", key: "F1", run: showShortcuts },
 );

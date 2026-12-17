@@ -169,13 +169,10 @@ kbd {
   padding-right: 6px;
 }
 
-.brand-mark {
-  width: 18px;
-  height: 12px;
-  border: 1px solid #ffbcab;
-  border-radius: 65% 35% 64% 36%;
-  background: repeating-linear-gradient(150deg, #f6a58e 0 3px, #ffd8cb 3px 4px);
-  transform: rotate(-12deg);
+.app-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
 }
 
 #menubar nav {
@@ -186,6 +183,11 @@ kbd {
   padding: 4px 9px;
   border-radius: 4px;
 }
+
+#menubar nav.words {
+  margin-right: auto;
+}
+
 
 #menubar nav button:hover,
 #menubar nav button[aria-expanded="true"] {
@@ -211,20 +213,69 @@ kbd {
 }
 
 .searchbtn {
-  background: #ffffff14;
-  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 4px 10px;
-  color: var(--bar-dim);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--muted);
   white-space: nowrap;
+  text-align: left;
+}
+
+#toolbar>.searchbtn {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 260px;
+  height: 28px;
 }
 
 .searchbtn:hover {
-  background: #ffffff26;
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.searchbtn .shape {
+  display: none;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+.searchbtn span {
+  flex: 1;
 }
 
 .searchbtn kbd {
   color: inherit;
-  margin-left: 10px;
+  opacity: .7;
+}
+
+@media (max-width: 1460px) {
+  #toolbar>.searchbtn {
+    position: static;
+    transform: none;
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    margin-left: 4px;
+  }
+
+  #toolbar>.searchbtn span,
+  #toolbar>.searchbtn kbd {
+    display: none;
+  }
+
+  #toolbar>.searchbtn .shape {
+    display: block;
+  }
 }
 
 .menu {
@@ -279,6 +330,7 @@ kbd {
 }
 
 #toolbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 3px;
@@ -298,8 +350,8 @@ kbd {
 #toolbar>button,
 .grp>div button,
 .tgroup button {
-  width: 30px;
-  height: 28px;
+  width: 28px;
+  height: 26px;
   border-radius: 5px;
   display: inline-grid;
   place-items: center;
@@ -334,7 +386,9 @@ button svg {
   stroke-linejoin: round;
 }
 
-.shape.solid path {
+.shape.solid path,
+.shape.solid polygon,
+.shape.solid rect {
   fill: currentColor;
 }
 
@@ -354,7 +408,11 @@ button svg {
 }
 
 .seg button {
-  padding: 2px 9px;
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 24px;
+  padding: 2px 8px;
   border-radius: 4px;
   color: var(--muted);
   white-space: nowrap;
@@ -550,8 +608,8 @@ h3 {
 .tool {
   display: inline-grid;
   place-items: center;
-  width: 31px;
-  height: 28px;
+  width: 28px;
+  height: 26px;
   border-radius: 5px;
   cursor: grab;
   touch-action: none;
@@ -711,7 +769,9 @@ select {
 }
 
 .kv button {
-  text-align: left, padding: 4px 7px;
+  text-align: left;
+  padding: 4px 7px;
+  min-width: 0;
   border-radius: 5px;
   background: var(--raise);
   border: 1px solid var(--line);
@@ -1684,10 +1744,6 @@ dialog.search {
     display: none;
   }
 
-  #menubar nav {
-    flex: 1;
-  }
-
   .searchbtn kbd {
     display: none;
   }
@@ -2002,11 +2058,12 @@ dialog label.check input {
 
 /* sezioni */
 .times {
-  font: 600 9.5px system-ui, "Noto Sans", sans-serif;
+  font: 600 11px/16px system-ui, "Noto Sans", sans-serif;
   font-style: normal;
-  padding: 0 4px;
-  margin-left: 5px;
-  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: 8px;
   color: var(--accent-ink);
   background: hsl(var(--h) 45% 48%);
 }
@@ -2205,6 +2262,20 @@ dialog.montage {
   color: var(--warn);
 }
 
+.montage .tools+.tools {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.montage .tools select {
+  margin: 0;
+}
+
+.montage .tools label {
+  white-space: nowrap;
+}
+
 .blk.ghost,
 .def.ghost {
   position: fixed;
@@ -2249,8 +2320,19 @@ dialog.montage {
 
 .ovsec em .times {
   margin: 0;
-  padding: 0 1px;
+  padding: 0 3px;
   border-radius: 4px;
+  font-size: 10px;
+}
+
+.ovsec {
+  container-type: inline-size;
+}
+
+@container (max-width: 96px) {
+  .ovsec small {
+    display: none;
+  }
 }
 
 .ovsec em b::after {
@@ -2455,4 +2537,307 @@ dialog.compare[open] {
 
 .compare .cmp-list button {
   white-space: normal;
+}
+
+/* impostazioni */
+dialog.settings {
+  width: min(520px, 94vw);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.setting-text small {
+  color: var(--muted);
+}
+
+.segmented,
+.pair {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--raise);
+}
+
+.pair {
+  background: none;
+  padding: 0;
+  gap: 6px;
+}
+
+.segmented button,
+.pair button {
+  padding: 5px 12px;
+  border-radius: 5px;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.pair button {
+  background: var(--hover);
+}
+
+.segmented button:hover {
+  background: var(--hover);
+}
+
+.segmented button[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+dialog.settings select {
+  color: var(--ink);
+  padding: 5px 8px;
+}
+
+/* descrizioni dei pulsanti */
+#tip {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: 0 6px 20px #0004;
+  pointer-events: none;
+}
+
+#tip kbd {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--muted);
+  font: 600 11px/17px system-ui, "Noto Sans", sans-serif;
+}
+
+.pair-btn {
+  padding: 5px 12px;
+  border-radius: 5px;
+  background: var(--hover);
+  white-space: nowrap;
+}
+
+
+/* icone più piccole nelle barre */
+#toolbar .shape,
+.grp .shape {
+  width: 16px;
+  height: 16px;
+}
+
+/* personalizzazione: badge sui pulsanti e app attenuata */
+#toolbar #edithint {
+  min-width: 0;
+  margin-right: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.editing #toolbar>.searchbtn {
+  display: none;
+}
+
+.editing #toolbar [data-cmd="undo"],
+.editing #toolbar [data-cmd="redo"],
+.editing #toolbar [data-cmd="cut"],
+.editing #toolbar [data-cmd="copy"],
+.editing #toolbar [data-cmd="paste"],
+.editing #toolbar .seg button,
+.editing #toolbar [data-cmd="sidebar"],
+.editing #toolbar [data-cmd^="panel-"] {
+  position: relative;
+}
+
+.editing #toolbar [data-cmd]:not(#endcustom):not(.searchbtn):not([data-cmd="settings"])::after {
+  content: "✓";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 700 9px/13px system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.editing #toolbar [data-cmd].off {
+  opacity: .45;
+}
+
+.editing #toolbar [data-cmd].off::after {
+  content: "";
+  background: var(--muted);
+}
+
+.editing #score-scroll,
+.editing #overview {
+  opacity: .4;
+  pointer-events: none;
+}
+
+/* scheda Brano: tre riquadri, la canzone, la posizione del cursore e la struttura */
+.pane .card .where {
+  margin: 0 0 10px;
+}
+
+.pane .card .wbtn {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.pane .card .f,
+.pane .card .kv {
+  grid-template-columns: 66px 1fr;
+}
+
+.pane .card .f {
+  margin: 6px 0;
+}
+
+/* scheda Revisione: Adesso e Versioni in due riquadri, filtri e dettagli richiudibili */
+.rv .card .where {
+  margin: 0 0 6px;
+}
+
+.rv-more {
+  margin: 4px 0 6px;
+}
+
+.rv-more summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.rv .card .rv-actions button,
+.rv .card .rv-filters select,
+.rv .card .rv-filters input {
+  background: var(--chrome);
+}
+
+.rv-row.auto > b,
+.rv-row.auto .rv-head b {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.rv-row.auto .rv-actions {
+  margin: 2px 0 0;
+}
+
+.rv-row small {
+  color: var(--muted);
+}
+
+/* pannello laterale: ogni gruppo di strumenti in un riquadro, come le schede Brano e Revisione */
+
+.rv .rv-tabs {
+  flex-wrap: nowrap;
+}
+
+.rv .rv-tabs button {
+  flex: 1;
+  padding: 3px 4px;
+  white-space: nowrap;
+}
+
+.rv .card .rv-actions {
+  flex-wrap: nowrap;
+}
+
+.rv .card .rv-actions button {
+  flex: 1;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+.rv-row .rv-actions button {
+  flex: 0 1 auto;
+}
+
+/* riquadri del pannello laterale: lo stesso aspetto in tutte le schede (Notazione, Brano, Revisione) */
+#sidebar .card,
+#sidebar .grp {
+  margin: 0 0 10px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raise);
+}
+
+#sidebar .card>h3,
+#sidebar .grp>h3 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#sidebar .grp.shut {
+  padding-bottom: 2px;
+}
+
+#sidebar .grp.shut>h3 {
+  margin-bottom: 2px;
+}
+
+/* le voci nella barra di stato: quattro pulsanti con il colore della voce */
+#statusline .voices {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+#statusline .voices button {
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+
+#statusline .voices button:hover {
+  background: var(--hover);
+}
+
+#statusline .voices button[aria-pressed="true"] {
+  background: var(--on);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+#statusline .voices button[data-cmd="voiceDim"] {
+  width: auto;
+  padding: 0 6px;
+  margin-left: 4px;
 }

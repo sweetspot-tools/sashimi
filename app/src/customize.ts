@@ -6,7 +6,7 @@ import { openContext } from "./context";
 import { h } from "./dialogs";
 
 const FAV = "Preferiti";
-export const GROUPS = [FAV, "Durata", "Voce", "Nota", "Tecniche", "Dinamica", "Battuta", "Testo"];
+export const GROUPS = [FAV, "Durata", "Nota", "Tecniche", "Dinamica", "Battuta", "Testo"];
 const known = (id: string) => commands.some(c => c.id === id);
 export const pinned = () => prefs.pinned.filter(known);
 
@@ -33,7 +33,7 @@ export function toggleCustomize() {
   if (editing && prefs.profile === "sidebar") { prefs.sidebarOpen = true; prefs.tab = "notation"; }
   save();
 }
-export function resetTools() { Object.assign(prefs, { pinned: [], hidden: [], closed: [], rows: [], tools: {} }); save(); }
+export function resetTools() { Object.assign(prefs, { pinned: [], hidden: [], closed: [], rows: [], tools: {}, topHidden: [] }); save(); }
 
 export function paletteHtml(btns: (...ids: string[]) => string) {
   const tool = (g: string, id: string) => { const off = g !== FAV && prefs.hidden.includes(id); return `<span class="tool${off ? " off" : ""}" data-tool="${id}" title="${h(cmd(id).label.replace("…", ""))}. Trascina per spostare, clic per ${g === FAV ? "togliere" : off ? "mostrare" : "nascondere"}">${iconOf(id)}</span>`; };

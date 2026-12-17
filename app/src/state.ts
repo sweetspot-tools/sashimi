@@ -26,7 +26,11 @@ export const prefs = {
   layout: "wide" as "wide" | "page",
   /** Dopo aver scritto un tasto il cursore resta ("stay") o passa al movimento seguente ("next"). */
   entryStep: "stay" as "stay" | "next",
+  /** Le voci che non si stanno scrivendo si vedono sfumate in grigio (come in Guitar Pro); spento le mostra tutte uguali. */
+  dimVoices: true,
   // strumenti: preferiti, nascosti, gruppi chiusi, righe di gruppi e pulsanti spostati dall'utente
+  /** Pulsanti nascosti dalla barra principale. */
+  topHidden: [] as string[],
   pinned: [] as string[], hidden: [] as string[], closed: [] as string[], rows: [] as string[][], tools: {} as Record<string, string[]>,
   locale: detectLocale() as Locale,
   /** Chi firma le revisioni e i commenti di questo documento. */
@@ -753,7 +757,7 @@ export function moveTrack(d: number) { st.cur.track += d; st.anchor = null; st.c
 export function setVoice(v: number) { st.cur.voice = v; st.anchor = null; clamp(); refresh(true); }
 /** Porta il cursore su una battuta di una traccia, senza selezione. Fuori dai limiti si ferma all'ultima. */
 export function goTo(track: number, bar: number) {
-  Object.assign(st.cur, { track, bar, beat: 0, voice: 0 });
+  Object.assign(st.cur, { track, bar, beat: 0 });
   st.anchor = null;
   clamp(); follow(); refresh(true);
 }

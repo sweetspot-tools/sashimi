@@ -58,13 +58,19 @@ function paint(view: ScoreView, marks: () => Map<number, Mark[]>) {
 
 /** La stessa battuta nell'altro lato, per far scorrere insieme: si conta in proporzione, le due liste possono avere altezze diverse. */
 function follow(a: HTMLElement, b: HTMLElement) {
-  let busy = false;
+  // Ciò che abbiamo scritto noi nell'altro lato: l'evento di scorrimento che ne nasce si riconosce dal valore e si ignora,
+  // senza contare sull'ordine in cui il motore lo recapita (altrimenti i due lati si rimandano la palla e scivolano da soli).
+  const wrote = new Map<HTMLElement, number>();
   const link = (from: HTMLElement, to: HTMLElement) => from.addEventListener("scroll", () => {
-    if (busy) return;
-    busy = true;
+    const w = wrote.get(from);
+    if (w !== undefined && Math.abs(from.scrollTop - w) < 2) return;
+    wrote.delete(from);
     const p = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
-    to.scrollTop = p * Math.max(0, to.scrollHeight - to.clientHeight);
-    requestAnimationFrame(() => { busy = false; });
+    const target = Math.round(p * Math.max(0, to.scrollHeight - to.clientHeight));
+    if (Math.abs(to.scrollTop - target) < 2) return;
+    wrote.set(to, target);
+    to.scrollTop = target;
+    setTimeout(() => { if (wrote.get(to) === target) wrote.delete(to); }, 150);
   }, { passive: true });
   link(a, b); link(b, a);
 }

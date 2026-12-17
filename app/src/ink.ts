@@ -4,16 +4,22 @@ const SANS = 'system-ui, "Noto Sans", sans-serif', SERIF = 'Georgia, "Noto Serif
 
 interface TextStyle { font: string; fill: string }
 const m = (size: number): TextStyle => ({ font: `${size}px Bravura`, fill: BLACK });
-export const TEXT = {
+// le voci che non si stanno scrivendo si sfumano in grigio: ogni segno che le riguarda ha una variante "~" tutta grigia
+const DIM = "#b9b1c2";
+const dimmed = <T extends Record<string, { fill?: string; stroke?: string }>, K extends keyof T & string>(o: T, keys: readonly K[]) =>
+  Object.fromEntries(keys.map(k => [`${k}~`, { ...o[k], ..."fill" in o[k] ? { fill: DIM } : {}, ..."stroke" in o[k] ? { stroke: DIM } : {} }])) as { [P in K as `${P}~`]: T[P] };
+const TEXT0 = {
   m32: m(32), m28: m(28), m24: m(24), m22: m(22), m20: m(20), m19: m(19),
   fret: { font: `600 11.5px ${SANS}`, fill: BLACK }, fret2: { font: `600 11.5px ${SANS}`, fill: "#5b4a8f" }, fretWarn: { font: `600 11px ${SANS}`, fill: "#a53c22" }, grace: { font: `600 8.5px ${SANS}`, fill: BLACK },
   tabclef: { font: `700 11px ${SANS}`, fill: BLACK }, num: { font: `9.5px ${SANS}`, fill: "#8a8092" },
   fx: { font: `10px ${SANS}`, fill: BLACK }, fxit: { font: `italic 10px ${SANS}`, fill: BLACK },
   tup: { font: `italic 600 11px ${SERIF}`, fill: BLACK }, paren: { font: `14px ${SERIF}`, fill: BLACK },
   title: { font: `600 27px ${SERIF}`, fill: BLACK }, artist: { font: `13px ${SERIF}`, fill: BLACK },
-  chord: { font: `600 12.5px ${SANS}`, fill: BLACK }, txt: { font: `italic 12px ${SERIF}`, fill: BLACK },
+  chord: { font: `600 11px ${SANS}`, fill: BLACK }, txt: { font: `italic 12px ${SERIF}`, fill: BLACK },
   sec: { font: `600 12px ${SANS}`, fill: "#4a2d8d" }, tempo: { font: `600 12px ${SANS}`, fill: BLACK }, trk: { font: `600 10px ${SANS}`, fill: BLACK },
 } satisfies Record<string, TextStyle>;
+export const DIM_TEXT = ["m32", "m28", "m24", "m22", "m20", "m19", "fret", "grace", "fx", "fxit", "tup", "paren"] as const;
+export const TEXT = { ...TEXT0, ...dimmed(TEXT0, DIM_TEXT) };
 export type TextName = keyof typeof TEXT;
 
 interface LineStyle { fill?: string; stroke?: string; width?: number; dash?: number[] }
@@ -23,8 +29,10 @@ const LINE = {
   chain: { stroke: "#4a2d8d", width: 1.3 }, thin: { stroke: "#4b4352", width: 1 }, thick: { stroke: BLACK, width: 3.4 }, fill: { fill: BLACK }, ln: { stroke: BLACK, width: 1 }, stem: { stroke: BLACK, width: 1.2 },
   wave: { stroke: BLACK, width: 1.3 }, dash: { stroke: BLACK, width: 0.9, dash: [4, 3] }, bg: { fill: "#fffdf8" }, bend: { stroke: BLACK, width: 1 },
 } satisfies Record<string, LineStyle>;
-export type LineName = keyof typeof LINE;
-const LINES = Object.entries(LINE) as [LineName, LineStyle][];
+export const DIM_LINE = ["thin", "thick", "fill", "ln", "stem", "wave", "dash", "bend"] as const;
+const LINE_ALL = { ...LINE, ...dimmed(LINE, DIM_LINE) };
+export type LineName = keyof typeof LINE_ALL;
+const LINES = Object.entries(LINE_ALL) as [LineName, LineStyle][];
 
 type Anchor = "start" | "middle" | "end";
 export class Ink {

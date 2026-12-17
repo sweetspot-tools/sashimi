@@ -36,22 +36,33 @@ function filter(): Filter {
 
 const options = (list: [string, string][], value: string) => list.map(([v, l]) => `<option value="${h(v)}"${v === value ? " selected" : ""}>${h(l)}</option>`).join("");
 
+/** Adesso: le modifiche non ancora fissate in una versione, in un solo gruppo. */
+function nowHtml(): string {
+  const n = st.undo.length, bars = st.undo.map(u => u.cur.bar + 1);
+  const range = n ? (Math.min(...bars) === Math.max(...bars) ? `battuta ${bars[0]}` : `battute ${Math.min(...bars)}-${Math.max(...bars)}`) : "";
+  const list = n ? `<details class="rv-more"><summary>Mostra le modifiche</summary><ol class="hist">${st.undo.slice(-30).reverse().map(u => `<li>${h(u.label)}<small>batt. ${u.cur.bar + 1}</small></li>`).join("")}</ol></details>` : "";
+  return `<section class="card rv-now"><h3>Adesso</h3><p class="where">${n ? `${n} ${n === 1 ? "modifica" : "modifiche"} non fissate · ${range}` : "Nessuna modifica dall'ultima versione."}</p>${list}
+    <div class="rv-actions"><button type="button" data-rv="name" title="${h(T.nameVersion)}">Fissa come versione…</button><button type="button" data-compare title="Confronta con l'ultimo salvataggio">Confronta</button></div></section>`;
+}
+
 function historyHtml(): string {
   const dh = docHistory(), all = dh.log.list(), head = all[0];
-  const rows = historyView(dh.log, filter());
+  const order = new Map(all.map((r, i) => [r.id, i] as const));
+  const rows = historyView(dh.log, filter()).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const authors = [...new Set(all.map(r => r.author.name))], sections = [...new Set(all.flatMap(r => r.sections))];
   const tracks = head ? head.song.tracks.map((t, i) => [String(i), t.name] as [string, string]) : [];
-  const bar = `<div class="rv-filters">
+  const active = !!(ui.author || ui.track !== "" || ui.section || ui.since);
+  const bar = `<details class="rv-more"${active ? " open" : ""}><summary>Filtri${active ? " (attivi)" : ""}</summary><div class="rv-filters">
     <label><span class="sr">${h(T.anyone)}</span><select data-rv-filter="author">${options([["", T.anyone], ...authors.map(a => [a, a] as [string, string])], ui.author)}</select></label>
     <label><span class="sr">${h(T.anyTrack)}</span><select data-rv-filter="track">${options([["", T.anyTrack], ...tracks], ui.track)}</select></label>
     <label><span class="sr">${h(T.anySection)}</span><select data-rv-filter="section">${options([["", T.anySection], ...sections.map(s => [s, s] as [string, string])], ui.section)}</select></label>
-    <label>${h(T.since)} <input type="date" data-rv-filter="since" value="${h(ui.since)}"></label></div>`;
-  const list = rows.length ? `<ol class="rv-list">${rows.map(r => `<li class="rv-row" data-rev="${h(r.id)}">
+    <label>${h(T.since)} <input type="date" data-rv-filter="since" value="${h(ui.since)}"></label></div></details>`;
+  const list = rows.length ? `<ol class="rv-list">${rows.map(r => `<li class="rv-row${r.named ? " named" : " auto"}" data-rev="${h(r.id)}">
     <div class="rv-head">${r.star ? `<span class="rv-star" role="img" aria-label="${h(T.important)}">★</span> ` : ""}<b>${h(r.title || r.summary)}</b></div>
-    <small>${h(fmt(T.by, { name: r.author }))} · ${h(r.date)}${r.duration ? ` · ${h(r.duration)}` : ""}</small>
-    <small>${h([...r.sections, ...r.tracks, ...r.ranges].join(" · "))}</small>${r.title ? `<p>${h(r.summary)}</p>` : ""}${r.description ? `<p>${h(r.description)}</p>` : ""}
-    <div class="rv-actions"><button type="button" data-rv="compare-rev" data-id="${h(r.id)}">${h(T.compare)}</button><button type="button" data-rv="return" data-id="${h(r.id)}">${h(T.returnToVersion)}</button></div></li>`).join("")}</ol>` : `<p>${h(T.noVersions)}</p>`;
-  return `<div class="rv-actions"><button type="button" data-rv="name">${h(T.nameVersion)}</button><button type="button" data-rv="send">${h(T.sendChanges)}</button></div>${bar}${list}<p class="note">${h(T.unversioned)}</p>`;
+    <small>${h(r.author)} · ${h(r.date)}${r.duration ? ` · ${h(r.duration)}` : ""}</small>
+    ${r.title ? `<small>${h(r.summary)}</small>` : ""}${r.description ? `<p>${h(r.description)}</p>` : ""}
+    <div class="rv-actions"><button type="button" data-rv="compare-rev" data-id="${h(r.id)}">${h(T.compare)}</button><button type="button" data-rv="return" data-id="${h(r.id)}" title="${h(T.returnToVersion)}">Torna qui</button></div></li>`).join("")}</ol>` : `<p>${h(T.noVersions)}</p>`;
+  return `${nowHtml()}<section class="card"><h3>Versioni</h3>${bar}${list}<div class="rv-actions"><button type="button" data-rv="send">${h(T.sendChanges)}</button></div><p class="note">${h(T.unversioned)}</p></section>`;
 }
 
 const where = (g: { section?: string; track?: number; bars: [number, number] }, song: Song) =>
@@ -89,10 +100,10 @@ function commentsHtml(): string {
 /** Il corpo della scheda Revisione, dopo le informazioni sul file. */
 export function reviewHtml(): string {
   const ind = indicator(docHistory().proposals);
-  const tab = (k: Sub, label: string, badge = "") => `<button type="button" role="tab" data-rv="sub" data-sub="${k}" aria-selected="${ui.sub === k}">${h(label)}${badge}</button>`;
+  const tab = (k: Sub, label: string, badge = "", full = label) => `<button type="button" role="tab" data-rv="sub" data-sub="${k}" aria-selected="${ui.sub === k}" title="${h(full)}">${h(label)}${badge}</button>`;
   const badge = ind.count ? ` <span class="rv-badge" title="${h(ind.text)}">${ind.count}</span>` : "";
   const body = ui.sub === "history" ? historyHtml() : ui.sub === "received" ? receivedHtml() : commentsHtml();
-  return `<div class="rv"><div class="rv-tabs" role="tablist">${tab("history", T.history)}${tab("received", T.changesReceived, badge)}${tab("comments", T.comments)}</div>${ind.count && ui.sub !== "received" ? `<p class="rv-wait">${h(ind.text)}</p>` : ""}${body}</div>`;
+  return `<div class="rv"><div class="rv-tabs" role="tablist">${tab("history", T.history)}${tab("received", "Ricevute", badge, T.changesReceived)}${tab("comments", T.comments)}</div>${ind.count && ui.sub !== "received" ? `<p class="rv-wait">${h(ind.text)}</p>` : ""}${body}</div>`;
 }
 
 /** Il documento di lavoro diventa `song`, come una modifica che si può annullare. Con un'alternativa attiva si rifiuta: le modifiche valgono per l'originale. */
