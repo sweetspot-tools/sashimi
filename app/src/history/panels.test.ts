@@ -159,10 +159,12 @@ describe("receivedView", () => {
     setLocale("it", false);
     try { expect(receivedView([p])[0].trust).toBe("L'autore Ada è dichiarato dal pacchetto, non verificato"); } finally { setLocale("en", false); }
   });
-  it("a closed proposal says so and counts as decided", () => {
-    const { p } = received();
-    decide(p, groupsOf(p).map(g => g.key), "rejected");
+  it("a proposal with nothing left to do says so, and says otherwise once accepted changes wait to be applied", () => {
+    const { p } = received(), keys = groupsOf(p).map(g => g.key);
+    decide(p, keys, "rejected");
     expect(receivedView([p]).find(r => r.kind === "proposal")).toMatchObject({ closed: true, decided: 3, total: 3 });
+    decide(p, keys.slice(0, 1), "accepted");
+    expect(receivedView([p]).find(r => r.kind === "proposal")).toMatchObject({ closed: false, decided: 3, total: 3 });
   });
   it("no proposals, no rows", () => {
     expect(receivedView([])).toEqual([]);
@@ -175,6 +177,12 @@ describe("indicator", () => {
     expect(indicator([])).toEqual({ count: 0, text: "" });
     const closed = received().p; closed.closed = true;
     expect(indicator([closed])).toEqual({ count: 0, text: "" });
+    // everything rejected: nothing waits; one accepted and not yet applied: it waits
+    const decided = received().p, ks = groupsOf(decided).map(g => g.key);
+    decide(decided, ks, "rejected");
+    expect(indicator([decided]).count).toBe(0);
+    decide(decided, ks.slice(0, 1), "accepted");
+    expect(indicator([decided]).count).toBe(1);
     expect(indicator(pending(2))).toEqual({ count: 2, text: "2 proposals waiting" });
     expect(indicator(pending(1))).toEqual({ count: 1, text: "1 proposal waiting" });
     // the answer is data only: nothing in it opens a window

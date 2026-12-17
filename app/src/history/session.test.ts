@@ -3,7 +3,7 @@ import { bt, songOf } from "../fixtures";
 import { Beat, Song, ensureIds } from "../model";
 import { RevisionLog } from "./revisions";
 import { buildPackage } from "./package";
-import { decide, groupsOf, previewAccepted } from "./proposals";
+import { decide, groupsOf, isDone, previewAccepted } from "./proposals";
 import { Session } from "./session";
 
 const bar = (f: number): Beat[][] => [[bt(4, `6/${f}`), bt(4, "5/2"), bt(4), bt(4)]];
@@ -171,6 +171,6 @@ describe("Session receiving", () => {
     const done = s.apply(o.proposal, a, bea, 6);
     if (!("revision" in done)) throw new Error(done.error);
     expect(s.log.list()[0].id).toBe(done.revision.id);
-    expect(o.proposal.closed).toBe(true);
+    expect(isDone(o.proposal)).toBe(true);
   });
 });

@@ -3,7 +3,7 @@
 import type { Thread } from "./comments";
 import type { Id } from "./ids";
 import { Filter, RevisionKind, RevisionLog } from "./revisions";
-import { Proposal, groupsOf, pending } from "./proposals";
+import { Proposal, groupsOf, isDone, pending } from "./proposals";
 import { KnownIdentity, trustOf } from "./trust";
 import { T, fmt } from "./strings";
 
@@ -37,7 +37,7 @@ export function receivedView(ps: Proposal[], ctx: { known?: KnownIdentity[]; rem
     const all = groupsOf(p), last = p.pkg.revisions[p.pkg.revisions.length - 1];
     rows.push({
       id: p.id, kind: all.length ? "proposal" : "package", proposal: p.id, title: fmt(T.by, { name: p.pkg.author.name }), detail: last?.summary ?? "",
-      trust: trustOf(p.pkg, ctx.known ?? [], ctx.remote).label, decided: all.filter(g => p.decisions.get(g.key) !== "undecided").length, total: all.length, closed: p.closed,
+      trust: trustOf(p.pkg, ctx.known ?? [], ctx.remote).label, decided: all.filter(g => p.decisions.get(g.key) !== "undecided").length, total: all.length, closed: isDone(p),
     });
     for (const t of p.pkg.comments) {
       if (t.state === "resolved") continue;

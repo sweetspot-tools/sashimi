@@ -80,9 +80,7 @@ export function openProposal(pkg: ScorecPackage, local: Song, identity: string):
   return { proposal: p, mode: fingerprint(local) === pkg.context.fingerprint ? "direct" : "diverged", unmappable: [...p.stale.keys()] };
 }
 
-const settle = (p: Proposal) => { if ([...p.decisions.values()].every(d => d !== "undecided")) p.closed = true; };
-
-/** Decide per gruppo. Una proposta chiusa non si decide più; ciò che è già nel brano non si disfa; un gruppo non riportabile si rifiuta soltanto. */
+/** Decide per gruppo. Finché nulla è applicato si può cambiare idea, anche dopo l'ultima scelta: la proposta si chiude solo a mano. Una proposta chiusa non si decide più; ciò che è già nel brano non si disfa; un gruppo non riportabile si rifiuta soltanto. */
 export function decide(p: Proposal, ids: string[], d: Decision, note?: string): void {
   if (p.closed) throw new Error("The proposal is closed");
   const unknown = ids.find(id => !p.decisions.has(id));
@@ -95,7 +93,6 @@ export function decide(p: Proposal, ids: string[], d: Decision, note?: string): 
     p.decisions.set(id, d);
     if (note !== undefined) { if (note) p.notes.set(id, note); else p.notes.delete(id); }
   }
-  settle(p);
 }
 
 /** Si chiude la proposta anche con modifiche non decise: restano non applicate. */
@@ -140,7 +137,6 @@ export function applyAccepted(p: Proposal, local: Song, log: RevisionLog, author
   for (const g of todo) p.applied.add(g.key);
   p.result = ref(revision);
   p.previewed = undefined;
-  settle(p);
   return { revision, proposal: p };
 }
 
@@ -157,5 +153,8 @@ export function buildReply(p: Proposal, author: Author): ScorecPackage {
   };
 }
 
-/** Le proposte ancora aperte, per l'indicatore discreto. */
-export const pending = (ps: Proposal[]): number => ps.filter(p => !p.closed).length;
+/** Non c'è più nulla da fare: chiusa a mano, oppure tutto deciso e niente di accettato che aspetti di essere applicato. Ripensarci la riapre. */
+export const isDone = (p: Proposal): boolean => p.closed || (groupsOf(p).every(g => p.decisions.get(g.key) !== "undecided") && !toApply(p).length);
+
+/** Le proposte che aspettano ancora qualcosa, per l'indicatore discreto. */
+export const pending = (ps: Proposal[]): number => ps.filter(p => !isDone(p)).length;

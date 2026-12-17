@@ -5,7 +5,7 @@ import { fingerprint, buildPackage, ScorecPackage } from "./package";
 import { Thread } from "./comments";
 import { diffSongs } from "./diff";
 import { RevisionLog } from "./revisions";
-import { Proposal, applyAccepted, blockedReason, buildReply, closeProposal, decide, groupsOf, isPreviewed, openProposal, pending, previewAccepted, resultOf } from "./proposals";
+import { Proposal, applyAccepted, blockedReason, buildReply, closeProposal, decide, groupsOf, isDone, isPreviewed, openProposal, pending, previewAccepted, resultOf } from "./proposals";
 
 const bar = (f: number): Beat[][] => [[bt(4, `6/${f}`), bt(4, "5/2"), bt(4), bt(4)]];
 const make = (n = 12, tracks = 2): Song => { const s = songOf(Array.from({ length: tracks }, () => Array.from({ length: n }, (_, i) => bar(i % 10)))); ensureIds(s); return s; };
@@ -108,7 +108,8 @@ describe("decide, preview and apply", () => {
     expect(now[1].song).toEqual(local);
     const want = clone(b); cells(want)[11][0][0].notes[0].f = 5;
     expect(done.revision.song).toEqual(want);
-    expect(done.proposal.closed).toBe(true);
+    expect(isDone(done.proposal)).toBe(true);
+    expect(done.proposal.closed).toBe(false);
   });
   it("applying when the local song is already the head adds one revision and no safety revision", () => {
     const { a, pkg, mine } = scenario(), { proposal } = open(pkg, a);
@@ -136,15 +137,41 @@ describe("decide, preview and apply", () => {
     expect(diffSongs(done.revision.song, second.song)).toHaveLength(groupsOf(proposal).find(g => g.key === g2)!.changes.length);
     const next = applyAccepted(proposal, done.revision.song, mine, bea, 11);
     expect(next).toHaveProperty("revision");
-    expect(proposal.closed).toBe(true);
+    expect(isDone(proposal)).toBe(true);
+    expect(proposal.closed).toBe(false);
   });
-  it("proposal closes automatically when every change is decided and not before; closeProposal closes with undecided left", () => {
+  it("deciding every change does not close the proposal: any decision can be changed until it is applied, and only closeProposal closes it", () => {
     const { a, pkg } = scenario(), { proposal } = open(pkg, a), [g0, g1, g2] = keys(proposal);
-    decide(proposal, [g0], "accepted"); expect(proposal.closed).toBe(false);
-    decide(proposal, [g1], "rejected"); expect(proposal.closed).toBe(false);
-    decide(proposal, [g2], "undecided"); expect(proposal.closed).toBe(false);
-    decide(proposal, [g2], "rejected"); expect(proposal.closed).toBe(true);
-    expect(() => decide(proposal, [g0], "rejected")).toThrow(/closed/);
+    decide(proposal, [g0], "accepted"); decide(proposal, [g1], "rejected"); decide(proposal, [g2], "accepted");
+    expect(proposal.closed).toBe(false);
+    // the last decision was a slip: it can be taken back, and so can any other
+    decide(proposal, [g2], "rejected"); decide(proposal, [g0], "rejected"); decide(proposal, [g1], "accepted");
+    expect([g0, g1, g2].map(k => proposal.decisions.get(k))).toEqual(["rejected", "accepted", "rejected"]);
+    decide(proposal, [g1], "undecided");
+    expect(proposal.decisions.get(g1)).toBe("undecided");
+  });
+  it("isDone: nothing left to decide and nothing accepted still waiting to be applied, or closed by hand", () => {
+    const { a, pkg, mine } = scenario(), { proposal } = open(pkg, a), [g0, g1, g2] = keys(proposal);
+    expect(isDone(proposal)).toBe(false);
+    decide(proposal, [g0, g1], "rejected"); expect(isDone(proposal)).toBe(false);
+    decide(proposal, [g2], "rejected"); expect(isDone(proposal)).toBe(true);
+    // changing one's mind makes it wait again
+    decide(proposal, [g2], "accepted"); expect(isDone(proposal)).toBe(false);
+    accept(proposal, a, [g2]);
+    expect(applyAccepted(proposal, a, mine, bea, 10)).toHaveProperty("revision");
+    expect(isDone(proposal)).toBe(true);
+    // what is in the song stays: it can no longer be rejected, but what was not applied can still be decided differently
+    expect(() => decide(proposal, [g2], "rejected")).toThrow(/already/);
+    decide(proposal, [g0], "accepted");
+    expect(isDone(proposal)).toBe(false);
+    const h = open(pkg, a).proposal;
+    closeProposal(h, bea);
+    expect(isDone(h)).toBe(true);
+    expect(() => decide(h, keys(h).slice(0, 1), "accepted")).toThrow(/closed/);
+  });
+  it("closeProposal closes with undecided left", () => {
+    const { a, pkg } = scenario(), { proposal } = open(pkg, a), [g0] = keys(proposal);
+    decide(proposal, [g0], "accepted");
     const o = open(pkg, a).proposal;
     closeProposal(o, bea);
     expect(o.closed).toBe(true);

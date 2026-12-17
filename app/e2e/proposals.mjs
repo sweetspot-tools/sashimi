@@ -87,6 +87,13 @@ try {
   if (!(await page.locator('[data-rv="apply"]').isDisabled())) problems.push("Applica resta attivo dopo una nuova decisione senza un nuovo confronto");
   await look();
 
+  // tutto è deciso, ma finché non si applica si può ancora cambiare idea
+  if (await groups.nth(1).locator('[data-d="rejected"]').isDisabled()) problems.push("dopo l'ultima decisione non si può più cambiare idea");
+  await groups.nth(1).locator('[data-d="rejected"]').click();
+  if (!(await page.locator('[data-rv="apply"]').isDisabled())) problems.push("Applica resta attivo dopo aver cambiato un gruppo senza un nuovo confronto");
+  await groups.nth(1).locator('[data-d="accepted"]').click();
+  await look();
+
   const before = await page.evaluate(() => { const { st } = window.sashimi; return { dirty: st.dirty, undo: st.undo.length, versions: window.sashimi.history.docHistory().log.list().length }; });
   await page.click('[data-rv="apply"]');
   const after = await page.evaluate(() => {
