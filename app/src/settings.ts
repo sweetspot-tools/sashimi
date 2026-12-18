@@ -1,19 +1,19 @@
 import { cmd } from "./commands";
 import { resetTools, toggleCustomize } from "./customize";
 import { dialogHost, h } from "./dialogs";
-import { LOCALE_CONFIG, getLocale } from "./i18n";
+import { LOCALE_CONFIG, getLocalePref, t, type LocalePref } from "./i18n";
 
 const seg = (opts: [string, string][]) => `<div class="segmented" role="radiogroup">${opts.map(([id, label]) => `<button type="button" role="radio" data-run="${id}" aria-checked="${!!cmd(id).on?.()}">${h(label)}</button>`).join("")}</div>`;
 const row = (label: string, hint: string, control: string) => `<div class="setting-row"><div class="setting-text"><strong>${h(label)}</strong>${hint ? `<small>${h(hint)}</small>` : ""}</div>${control}</div>`;
 
 /** Tema, lingua, disposizione e scelta dei pulsanti delle barre: tutto in un posto. */
-export function openSettings(setLang: (locale: "it" | "en") => void) {
+export function openSettings(setLang: (locale: LocalePref) => void) {
   const d = dialogHost();
   const draw = () => {
     d.className = "settings";
     d.innerHTML = `<h2>Impostazioni</h2>
       ${row("Tema", "", seg([["themeAuto", "Sistema"], ["themeLight", "Chiaro"], ["themeDark", "Scuro"]]))}
-      ${row("Lingua", "", `<select data-lang aria-label="Lingua">${LOCALE_CONFIG.supported.map(l => `<option value="${l}"${l === getLocale() ? " selected" : ""}>${h(LOCALE_CONFIG.labels[l])}</option>`).join("")}</select>`)}
+      ${row("Lingua", "", `<select data-lang aria-label="Lingua">${(["system", ...LOCALE_CONFIG.supported] as LocalePref[]).map(l => `<option value="${l}"${l === getLocalePref() ? " selected" : ""}>${h(l === "system" ? t("settings.languageSystem") : LOCALE_CONFIG.labels[l])}</option>`).join("")}</select>`)}
       ${row("Vista della partitura", "A tutto spazio oppure a pagine", seg([["layWide", "Estesa"], ["layPage", "Pagina"]]))}
       ${row("Pannello dei pulsanti", "Laterale oppure in alto", seg([["profSide", "Laterale"], ["profTop", "Orizzontale"]]))}
       ${row("Pulsanti delle barre", "Mostra, nascondi e sposta i pulsanti direttamente sull'app", `<span class="pair"><button type="button" data-do="edit">Personalizza…</button><button type="button" data-do="reset">Ripristina</button></span>`)}
@@ -29,7 +29,7 @@ export function openSettings(setLang: (locale: "it" | "en") => void) {
     if (act === "reset") { resetTools(); draw(); }
     if (act === "keys") { d.close(); cmd("shortcuts").run!(); }
   };
-  d.onchange = e => { const s = e.target as HTMLSelectElement; if (s.matches("[data-lang]")) { setLang(s.value as "it" | "en"); draw(); d.querySelector<HTMLElement>("[data-lang]")?.focus(); } };
+  d.onchange = e => { const s = e.target as HTMLSelectElement; if (s.matches("[data-lang]")) { setLang(s.value as LocalePref); draw(); d.querySelector<HTMLElement>("[data-lang]")?.focus(); } };
   d.onclose = () => { d.onclick = null; d.onchange = null; document.getElementById("score-scroll")!.focus({ preventScroll: true }); };
   if (!d.open) d.showModal();
 }

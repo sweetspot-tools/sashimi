@@ -14,7 +14,7 @@ import { revalidate } from "./opaque";
 import type { Category } from "./loss";
 import type { Author } from "./history/revisions";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
-import { detectLocale, type Locale } from "./i18n";
+import { getLocalePref, type LocalePref } from "./i18n";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][] }
@@ -32,7 +32,8 @@ export const prefs = {
   /** Pulsanti nascosti dalla barra principale. */
   topHidden: [] as string[],
   pinned: [] as string[], hidden: [] as string[], closed: [] as string[], rows: [] as string[][], tools: {} as Record<string, string[]>,
-  locale: detectLocale() as Locale,
+  /** "system" segue la lingua del sistema: è il valore iniziale alla prima installazione. */
+  locale: getLocalePref() as LocalePref,
   /** Chi firma le revisioni e i commenti di questo documento. */
   author: { name: "Me" } as Author,
 };

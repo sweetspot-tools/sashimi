@@ -129,5 +129,6 @@
     "history.auditTombstone": "ha eliminato un commento come proprietario",
     "history.deleteDiscussion": "Elimina l'intera discussione",
     "history.purgeExplain": "Elimina tutti i commenti e anche il registro di modifiche, risoluzioni, riaperture ed eliminazioni. Quel registro non si recupera. La musica non viene toccata.",
-    "history.purgeConfirm": "Elimina la discussione"
+    "history.purgeConfirm": "Elimina la discussione",
+    "settings.languageSystem": "Sistema"
 }
