@@ -40,7 +40,7 @@
 | Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
 | Toolbar customization, command search | done | `customize.ts`, `dialogs.ts:openSearch` (icon, name, optional `desc`, group), `applyKeys`/`rebindKey` in `commands.ts`, rebinding in `showShortcuts`, tab order and hide in customize mode |
 | Sidebar tabs | done | `main.ts:drawSidebar` uses `visibleTabs`, `sidebarTab`, `hintTabs`; Track tab (`trackpane.ts`), Composition, Review; `showProperties`; `e2e/workspace.mjs` |
-| Bottom overview and transport | partial | `main.ts:overview-grip`, `overview.ts`; no thin strip, no pause, no MIDI/audio state |
+| Bottom overview and transport | partial | collapsible strip, keyboard grip and track reordering done (Task 12: `workspace.ts:resizeOverview`, `overview.ts:stripHtml`, `commands.ts:moveTrack`); transport still has no pause, no MIDI/audio state (Tasks 13 and 14) |
 | Cursor distinction | done | `main.ts:view.tint/view.over`, `player.onStop` calls `afterStop(..., false)`; `cursorToPlayback` moves it on request; `e2e/workspace.mjs` |
 | Contextual indicators, status line beat | not started / partial | `statusline` has no beat |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
@@ -259,7 +259,7 @@ export const STRIP = 30;
 export const resizeOverview: (h0: number, dy: number, viewport: number) => { open: boolean; height: number };
 export const overviewPx: (p: Pick<Prefs, "overview" | "overviewOpen">) => number;  // STRIP when collapsed, never 0
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("dragging below 50px collapses to the strip and keeps the last height", () => {
   expect(resizeOverview(172, 130, 900)).toEqual({ open: false, height: 80 });
@@ -270,10 +270,11 @@ it("height is clamped to 80 and half the viewport", () => {
   expect(resizeOverview(172, 10, 900).open).toBe(true);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `resizeOverview` missing.
-- [ ] **Step 3: Implement** the pure helpers; collapsed state renders only the current-track row; the grip handles `ArrowUp`/`ArrowDown` (16px) and `Enter` to toggle; `Alt+ArrowUp/Down` on a focused track header calls the existing `moveTrackTo`; drag of a header reorders with a `dropline` as in `customize.ts`.
-- [ ] **Step 4: Run test to verify it passes** plus Playwright: drag the grip to the bottom, assert a 30px strip with one row; reload and assert height and collapsed state persist.
-- [ ] **Step 5: Commit** `feat: collapsible overview strip with keyboard resize and track reordering`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `resizeOverview` missing.
+- [x] **Step 3: Implement** the pure helpers; collapsed state renders only the current-track row; the grip handles `ArrowUp`/`ArrowDown` (16px) and `Enter` to toggle; `Alt+ArrowUp/Down` on a focused track header calls the existing `moveTrackTo`; drag of a header reorders with a `dropline` as in `customize.ts`.
+- [x] **Step 4: Run test to verify it passes** plus Playwright: drag the grip to the bottom, assert a 30px strip with one row; reload and assert height and collapsed state persist.
+- [x] **Step 5: Commit** `feat: collapsible overview strip with keyboard resize and track reordering`
+**Evidence (Task 12):** workspace.test.ts RED (`trackDropIndex` and the overview helpers missing), then green; overview.test.ts for the strip. Mutation checks: 21 mutants over the overview and reorder helpers, all killed after 2 added tests. vitest 1431/1431, tsc clean, vite build ok, seven e2e ok. e2e workspace.mjs: drag the grip to the bottom gives a 30px strip with no grid rows and the last height kept, reload keeps it, Enter, ArrowUp and ArrowDown behave, Alt+ArrowDown and Alt+ArrowUp reorder with focus kept, dragging a track name shows the dropline and reorders.
 
 ### Task 13: Status line beat and transport (pause, MIDI/audio state, external link slot)
 **Files:** Create `app/src/status.ts`, `app/src/status.test.ts`; Modify `app/src/main.ts:refreshUi,transport`, `app/src/audio.ts` (add `pause()` that keeps `bar`/`tick`), `app/src/commands.ts` (`pause`)

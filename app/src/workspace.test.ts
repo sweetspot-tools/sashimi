@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt } from "./fixtures";
-import { DEFAULT_PREFS, RESERVED_KEYS, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden } from "./workspace";
+import { DEFAULT_PREFS, RESERVED_KEYS, STRIP, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden, overviewPx, reindexTrack, resizeOverview, trackDropIndex, stepOverview, toggleOverview } from "./workspace";
 
 describe("applyProfile", () => {
   it("changes only profile and sidebarOpen", () => {
@@ -306,5 +306,85 @@ describe("arranging the sidebar tabs", () => {
     const p = structuredClone(DEFAULT_PREFS);
     moveTab(p, "review", -1); withTabHidden(p, "track", true);
     expect(p).toEqual(DEFAULT_PREFS);
+  });
+});
+
+describe("overview size", () => {
+  it("dragging below 50px collapses to the strip", () => {
+    expect(resizeOverview(172, 130, 900)).toEqual({ open: false, height: 80 });
+    expect(overviewPx({ overview: 172, overviewOpen: false })).toBe(STRIP);
+    expect(STRIP).toBe(30);
+  });
+  it("an open overview takes its remembered height", () => {
+    expect(overviewPx({ overview: 172, overviewOpen: true })).toBe(172);
+  });
+  it("a remembered height of 0 still leaves the strip", () => {
+    expect(overviewPx({ overview: 0, overviewOpen: false })).toBe(STRIP);
+    expect(overviewPx({ overview: 0, overviewOpen: true })).toBe(80);
+  });
+  it("height is clamped to 80 and half the viewport", () => {
+    expect(resizeOverview(172, -2000, 900).height).toBe(450);
+    expect(resizeOverview(172, 10, 900).open).toBe(true);
+    expect(resizeOverview(172, 10, 900).height).toBe(162);
+    expect(resizeOverview(172, 70, 900)).toEqual({ open: true, height: 102 });
+    expect(resizeOverview(172, 92, 900)).toEqual({ open: true, height: 80 });
+  });
+  it("exactly 50px is still collapsed", () => {
+    expect(resizeOverview(172, 122, 900).open).toBe(false);
+    expect(resizeOverview(172, 121, 900).open).toBe(true);
+  });
+  it("a short window never forces a height under 80", () => {
+    expect(resizeOverview(172, 0, 100).height).toBe(80);
+  });
+  it("arrow keys step 16px", () => {
+    expect(stepOverview({ overview: 100, overviewOpen: true }, "up", 900)).toEqual({ open: true, height: 116 });
+    expect(stepOverview({ overview: 80, overviewOpen: true }, "down", 900)).toEqual({ open: true, height: 80 });
+    expect(stepOverview({ overview: 172, overviewOpen: true }, "down", 900)).toEqual({ open: true, height: 156 });
+    expect(stepOverview({ overview: 172, overviewOpen: true }, "up", 900)).toEqual({ open: true, height: 188 });
+  });
+  it("down never collapses an open overview, and on the strip it stays there", () => {
+    expect(stepOverview({ overview: 80, overviewOpen: true }, "down", 900)).toEqual({ open: true, height: 80 });
+    expect(stepOverview({ overview: 172, overviewOpen: false }, "down", 900)).toEqual({ open: false, height: 172 });
+  });
+  it("a height under the minimum is lifted, not collapsed, by a step down", () => {
+    expect(stepOverview({ overview: 60, overviewOpen: true }, "down", 900)).toEqual({ open: true, height: 80 });
+  });
+  it("up on the strip opens it at the remembered height", () => {
+    expect(stepOverview({ overview: 172, overviewOpen: false }, "up", 900)).toEqual({ open: true, height: 172 });
+  });
+  it("Enter toggles and keeps the height", () => {
+    expect(toggleOverview({ overview: 172, overviewOpen: true })).toEqual({ open: false, height: 172 });
+    expect(toggleOverview({ overview: 172, overviewOpen: false })).toEqual({ open: true, height: 172 });
+  });
+});
+
+describe("track reordering", () => {
+  it("dropping in a gap lands the track at that gap, counted after it leaves", () => {
+    expect(trackDropIndex(1, 0)).toBe(0);
+    expect(trackDropIndex(1, 3)).toBe(2);
+    expect(trackDropIndex(0, 4)).toBe(3);
+    expect(trackDropIndex(3, 0)).toBe(0);
+  });
+  it("dropping next to itself changes nothing", () => {
+    expect(trackDropIndex(2, 2)).toBe(2);
+    expect(trackDropIndex(2, 3)).toBe(2);
+  });
+  it("the track that moves keeps its identity for the cursor", () => {
+    expect(reindexTrack(1, 1, 3)).toBe(3);
+    expect(reindexTrack(3, 3, 0)).toBe(0);
+  });
+  it("tracks passed over shift by one", () => {
+    expect(reindexTrack(2, 1, 3)).toBe(1);
+    expect(reindexTrack(3, 1, 3)).toBe(2);
+    expect(reindexTrack(0, 3, 1)).toBe(0);
+    expect(reindexTrack(1, 3, 0)).toBe(2);
+    expect(reindexTrack(2, 3, 0)).toBe(3);
+    expect(reindexTrack(1, 3, 1)).toBe(2);
+  });
+  it("tracks outside the move stay", () => {
+    expect(reindexTrack(0, 1, 3)).toBe(0);
+    expect(reindexTrack(4, 1, 3)).toBe(4);
+    expect(reindexTrack(4, 3, 1)).toBe(4);
+    expect(reindexTrack(0, 3, 1)).toBe(0);
   });
 });

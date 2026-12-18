@@ -3,11 +3,11 @@ import "./style.css";
 import * as S from "./state";
 import { G, display, voiceFocus } from "./render";
 import { st, prefs } from "./state";
-import { TAB_IDS, afterStop, hintTabs, moveTab, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden } from "./workspace";
+import { TAB_IDS, afterStop, hintTabs, moveTab, overviewPx, resizeOverview, showOf, sidebarTab, stepOverview, supportsOf, toggleOverview, trackDropIndex, visibleTabs, withTabHidden } from "./workspace";
 import { nearby } from "./nearby";
 import { trackPaneHtml } from "./trackpane";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
-import { Command, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
+import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
 import { confirmDialog, h, message, setSearchIcon } from "./dialogs";
 import { openCompare } from "./history/compareView";
 import { receivePackage, reviewChange, reviewClick, reviewHtml, sendPackage } from "./history/reviewPanel";
@@ -18,7 +18,7 @@ import { docHistory } from "./history/session";
 import { player } from "./player";
 import { trackDialog } from "./track";
 import { Box, ScoreView } from "./view";
-import { CELL, drawOverview, markOverview, playOverview } from "./overview";
+import { CELL, drawOverview, markOverview, playOverview, resetOverview, stripHtml } from "./overview";
 import { initOpen, load } from "./open";
 import { customizing, fold, initCustomize, paletteHtml as customPalette, resetTools, setIcons, toggleCustomize, toolMenu } from "./customize";
 import { drawPanel, followPanel, rollAtPoint } from "./panel";
@@ -480,9 +480,15 @@ document.addEventListener("wheel", e => {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }, { passive: false });
 
-let shownTrack = -1;
+let shownTrack = -1, stripKey = "", gridShown = true;
 function drawTracks() {
   const root = $("overview");
+  if (!prefs.overviewOpen) {
+    const html = stripHtml(S.snap, st.cur.track, st.cur.bar);
+    if (html !== stripKey || gridShown) { stripKey = html; gridShown = false; root.innerHTML = html; }
+    return;
+  }
+  if (!gridShown) { gridShown = true; stripKey = ""; resetOverview(); }
   drawOverview(root, S.snap, startOf, () => {
     root.querySelectorAll<HTMLInputElement>("input[type=range]").forEach(paint);
     if (bubbleOn && !bubbleOn.isConnected) hideBubble();
@@ -491,8 +497,9 @@ function drawTracks() {
 $("overview").addEventListener("input", live);
 $("overview").addEventListener("click", e => {
   const t = e.target as Element, ms = t.closest<HTMLElement>("[data-k]"), tn = t.closest<HTMLElement>("[data-tr]"), cell = t.closest<HTMLElement>("[data-bar],.cells");
-  const set = t.closest<HTMLElement>("[data-set]");
-  if (set || (tn && +tn.dataset.tr! === st.cur.track)) {
+  const set = t.closest<HTMLElement>("[data-set]"), strip = t.closest<HTMLElement>("[data-strip]");
+  if (strip) { const i = st.cur.track + +strip.dataset.strip!; if (i >= 0 && i < st.song.tracks.length) { st.cur.track = i; st.anchor = null; S.clamp(); S.follow(); S.refresh(true); } }
+  else if (set || (tn && +tn.dataset.tr! === st.cur.track)) {
     const i = +(set?.dataset.set ?? tn!.dataset.tr!);
     if (i !== st.cur.track) { st.cur.track = i; st.anchor = null; S.clamp(); S.follow(); S.refresh(true); }
     trackDialog(i);
@@ -508,11 +515,53 @@ $("overview").addEventListener("click", e => {
   if (!document.querySelector("dialog[open]")) scroller.focus({ preventScroll: true });
 });
 $("overview-grip").addEventListener("pointerdown", e => {
-  const y = e.clientY, h0 = prefs.overviewOpen ? prefs.overview : 0;
-  const mv = (ev: PointerEvent) => { const v = h0 + y - ev.clientY; prefs.overviewOpen = v > 50; prefs.overview = Math.max(80, Math.min(innerHeight * 0.5, v)); layoutChrome(); };
+  e.preventDefault();
+  const y = e.clientY, h0 = overviewPx(prefs), kept = prefs.overview;
+  const mv = (ev: PointerEvent) => { const r = resizeOverview(h0, ev.clientY - y, innerHeight); prefs.overviewOpen = r.open; prefs.overview = r.open ? Math.round(r.height) : kept; layoutChrome(); };
   const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); S.savePrefs(); S.refresh(true); };
   addEventListener("pointermove", mv); addEventListener("pointerup", up);
 });
+$("overview-grip").addEventListener("keydown", e => {
+  const next = e.key === "Enter" ? toggleOverview(prefs) : e.key === "ArrowUp" || e.key === "ArrowDown" ? stepOverview(prefs, e.key === "ArrowUp" ? "up" : "down", innerHeight) : null;
+  if (!next) return;
+  e.preventDefault(); e.stopPropagation();
+  prefs.overviewOpen = next.open; prefs.overview = Math.round(next.height); S.savePrefs(); layoutChrome(); S.refresh(true);
+});
+/** Le tracce si riordinano da tastiera (Alt con le frecce sul nome) o trascinando il nome tra le righe. */
+$("overview").addEventListener("keydown", e => {
+  const tn = (e.target as Element).closest<HTMLElement>("[data-tr]");
+  if (!tn || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault(); e.stopPropagation();
+  const from = +tn.dataset.tr!, to = from + (e.key === "ArrowUp" ? -1 : 1);
+  if (to < 0 || to >= st.song.tracks.length) return;
+  moveTrack(from, to);
+  $("overview").querySelector<HTMLElement>(`[data-tr="${to}"]`)?.focus();
+});
+$("overview").addEventListener("pointerdown", e => {
+  const tn = (e.target as Element).closest<HTMLElement>(".ovhead [data-tr]");
+  if (!tn || e.button || prefs.overviewOpen === false) return;
+  const heads = () => [...$("overview").querySelectorAll<HTMLElement>(".ovhead[data-track]")], from = +tn.dataset.tr!, y0 = e.clientY;
+  let line: HTMLElement | null = null, slot = from;
+  const mv = (ev: PointerEvent) => {
+    if (!line) {
+      if (Math.abs(ev.clientY - y0) < 5) return;
+      line = document.createElement("i"); line.className = "dropline"; document.body.append(line);
+    }
+    const rows = heads().map(r => r.getBoundingClientRect());
+    slot = rows.findIndex(r => ev.clientY < r.top + r.height / 2);
+    if (slot < 0) slot = rows.length;
+    const edge = slot < rows.length ? rows[slot].top : rows[rows.length - 1].bottom, box = $("overview").getBoundingClientRect();
+    Object.assign(line.style, { left: `${box.left + 8}px`, top: `${edge - 1}px`, width: `${box.width - 16}px`, height: "2px" });
+  };
+  const end = (ev: Event) => {
+    removeEventListener("pointermove", mv); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    const moved = line !== null; line?.remove();
+    if (moved) { suppressClick = true; if (ev.type === "pointerup") moveTrack(from, trackDropIndex(from, slot)); }
+  };
+  addEventListener("pointermove", mv); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+});
+let suppressClick = false;
+$("overview").addEventListener("click", e => { if (suppressClick) { suppressClick = false; e.stopImmediatePropagation(); } }, true);
 
 const sideWidth = (w: number) => Math.round(Math.max(210, Math.min(innerWidth * 0.5, w)));
 $("sidebar-grip").addEventListener("pointerdown", e => {
@@ -550,8 +599,12 @@ function layoutChrome() {
   document.documentElement.dataset.theme = prefs.theme;
   $("sidebar").hidden = !prefs.sidebarOpen;
   $("sidebar").style.width = `${sideWidth(prefs.sidebar)}px`;
-  $("overview").style.height = prefs.overviewOpen ? `${prefs.overview}px` : "0";
-  $("overview").hidden = !prefs.overviewOpen;
+  const ov = $("overview"), grip = $("overview-grip");
+  ov.style.height = `${overviewPx(prefs)}px`;
+  ov.classList.toggle("thin", !prefs.overviewOpen);
+  grip.setAttribute("aria-valuenow", String(overviewPx(prefs)));
+  grip.setAttribute("aria-valuemin", String(overviewPx({ overview: 0, overviewOpen: false })));
+  grip.setAttribute("aria-valuemax", String(Math.round(innerHeight * 0.5)));
 }
 // ogni scrittura nel documento costa un ridisegno: si scrive solo ciò che cambia
 const shown: Record<string, string> = {};
@@ -584,7 +637,8 @@ function refreshUi(doc: boolean) {
   clearTimeout(resting);
   if (moving) resting = window.setTimeout(drawTools, 120); else drawTools();
   drawPanel();
-  if (doc) { drawTracks(); drawScore(); player.mix(); }
+  if (doc || !prefs.overviewOpen) drawTracks();
+  if (doc) { drawScore(); player.mix(); }
   drawCursor(); drawPlayhead(); drawClock();
   if (awake) player.wake(S.track());
   markOverview($("overview"), st.cur.track, st.cur.bar, player.loop);

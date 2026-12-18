@@ -2,7 +2,7 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
-import { afterStop, applyProfile, bindKey, beatAt, effectiveKey, propertiesTab, setShow, supportsOf } from "./workspace";
+import { afterStop, applyProfile, bindKey, beatAt, effectiveKey, propertiesTab, reindexTrack, setShow, supportsOf } from "./workspace";
 import { nearby } from "./nearby";
 import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
@@ -245,7 +245,16 @@ add("Traccia",
   { id: "nextTrack", label: "Traccia successiva", key: "Ctrl+ArrowDown", run: () => S.moveTrack(1) },
 );
 function mixFlag(k: "mute" | "solo" | "visible") { S.setTrackFlag(st.cur.track, k, !S.track()[k]); player.mix(); }
-function moveTrackTo(d: number) { S.edit("Sposta traccia", () => { const [t] = st.song.tracks.splice(st.cur.track, 1); st.cur.track += d; st.song.tracks.splice(st.cur.track, 0, t); }); }
+function moveTrackTo(d: number) { moveTrack(st.cur.track, st.cur.track + d); }
+/** Porta la traccia `from` al posto `to`. Il cursore resta sulla stessa traccia di prima. */
+export function moveTrack(from: number, to: number) {
+  if (from === to || to < 0 || to >= st.song.tracks.length) return;
+  S.edit("Sposta traccia", () => {
+    const [t] = st.song.tracks.splice(from, 1);
+    st.song.tracks.splice(to, 0, t);
+    st.cur.track = reindexTrack(st.cur.track, from, to);
+  });
+}
 const pref = (fn: () => void) => () => { fn(); S.savePrefs(); S.refresh(true); };
 const showAs = (id: string, label: string, v: "both" | "staff" | "tab") => ({ id, label, run: pref(() => { Object.assign(prefs, setShow(prefs, S.track().id, v, supportsOf(S.track()))); }), on: () => display.of(S.track()) === v, off: () => !supportsOf(S.track()).includes(v) });
 const panel = (id: "instrument" | "keyboard" | "roll", label: string, key: string, words: string) => ({ id: `panel-${id}`, label, key, words, run: pref(() => (prefs.panel = prefs.panel === id ? "none" : id)), on: () => prefs.panel === id });

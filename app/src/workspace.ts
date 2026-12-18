@@ -198,3 +198,32 @@ export function withTabHidden(p: Prefs, id: string, hide: boolean): Prefs {
   if (hide && visibleTabs(p).filter(x => x !== id).length === 0) return p;
   return { ...p, tabHidden: hide ? [...p.tabHidden, id] : p.tabHidden.filter(x => x !== id) };
 }
+
+/** Altezza della striscia in cui si riduce il riquadro delle tracce: mostra solo la traccia attiva. */
+export const STRIP = 30;
+const MIN_OVERVIEW = 80, COLLAPSE_BELOW = 50, OVERVIEW_STEP = 16;
+/** Trascinando il bordo superiore: `dy` positivo è verso il basso. Sotto i 50px il riquadro si riduce alla striscia; l'altezza resta tra 80 e metà della finestra. */
+export function resizeOverview(h0: number, dy: number, viewport: number): { open: boolean; height: number } {
+  const v = h0 - dy;
+  return { open: v > COLLAPSE_BELOW, height: Math.max(MIN_OVERVIEW, Math.min(viewport * 0.5, v)) };
+}
+/** Quanto spazio prende in basso il riquadro delle tracce: mai zero, la striscia resta sempre. */
+export const overviewPx = (p: Pick<Prefs, "overview" | "overviewOpen">): number => (p.overviewOpen ? Math.max(MIN_OVERVIEW, p.overview) : STRIP);
+/** Un passo da tastiera sul bordo: su ingrandisce, giù rimpicciolisce senza mai chiudere. Dalla striscia, su la riapre all'altezza ricordata. */
+export function stepOverview(p: Pick<Prefs, "overview" | "overviewOpen">, dir: "up" | "down", viewport: number): { open: boolean; height: number } {
+  if (!p.overviewOpen) return { open: dir === "up", height: p.overview };
+  const r = resizeOverview(p.overview, dir === "up" ? -OVERVIEW_STEP : OVERVIEW_STEP, viewport);
+  return { open: true, height: r.height };
+}
+/** Invio sul bordo: apre o riduce alla striscia, ricordando l'altezza. */
+export const toggleOverview = (p: Pick<Prefs, "overview" | "overviewOpen">): { open: boolean; height: number } => ({ open: !p.overviewOpen, height: p.overview });
+
+/** Dove va a finire una traccia lasciata in un varco: `slot` conta i varchi da 0 a n, prima di ogni traccia, e la traccia che parte non occupa più il suo posto. */
+export const trackDropIndex = (from: number, slot: number): number => (slot > from ? slot - 1 : slot);
+/** Dove si trova adesso la traccia `i` dopo che `from` è stata portata in `to`. */
+export function reindexTrack(i: number, from: number, to: number): number {
+  if (i === from) return to;
+  if (from < i && to >= i) return i - 1;
+  if (from > i && to <= i) return i + 1;
+  return i;
+}

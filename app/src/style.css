@@ -1301,6 +1301,38 @@ small {
   border-top: 1px solid var(--line);
 }
 
+#overview-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+#overview.thin {
+  overflow: hidden;
+}
+
+#ovstrip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+}
+
+#ovstrip .tn i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+#ovstrip .pos {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 #overview-grip:hover {
   background: var(--on);
 }

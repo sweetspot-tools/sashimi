@@ -84,6 +84,54 @@ try {
   await page.click("[data-keys-reset]");
   if ((await page.evaluate(() => window.sashimi.cmd("search").key)) !== "Ctrl+k") problems.push("le scorciatoie non tornano quelle di partenza");
   await page.keyboard.press("Escape");
+
+  // il riquadro delle tracce: trascinato in basso diventa una striscia da 30px con la sola traccia attiva, e si ricorda dopo il ricaricamento
+  const ov = () => page.evaluate(() => { const o = document.getElementById("overview"); return { h: Math.round(o.getBoundingClientRect().height), rows: o.querySelectorAll(".ovhead[data-track]").length, strip: !!o.querySelector("#ovstrip"), open: window.sashimi.prefs.overviewOpen, saved: window.sashimi.prefs.overview }; });
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.overviewOpen = true; prefs.overview = 172; S.refresh(true); });
+  let o = await ov();
+  if (o.h !== 172 || o.rows < 2 || o.strip) problems.push(`riquadro aperto: ${JSON.stringify(o)}`);
+  const grip = await page.locator("#overview-grip").boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 400, { steps: 8 });
+  await page.mouse.up();
+  o = await ov();
+  if (o.h !== 30 || o.rows !== 0 || !o.strip || o.open !== false || o.saved !== 172) problems.push(`striscia dopo il trascinamento: ${JSON.stringify(o)}`);
+  await page.reload();
+  await page.waitForFunction(() => window.sashimi?.cmd);
+  o = await ov();
+  if (o.h !== 30 || !o.strip || o.open !== false) problems.push(`la striscia non resta dopo il ricaricamento: ${JSON.stringify(o)}`);
+  // da tastiera: Invio riapre, Su ingrandisce di 16, Giù rimpicciolisce di 16
+  await page.focus("#overview-grip");
+  await page.keyboard.press("Enter");
+  o = await ov();
+  if (o.h !== 172 || o.strip) problems.push(`Invio non riapre il riquadro: ${JSON.stringify(o)}`);
+  await page.keyboard.press("ArrowUp");
+  if ((await ov()).h !== 188) problems.push("Freccia su non ingrandisce di 16px");
+  await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowDown");
+  if ((await ov()).h !== 156) problems.push("Freccia giù non rimpicciolisce di 16px");
+  await page.keyboard.press("Enter");
+  if ((await ov()).h !== 30) problems.push("Invio non riduce a striscia");
+  await page.keyboard.press("Enter");
+  // riordino: Alt+freccia sul nome della traccia, e trascinamento tra le righe
+  const names = () => page.evaluate(() => window.sashimi.st.song.tracks.map(t => t.name));
+  const first = await names();
+  await page.focus('#overview .ovhead [data-tr="0"]');
+  await page.keyboard.press("Alt+ArrowDown");
+  const after = await names();
+  if (after[1] !== first[0] || after[0] !== first[1]) problems.push(`Alt+Giù non sposta la traccia: ${first} -> ${after}`);
+  if (!(await page.evaluate(() => document.activeElement?.matches('[data-tr="1"]')))) problems.push("dopo Alt+Giù il fuoco non resta sulla traccia spostata");
+  await page.keyboard.press("Alt+ArrowUp");
+  if ((await names()).join() !== first.join()) problems.push("Alt+Su non rimette la traccia al suo posto");
+  const a = await page.locator('#overview .ovhead [data-tr="0"]').boundingBox(), b = await page.locator('#overview .ovhead[data-track="1"]').boundingBox();
+  await page.mouse.move(a.x + 10, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 10, b.y + b.height - 2, { steps: 6 });
+  const dropline = await page.locator(".dropline").count();
+  await page.mouse.up();
+  const dragged = await names();
+  if (!dropline) problems.push("il trascinamento di una traccia non mostra la linea di rilascio");
+  if (dragged[1] !== first[0]) problems.push(`il trascinamento non sposta la traccia: ${first} -> ${dragged}`);
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

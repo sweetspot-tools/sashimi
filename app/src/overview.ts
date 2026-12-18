@@ -4,6 +4,7 @@ import { h } from "./dialogs";
 import { TRACK, lucide } from "./icons";
 import { hue, sections } from "./sections";
 import { instrumentOf } from "./track";
+import { t } from "./i18n";
 
 export const CELL = 24;
 const filled = new WeakMap<object, boolean>();
@@ -18,6 +19,17 @@ const path = (bars: Song["tracks"][0]["bars"], full: boolean) => {
   return d;
 };
 let frame = "", drawn: (object | null)[] = [], now = "", loopKey = "";
+
+/** Il riquadro ridotto a una striscia: solo la traccia attiva, con i tasti per cambiarla e la battuta in cui si è. */
+export function stripHtml(song: Song, track: number, bar: number): string {
+  const tr = song.tracks[track], n = song.tracks.length;
+  if (!tr) return "";
+  const flag = (k: "mute" | "solo", label: string) => `<button type="button" class="ms" data-k="${k}" data-t="${track}" aria-pressed="${tr[k]}" title="${h(label)}" aria-label="${h(label)}">${k === "mute" ? "M" : "S"}</button>`;
+  return `<div id="ovstrip" style="--c:${tr.color}"><button type="button" data-strip="-1" aria-label="${h(t("overview.prevTrack"))}" title="${h(t("overview.prevTrack"))}"${track === 0 ? " disabled" : ""}>‹</button><button type="button" class="tn" data-tr="${track}" title="${h(tr.name)} — ${h(instrumentOf(tr).label)}"><i></i>${h(tr.name)}</button><button type="button" data-strip="1" aria-label="${h(t("overview.nextTrack"))}" title="${h(t("overview.nextTrack"))}"${track >= n - 1 ? " disabled" : ""}>›</button>${flag("mute", t("overview.mute"))}${flag("solo", t("overview.solo"))}<span class="pos">${h(t("overview.position").replace("{track}", String(track + 1)).replace("{tracks}", String(n)).replace("{bar}", String(bar + 1)).replace("{bars}", String(song.bars.length)))}</span></div>`;
+}
+
+/** Quando il riquadro cambia aspetto (griglia o striscia) la griglia va ricostruita al ritorno. */
+export function resetOverview() { frame = ""; drawn = []; now = loopKey = ""; }
 
 export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: number) => string, onRebuild: () => void) {
   const n = song.bars.length, secs = sections(song).filter(x => x.name).map(x => ({ name: x.name!, i: x.from, at: startOf(x.from), hue: hue(x), nth: x.nth, count: x.count }));
