@@ -24,7 +24,7 @@ import { hue, linkedImpact, sections } from "./sections";
 import { performance_ } from "./audio";
 import { applySwitch, switchPlan } from "./experiments/playback";
 import { drawScopeCue, initExperimentUi, updateSquare } from "./experiments/ui";
-import { setLocale, t } from "./i18n";
+import { getLocalePref, setLocale, t, type LocalePref } from "./i18n";
 import { Play, Search, Settings, Square, createElement, type IconNode } from "lucide";
 import { LUCIDE, lucide } from "./icons";
 import { mascotSrc } from "./mascot";
@@ -78,10 +78,13 @@ const MENUS: [string, string[]][] = [
   ["menu.file", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
   ["menu.edit", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "pasteBlock", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
 ];
-function setLang(locale: "it" | "en") {
+function setLang(locale: LocalePref) {
   setLocale(locale);
-  prefs.locale = locale;
+  prefs.locale = getLocalePref();
   S.savePrefs();
+  redrawLang();
+}
+function redrawLang() {
   openMenu = -1;
   drawMenubar();
   drawToolbar();
@@ -89,6 +92,7 @@ function setLang(locale: "it" | "en") {
   S.refresh();
 }
 document.addEventListener("open-settings", () => openSettings(setLang));
+document.addEventListener("locale-change", redrawLang);
 const ico = (i: IconNode) => { const e = createElement(i); e.setAttribute("class", "shape"); e.setAttribute("aria-hidden", "true"); return e.outerHTML; };
 const drawMenubar = () => {
   $("menubar").innerHTML = `<div class="brand"><img id="app-mascot" class="app-mark" src="${mascotSrc(prefs.theme)}" width="24" height="24" alt="Sashimi"></div><nav role="menubar" class="words">${MENUS.map(([key], i) => (key === "menu.help" ? "" : `<button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="${i}">${t(key as any)}</button>`)).join("")}</nav><div class="doc" id="doc"></div>`;
