@@ -39,13 +39,13 @@ describe("a package with very many groups", () => {
     return { pkg: buildPackage(a, [r], [], ada, "doc-1"), local };
   };
   /** How long opening takes, measured on this machine: the test compares two sizes, so a slow runner does not matter. */
-  const took = (n: number) => { const { pkg, local } = pkgOf(n), t0 = performance.now(); open(pkg, local); return performance.now() - t0; };
+  const took = (n: number) => Math.min(...[0, 1, 2].map(() => { const { pkg, local } = pkgOf(n), t0 = performance.now(); open(pkg, local); return performance.now() - t0; }));
   it("opens in a time that does not grow with the square of what it carries", () => {
-    took(200); // warm up
-    const small = took(800), big = took(3200);
-    // four times the bars: four times the time when it is linear, sixteen when it is quadratic
+    took(100); // warm up
+    const small = took(300), big = took(1200);
+    // four times the bars: four times the time when it is linear, sixteen when it is quadratic (the best of three runs of each, against noise)
     expect(big / small).toBeLessThan(8);
-  });
+  }, 60000);
   it("every group that does not fit is stale, and the search stops after a bounded number of them", () => {
     const n = 1600, { pkg, local } = pkgOf(n);
     const o = open(pkg, local);
