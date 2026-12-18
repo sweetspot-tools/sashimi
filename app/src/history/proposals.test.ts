@@ -32,14 +32,23 @@ const keys = (p: Proposal) => groupsOf(p).map(g => g.key);
 const accept = (p: Proposal, local: Song, ids: string[]) => { decide(p, ids, "accepted"); const r = previewAccepted(p, local); if (!r.ok) throw new Error(r.detail); return r; };
 
 describe("a package with very many groups", () => {
-  it("opens in a time that does not grow with the square of what it carries, and every group that does not fit is stale", () => {
-    const n = 1600, a = make(n, 1), b = clone(a), local = clone(a);
+  const pkgOf = (n: number) => {
+    const a = make(n, 1), b = clone(a), local = clone(a);
     for (let i = 0; i < n; i += 2) { cells(b)[i][0][0].notes[0].f = 9; cells(local)[i][0][0].notes[0].f = 5; }
     const theirs = new RevisionLog(); theirs.commit(a, "auto", ada, 1); const r = theirs.commit(b, "auto", ada, 2)!;
-    const pkg = buildPackage(a, [r], [], ada, "doc-1");
-    const t0 = performance.now();
+    return { pkg: buildPackage(a, [r], [], ada, "doc-1"), local };
+  };
+  /** How long opening takes, measured on this machine: the test compares two sizes, so a slow runner does not matter. */
+  const took = (n: number) => { const { pkg, local } = pkgOf(n), t0 = performance.now(); open(pkg, local); return performance.now() - t0; };
+  it("opens in a time that does not grow with the square of what it carries", () => {
+    took(200); // warm up
+    const small = took(800), big = took(3200);
+    // four times the bars: four times the time when it is linear, sixteen when it is quadratic
+    expect(big / small).toBeLessThan(8);
+  });
+  it("every group that does not fit is stale, and the search stops after a bounded number of them", () => {
+    const n = 1600, { pkg, local } = pkgOf(n);
     const o = open(pkg, local);
-    expect(performance.now() - t0).toBeLessThan(2500);
     expect(keys(o.proposal)).toHaveLength(n / 2);
     expect(o.unmappable).toHaveLength(n / 2);
     expect([...o.proposal.stale.values()].some(v => /Too many/.test(v))).toBe(true);
