@@ -57,6 +57,33 @@ try {
   });
   if (shown.choice !== "tab" || !shown.on) problems.push(`showTab non scrive la scelta personale: ${JSON.stringify(shown)}`);
   if (shown.docAfter !== shown.doc || !shown.undoSame || shown.dirty) problems.push(`showTab ha cambiato il documento: ${JSON.stringify(shown)}`);
+
+  // un segno di velocità vicino al cursore non cambia la scheda aperta: mette solo un punto sulla scheda Composizione
+  await page.evaluate(() => { const { S, st, prefs } = window.sashimi; st.anchor = null; S.goTo(0, 0); prefs.profile = "sidebar"; prefs.sidebarOpen = true; prefs.tab = "track"; prefs.tabHidden = []; prefs.tabOrder = []; S.edit("test", () => { st.song.bars[0].tempo = 100; }); });
+  const tabs = () => page.evaluate(() => ({ active: document.querySelector("#sidebar [role=tab][aria-selected=true]")?.dataset.tab, hinted: [...document.querySelectorAll("#sidebar .tabs [role=tab].hint")].map(b => b.dataset.tab), all: [...document.querySelectorAll("#sidebar .tabs [role=tab]")].map(b => b.dataset.tab), pane: !!document.querySelector("#sidebar .body .pane") }));
+  let tb = await tabs();
+  if (tb.active !== "track" || !tb.hinted.includes("composition") || tb.hinted.includes("track")) problems.push(`schede con un tempo vicino: ${JSON.stringify(tb)}`);
+  if (tb.all.join() !== "notation,track,composition,review") problems.push(`ordine delle schede: ${tb.all}`);
+  await page.evaluate(() => window.sashimi.cmd("showProperties").run());
+  tb = await tabs();
+  if (tb.active !== "composition") problems.push(`showProperties non apre Composizione: ${JSON.stringify(tb)}`);
+  // la scheda Traccia mostra i modi di vedere la traccia
+  await page.click("#sidebar [data-tab=track]");
+  if (!(await page.locator("#sidebar [data-cmd=showTab]").count())) problems.push("la scheda Traccia non ha i pulsanti di visualizzazione");
+  // spostare e nascondere le schede
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.tabOrder = ["review", "track", "composition", "notation"]; prefs.tabHidden = ["track"]; S.refresh(); });
+  tb = await tabs();
+  if (tb.all.join() !== "review,composition,notation") problems.push(`schede con ordine scelto e una nascosta: ${tb.all}`);
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.tabOrder = []; prefs.tabHidden = []; prefs.tab = "track"; S.refresh(); });
+  // una scorciatoia cambiata si usa subito e si ripristina
+  await page.evaluate(() => window.sashimi.cmd("shortcuts").run());
+  await page.click("[data-rebind=search]");
+  await page.keyboard.press("Control+Shift+KeyP");
+  const key = await page.evaluate(() => window.sashimi.cmd("search").key);
+  if (key !== "Ctrl+Shift+p") problems.push(`scorciatoia non cambiata: ${key}`);
+  await page.click("[data-keys-reset]");
+  if ((await page.evaluate(() => window.sashimi.cmd("search").key)) !== "Ctrl+k") problems.push("le scorciatoie non tornano quelle di partenza");
+  await page.keyboard.press("Escape");
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

@@ -1,4 +1,5 @@
-import { commands, enabled, keyLabel, tip } from "./commands";
+import { type Command, commands, enabled, keyLabel, keyName, rebindKey, resetKeys, tip } from "./commands";
+import { t } from "./i18n";
 
 export interface Field { id: string; label: string; value: string; type?: "text" | "number"; min?: number; max?: number; options?: [string, string][] }
 const dlg = () => document.getElementById("dialog") as HTMLDialogElement;
@@ -56,10 +57,13 @@ export function confirmDialog(title: string, text: string, ok: string, yes: () =
   box(title, text, `<button type="button">Annulla</button><button type="button" class="primary" data-yes>${h(ok)}</button>`).querySelector("[data-yes]")!.addEventListener("click", yes);
 }
 
+/** Chi sa disegnare l'icona di un comando la dà qui, così la ricerca la mostra accanto al nome. */
+let searchIcon: (c: Command) => string = () => "";
+export const setSearchIcon = (fn: (c: Command) => string) => { searchIcon = fn; };
 export function openSearch() {
   const d = dlg();
   d.className = "search";
-  d.innerHTML = `<input type="search" placeholder="Cerca un comando" aria-label="Cerca un comando"><ul></ul>`;
+  d.innerHTML = `<input type="search" placeholder="${h(t("search.command"))}" aria-label="${h(t("search.command"))}"><ul></ul>`;
   const input = d.querySelector("input")!, ul = d.querySelector("ul")!;
   let sel = 0, hits = commands;
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -68,7 +72,7 @@ export function openSearch() {
     const q = norm(input.value).split(/\s+/);
     hits = commands.filter(c => q.every(w => norm(`${c.label} ${c.group} ${c.words ?? ""}`).includes(w))).slice(0, 60);
     sel = Math.max(0, Math.min(sel, hits.length - 1));
-    ul.innerHTML = hits.map((c, i) => `<li data-i="${i}" class="${i === sel ? "sel" : ""}${enabled(c) ? "" : " off"}" title="${h(tip(c))}"><span>${h(c.label)}</span><small>${h(c.group)}</small><kbd>${h(keyLabel(c.key))}</kbd></li>`).join("") || `<li class="off">Nessun comando trovato</li>`;
+    ul.innerHTML = hits.map((c, i) => `<li data-i="${i}" class="${i === sel ? "sel" : ""}${enabled(c) ? "" : " off"}" title="${h(tip(c))}"><i class="ic" aria-hidden="true">${searchIcon(c)}</i><span><b>${h(c.label)}</b>${c.desc ? `<em>${h(c.desc)}</em>` : ""}</span><small>${h(c.group)}</small><kbd>${h(keyLabel(c.key))}</kbd></li>`).join("") || `<li class="off">Nessun comando trovato</li>`;
     ul.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
   };
   input.oninput = () => { sel = 0; draw(); };
@@ -86,8 +90,32 @@ export function showShortcuts() {
   const d = dlg();
   d.className = "wide";
   const rows = [["Tasto 0–9", "Inserisci il tasto sulla corda attiva"], ["← →", "Movimento precedente / successivo"], ["↑ ↓", "Cambia corda"], ["Maiusc+← →", "Estendi la selezione"], ["+ / −", "Durata più breve / più lunga"], ["Canc", "Elimina la nota"], ["Tab", "Battuta successiva"]];
-  d.innerHTML = `<h2>Scorciatoie da tastiera</h2><dl>${rows.concat(commands.filter(c => c.key).map(c => [keyLabel(c.key), c.label.replace("…", "")])).map(([k, l]) => `<div><dt><kbd>${h(k)}</kbd></dt><dd>${h(l)}</dd></div>`).join("")}</dl><div class="actions"><button type="button" class="primary">Chiudi</button></div>`;
-  d.querySelector("button")!.onclick = () => d.close();
-  d.onclose = back;
+  let waiting = "", note = "";
+  const draw = () => {
+    const own = commands.filter(c => c.key || waiting === c.id).map(c => `<div><dt><button type="button" class="kbd${waiting === c.id ? " wait" : ""}" data-rebind="${c.id}" title="${h(t("keys.change"))}"><kbd>${h(waiting === c.id ? t("keys.press") : keyLabel(c.key))}</kbd></button></dt><dd>${h(c.label.replace("…", ""))}</dd></div>`);
+    d.innerHTML = `<h2>Scorciatoie da tastiera</h2><p class="note" role="status">${h(note || t("keys.hint"))}</p><dl>${rows.map(([k, l]) => `<div><dt><kbd>${h(k)}</kbd></dt><dd>${h(l)}</dd></div>`).join("")}${own.join("")}</dl><div class="actions"><button type="button" data-keys-reset>${h(t("keys.reset"))}</button><button type="button" class="primary" data-close>Chiudi</button></div>`;
+    d.querySelector<HTMLElement>(".kbd.wait")?.focus();
+  };
+  d.onclick = e => {
+    const el = e.target as Element;
+    if (el.closest("[data-close]")) return d.close();
+    if (el.closest("[data-keys-reset]")) { resetKeys(); waiting = ""; note = t("keys.resetDone"); return draw(); }
+    const b = el.closest<HTMLElement>("[data-rebind]");
+    if (b) { waiting = b.dataset.rebind!; note = ""; draw(); }
+  };
+  d.onkeydown = e => {
+    if (!waiting) return;
+    if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === "Escape") { waiting = ""; return draw(); }
+    const key = e.key === "Delete" || e.key === "Backspace" ? "" : keyName(e), res = rebindKey(waiting, key);
+    if (res) {
+      const other = commands.find(c => c.id === res.conflict);
+      note = other ? t("keys.takenBy").replace("{name}", other.label.replace("…", "")) : t("keys.reserved").replace("{key}", keyLabel(res.conflict));
+    } else { note = ""; waiting = ""; }
+    draw();
+  };
+  draw();
+  d.onclose = () => { d.onclick = null; d.onkeydown = null; back(); };
   d.showModal();
 }

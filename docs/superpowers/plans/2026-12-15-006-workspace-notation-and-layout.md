@@ -38,8 +38,8 @@
 | Active track / Full score, notation/tab display | done, display is personal (`prefs.trackShow`) | `prefs.view`; `commands.ts:showAs` writes `Track.show` (a document field, spec says personal) |
 | Continuous score, reflow, zoom, stable focus | done except fixed bars per system | `view.ts:update` (keeps `topBar()` on resize), `render.ts:breakSystems`, `zoomIn/zoomOut` |
 | Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
-| Toolbar customization, command search | partial | `customize.ts`, `dialogs.ts:openSearch`; no sidebar tab order, no configurable shortcuts |
-| Sidebar tabs | partial | `main.ts:TABS` has `notation`, `song` (shown as Song/Brano) and `review` (hosts the history, proposals and comments of Plan 005); no Track tab |
+| Toolbar customization, command search | done | `customize.ts`, `dialogs.ts:openSearch` (icon, name, optional `desc`, group), `applyKeys`/`rebindKey` in `commands.ts`, rebinding in `showShortcuts`, tab order and hide in customize mode |
+| Sidebar tabs | done | `main.ts:drawSidebar` uses `visibleTabs`, `sidebarTab`, `hintTabs`; Track tab (`trackpane.ts`), Composition, Review; `showProperties`; `e2e/workspace.mjs` |
 | Bottom overview and transport | partial | `main.ts:overview-grip`, `overview.ts`; no thin strip, no pause, no MIDI/audio state |
 | Cursor distinction | done | `main.ts:view.tint/view.over`, `player.onStop` calls `afterStop(..., false)`; `cursorToPlayback` moves it on request; `e2e/workspace.mjs` |
 | Contextual indicators, status line beat | not started / partial | `statusline` has no beat |
@@ -97,7 +97,7 @@ Gaps carried to later tasks: `Track.show` belongs to the document (Task 9); fixe
 - [x] **Step 3: Implement** drag to reorder, favorites, hide, fold groups, "Ripristina"
 - [x] **Step 4: Run test to verify it passes**
 - [x] **Step 5: Commit** 2dfa2de
-Gaps: search results have no icon or description (Task 11); no configurable shortcuts (Task 11).
+Gaps closed by Task 11: search rows now show an icon and an optional description; shortcuts are configurable.
 
 ### Task 5: Resizable overview and basic transport
 **Evidence:** `app/src/main.ts:overview-grip` (drag, `prefs.overview`, `prefs.overviewOpen`), `app/src/overview.ts:drawOverview,markOverview`, `main.ts:transport` (play/stop, `pos`, `clock`, time signature, tempo, loop, metronome, count-in, speed), `commands.ts:trackUp,trackDown`, commit 2dfa2de
@@ -233,7 +233,7 @@ export const visibleTabs: (p: Prefs) => string[];          // honors order and h
 export const sidebarTab: (p: Prefs, cursorContext: unknown) => string;   // returns p.tab if still visible; ignores the cursor
 export const hintTabs: (sel: { hasTempo: boolean; hasComment: boolean; hasError: boolean }) => string[]; // tabs that get a discreet indicator
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("lists Notation, Track, Composition, Review in order", () => expect(visibleTabs(DEFAULT_PREFS)).toEqual(["notation", "track", "composition", "review"]));
 it("horizontal profile drops Notation but keeps the rest", () => expect(visibleTabs(applyProfile(DEFAULT_PREFS, "horizontal"))).toEqual(["track", "composition", "review"]));
@@ -245,10 +245,11 @@ it("the selected tab does not follow the cursor", () => {
 it("a hidden selected tab falls back to the first visible one", () => expect(sidebarTab({ ...DEFAULT_PREFS, tab: "track", tabHidden: ["track"] }, {})).toBe("notation"));
 it("hintTabs flags tabs without switching", () => expect(hintTabs({ hasTempo: true, hasComment: false, hasError: true })).toEqual(["composition", "review"]));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `visibleTabs` is not exported.
-- [ ] **Step 3: Implement** the functions; rename the "Song/Brano" tab (`tab.song`) to Composition (`tab.composition`, both catalogs) and keep its content; the Review tab keeps the History panel as it is; the Track tab shows instrument, tuning, capo, MIDI and display (display writes `prefs.trackShow`); `draw` adds a dot to tabs from `hintTabs`; a command `showProperties` ("Mostra proprietà della selezione") opens the matching tab explicitly; search rows show icon (`icon(c)`), name, `desc` and group; `customize` mode lets the user reorder and hide tabs and restores defaults with the existing reset; add a keymap override `prefs.keys: Record<string,string>` read by `keymap` in `main.ts` (conflicts rejected by `bindKey(prefs, id, key): Prefs | { conflict: string }`).
-- [ ] **Step 4: Run test to verify it passes** plus Playwright: click a tempo mark, assert the active tab id is unchanged and the Composition tab has a dot.
-- [ ] **Step 5: Commit** `feat: track tab, tab order and explicit show-properties in the sidebar`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `visibleTabs` is not exported.
+- [x] **Step 3: Implement** the functions; rename the "Song/Brano" tab (`tab.song`) to Composition (`tab.composition`, both catalogs) and keep its content; the Review tab keeps the History panel as it is; the Track tab shows instrument, tuning, capo, MIDI and display (display writes `prefs.trackShow`); `draw` adds a dot to tabs from `hintTabs`; a command `showProperties` ("Mostra proprietà della selezione") opens the matching tab explicitly; search rows show icon (`icon(c)`), name, `desc` and group; `customize` mode lets the user reorder and hide tabs and restores defaults with the existing reset; add a keymap override `prefs.keys: Record<string,string>` read by `keymap` in `main.ts` (conflicts rejected by `bindKey(prefs, id, key): Prefs | { conflict: string }`).
+- [x] **Step 4: Run test to verify it passes** plus Playwright: click a tempo mark, assert the active tab id is unchanged and the Composition tab has a dot.
+- [x] **Step 5: Commit** `feat: track tab, tab order and explicit show-properties in the sidebar`
+**Evidence (Task 11):** workspace.test.ts and nearby.test.ts RED for the missing helpers, then green; new trackpane.test.ts and keys.test.ts. Mutation checks: 34 mutants over the Task 11 functions of workspace.ts and nearby.ts, all killed after adding 5 tests (one mutant proven equivalent and the dead line removed). Full suite vitest 1411/1411, tsc clean, vite build ok, seven e2e ok. e2e workspace.mjs: a tempo mark near the cursor leaves the Track tab active and puts a dot on Composition, showProperties opens Composition, order and hidden tabs apply, a rebound shortcut works and the originals come back. Deviations: Track tab is a summary plus the existing dialog; desc filled for two commands only (see ledger).
 
 ### Task 12: Overview collapses to a thin strip, keyboard use, track reordering
 **Files:** Modify `app/src/workspace.ts`, `app/src/main.ts` (`overview-grip` handlers), `app/index.html` (`tabindex="0"`, `role="separator"`), `app/src/overview.ts` (`data-track` rows draggable), `app/src/style.css`; Test `app/src/workspace.test.ts`

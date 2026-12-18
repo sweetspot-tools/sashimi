@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt } from "./fixtures";
-import { DEFAULT_PREFS, afterStop, applyProfile, beatAt, normalizePrefs, setShow, showOf, supportsOf } from "./workspace";
+import { DEFAULT_PREFS, RESERVED_KEYS, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden } from "./workspace";
 
 describe("applyProfile", () => {
   it("changes only profile and sidebarOpen", () => {
@@ -57,7 +57,7 @@ describe("normalizePrefs", () => {
     expect(q).toEqual(DEFAULT_PREFS);
   });
   it("keeps what is valid, author and language included", () => {
-    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
+    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
     expect(normalizePrefs(raw)).toEqual(raw);
   });
   it("is stable: normalizing its own result changes nothing", () => {
@@ -162,5 +162,149 @@ describe("what a track shows is a personal choice", () => {
     expect(normalizePrefs({ trackShow: [1] }).trackShow).toEqual({});
     const many = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`t${i}`, "tab"]));
     expect(Object.keys(normalizePrefs({ trackShow: many }).trackShow)).toHaveLength(1000);
+  });
+});
+
+describe("sidebar tabs", () => {
+  it("lists Notation, Track, Composition, Review in order", () => {
+    expect([...TAB_IDS]).toEqual(["notation", "track", "composition", "review"]);
+    expect(visibleTabs(DEFAULT_PREFS)).toEqual(["notation", "track", "composition", "review"]);
+  });
+  it("the horizontal profile drops Notation but keeps the rest", () => {
+    expect(visibleTabs(applyProfile(DEFAULT_PREFS, "horizontal"))).toEqual(["track", "composition", "review"]);
+  });
+  it("honors the order and the hidden tabs of the user", () => {
+    expect(visibleTabs({ ...DEFAULT_PREFS, tabOrder: ["review", "track"], tabHidden: ["notation"] })).toEqual(["review", "track", "composition"]);
+  });
+  it("a tab missing from the saved order comes after the listed ones, in its default place", () => {
+    expect(visibleTabs({ ...DEFAULT_PREFS, tabOrder: ["composition"] })).toEqual(["composition", "notation", "track", "review"]);
+  });
+  it("is never empty", () => {
+    expect(visibleTabs({ ...DEFAULT_PREFS, tabHidden: [...TAB_IDS] })).toEqual(["notation"]);
+    expect(visibleTabs({ ...applyProfile(DEFAULT_PREFS, "horizontal"), tabHidden: [...TAB_IDS] })).toEqual(["track"]);
+  });
+  it("the selected tab does not follow the cursor", () => {
+    const p = { ...DEFAULT_PREFS, tab: "review" };
+    expect(sidebarTab(p, { onTempo: true })).toBe("review");
+    expect(sidebarTab(p, { onError: true })).toBe("review");
+  });
+  it("a hidden or unknown selected tab falls back to the first visible one", () => {
+    expect(sidebarTab({ ...DEFAULT_PREFS, tab: "track", tabHidden: ["track"] }, {})).toBe("notation");
+    expect(sidebarTab({ ...DEFAULT_PREFS, tab: "nothing" }, {})).toBe("notation");
+    expect(sidebarTab({ ...applyProfile(DEFAULT_PREFS, "horizontal"), tab: "notation" }, {})).toBe("track");
+  });
+  it("hintTabs flags tabs without switching", () => {
+    expect(hintTabs({ hasTempo: true, hasComment: false, hasError: true })).toEqual(["composition", "review"]);
+    expect(hintTabs({ hasTempo: false, hasComment: true, hasError: true })).toEqual(["review"]);
+    expect(hintTabs({ hasTempo: false, hasComment: false, hasError: false })).toEqual([]);
+  });
+  it("the tab that is open gets no indicator", () => {
+    expect(hintTabs({ hasTempo: true, hasComment: true, hasError: false }, "review")).toEqual(["composition"]);
+  });
+  it("Show properties opens the tab of what is at the cursor, and Track when there is nothing special", () => {
+    expect(propertiesTab({ hasTempo: true, hasComment: true, hasError: true })).toBe("composition");
+    expect(propertiesTab({ hasTempo: false, hasComment: true, hasError: false })).toBe("review");
+    expect(propertiesTab({ hasTempo: false, hasComment: false, hasError: true })).toBe("review");
+    expect(propertiesTab({ hasTempo: false, hasComment: false, hasError: false })).toBe("track");
+  });
+  it("the saved tab song becomes composition, and lists keep only tabs that exist", () => {
+    expect(normalizePrefs({ tab: "song" }).tab).toBe("composition");
+    const q = normalizePrefs({ tabOrder: ["song", "review", "nope", "review", 3], tabHidden: ["song", "x"] });
+    expect(q.tabOrder).toEqual(["composition", "review"]);
+    expect(q.tabHidden).toEqual(["composition"]);
+    expect(DEFAULT_PREFS.tabOrder).toEqual([]);
+    expect(DEFAULT_PREFS.tabHidden).toEqual([]);
+  });
+});
+
+describe("configurable shortcuts", () => {
+  const defaults: Record<string, string | undefined> = { copy: "Ctrl+c", cut: "Ctrl+x", play: " ", free: undefined };
+  it("a command has its default key until the user binds another", () => {
+    expect(effectiveKey(DEFAULT_PREFS, "copy", defaults)).toBe("Ctrl+c");
+    expect(effectiveKey({ ...DEFAULT_PREFS, keys: { copy: "Ctrl+Alt+c" } }, "copy", defaults)).toBe("Ctrl+Alt+c");
+    expect(effectiveKey({ ...DEFAULT_PREFS, keys: { copy: "" } }, "copy", defaults)).toBeUndefined();
+    expect(effectiveKey(DEFAULT_PREFS, "free", defaults)).toBeUndefined();
+  });
+  it("binds a free key", () => {
+    const r = bindKey(DEFAULT_PREFS, "free", "Ctrl+j", defaults);
+    expect("conflict" in r).toBe(false);
+    expect((r as typeof DEFAULT_PREFS).keys).toEqual({ free: "Ctrl+j" });
+  });
+  it("refuses a key another command has, whatever the case, and says which", () => {
+    expect(bindKey(DEFAULT_PREFS, "free", "ctrl+C", defaults)).toEqual({ conflict: "copy" });
+    expect(bindKey({ ...DEFAULT_PREFS, keys: { free: "Ctrl+j" } }, "copy", "Ctrl+J", defaults)).toEqual({ conflict: "free" });
+  });
+  it("a key the user took away from a command is free for another", () => {
+    const p = { ...DEFAULT_PREFS, keys: { copy: "" } };
+    expect("conflict" in bindKey(p, "free", "Ctrl+c", defaults)).toBe(false);
+  });
+  it("refuses the keys the score handles itself", () => {
+    expect(RESERVED_KEYS.length).toBeGreaterThan(5);
+    expect(bindKey(DEFAULT_PREFS, "free", "ArrowLeft", defaults)).toEqual({ conflict: "ArrowLeft" });
+    expect(bindKey(DEFAULT_PREFS, "free", "5", defaults)).toEqual({ conflict: "5" });
+  });
+  it("Ctrl or Alt makes a key different from the one the score uses", () => {
+    expect("conflict" in bindKey(DEFAULT_PREFS, "free", "Ctrl+ArrowLeft", defaults)).toBe(false);
+    expect("conflict" in bindKey(DEFAULT_PREFS, "free", "Alt+5", defaults)).toBe(false);
+    expect(bindKey(DEFAULT_PREFS, "free", "Shift+ArrowLeft", defaults)).toEqual({ conflict: "ArrowLeft" });
+  });
+  it("binding the key a command already has changes nothing, and an empty key unbinds", () => {
+    expect(bindKey(DEFAULT_PREFS, "copy", "Ctrl+c", defaults)).toEqual(DEFAULT_PREFS);
+    expect((bindKey(DEFAULT_PREFS, "copy", "", defaults) as typeof DEFAULT_PREFS).keys).toEqual({ copy: "" });
+  });
+  it("binding back to the default drops the override, and the result is a new object", () => {
+    const p = { ...DEFAULT_PREFS, keys: { copy: "Ctrl+Alt+c" } };
+    const q = bindKey(p, "copy", "Ctrl+c", defaults) as typeof DEFAULT_PREFS;
+    expect(q.keys).toEqual({});
+    expect(p.keys).toEqual({ copy: "Ctrl+Alt+c" });
+  });
+  it("the saved bindings are read defensively", () => {
+    expect(normalizePrefs({ keys: { a: "Ctrl+a", b: 3, c: "x".repeat(100) } }).keys).toEqual({ a: "Ctrl+a" });
+    expect(normalizePrefs({ keys: "no" }).keys).toEqual({});
+  });
+});
+
+describe("arranging the sidebar tabs", () => {
+  it("moveTab swaps a tab with its neighbour in the order that is shown", () => {
+    expect(moveTab(DEFAULT_PREFS, "review", -1).tabOrder).toEqual(["notation", "track", "review", "composition"]);
+    expect(moveTab(DEFAULT_PREFS, "notation", 1).tabOrder).toEqual(["track", "notation", "composition", "review"]);
+  });
+  it("moving past an end changes nothing", () => {
+    expect(moveTab(DEFAULT_PREFS, "notation", -1)).toBe(DEFAULT_PREFS);
+    expect(moveTab(DEFAULT_PREFS, "review", 1)).toBe(DEFAULT_PREFS);
+    expect(moveTab(DEFAULT_PREFS, "nothing", 1)).toBe(DEFAULT_PREFS);
+  });
+  it("a hidden tab keeps its place in the order and moves with the others", () => {
+    const p = { ...DEFAULT_PREFS, tabHidden: ["track"] };
+    expect(moveTab(p, "composition", -1).tabOrder).toEqual(["notation", "composition", "track", "review"]);
+  });
+  it("a comment alone flags the Review tab", () => {
+    expect(hintTabs({ hasTempo: false, hasComment: true, hasError: false })).toEqual(["review"]);
+  });
+  it("withTabHidden ignores a tab that does not exist", () => {
+    expect(withTabHidden(DEFAULT_PREFS, "nope", true)).toBe(DEFAULT_PREFS);
+  });
+  it("withTabHidden keeps tabs hidden before", () => {
+    const two = withTabHidden(withTabHidden(DEFAULT_PREFS, "track", true), "review", true);
+    expect(two.tabHidden).toEqual(["track", "review"]);
+  });
+  it("withTabHidden hides and shows, and the last visible tab cannot be hidden", () => {
+    const h1 = withTabHidden(DEFAULT_PREFS, "track", true);
+    expect(h1.tabHidden).toEqual(["track"]);
+    expect(withTabHidden(h1, "track", false).tabHidden).toEqual([]);
+    expect(withTabHidden(h1, "track", true)).toBe(h1);
+    const one = { ...DEFAULT_PREFS, tabHidden: ["notation", "track", "composition"] };
+    expect(withTabHidden(one, "review", true)).toBe(one);
+  });
+  it("a tab the profile does not have is skipped, so a move is always seen", () => {
+    const side = applyProfile(DEFAULT_PREFS, "horizontal");
+    expect(moveTab(side, "track", -1)).toBe(side);
+    expect(moveTab(side, "notation", 1)).toBe(side);
+    expect(visibleTabs(moveTab(side, "composition", -1))).toEqual(["composition", "track", "review"]);
+  });
+  it("does not change the preferences it is given", () => {
+    const p = structuredClone(DEFAULT_PREFS);
+    moveTab(p, "review", -1); withTabHidden(p, "track", true);
+    expect(p).toEqual(DEFAULT_PREFS);
   });
 });

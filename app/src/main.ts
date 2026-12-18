@@ -3,10 +3,12 @@ import "./style.css";
 import * as S from "./state";
 import { G, display, voiceFocus } from "./render";
 import { st, prefs } from "./state";
-import { afterStop, showOf, supportsOf } from "./workspace";
+import { TAB_IDS, afterStop, hintTabs, moveTab, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden } from "./workspace";
+import { nearby } from "./nearby";
+import { trackPaneHtml } from "./trackpane";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
-import { Command, cmd, commands, enabled, keyLabel, tip } from "./commands";
-import { confirmDialog, h, message } from "./dialogs";
+import { Command, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
+import { confirmDialog, h, message, setSearchIcon } from "./dialogs";
 import { openCompare } from "./history/compareView";
 import { receivePackage, reviewChange, reviewClick, reviewHtml, sendPackage } from "./history/reviewPanel";
 import { beginHistory } from "./history/lifecycle";
@@ -105,6 +107,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => S.re
 /* ---------- barre ---------- */
 const paletteHtml = () => customPalette(btns);
 setIcons(id => icon(cmd(id)));
+setSearchIcon(icon);
 initCustomize([$("palette-top"), $("sidebar")]);
 document.addEventListener("click", e => { if ((e.target as Element).closest("[data-resettools]")) resetTools(); });
 let topKey = "";
@@ -114,15 +117,20 @@ function drawTopPalette() {
 }
 const seg = (ids: [string, string][]) => `<div class="seg">${ids.map(([id, l]) => `<button type="button" data-cmd="${id}" title="${h(tip(cmd(id)))}" aria-label="${h(l)}">${LUCIDE[id] ? lucide(LUCIDE[id]) : l}</button>`).join("")}</div>`;
 
-const TABS = [["notation", "tab.notation"], ["song", "tab.song"], ["review", "tab.review"]] as [string, "tab.notation" | "tab.song" | "tab.review"][];
+const TAB_LABEL: Record<string, "tab.notation" | "tab.track" | "tab.composition" | "tab.review"> = { notation: "tab.notation", track: "tab.track", composition: "tab.composition", review: "tab.review" };
 const field = (label: string, html: string) => `<label class="f"><span>${label}</span>${html}</label>`;
 let sideKey = "";
 function drawSidebar() {
-  const tabs = TABS.filter(([id]) => id !== "notation" || prefs.profile === "sidebar"), tab = (tabs.find(([id]) => id === prefs.tab) ?? tabs[0])[0];
+  const tabs = visibleTabs(prefs), tab = sidebarTab(prefs, null);
+  const hints = new Set(hintTabs(nearby(st.song, st.cur, st.file?.issues ?? []), tab));
   const b = st.song.bars[st.cur.bar];
   let body = "";
   if (tab === "notation") body = paletteHtml();
-  if (tab === "song") {
+  if (tab === "track") {
+    const tr = st.song.tracks[st.cur.track];
+    body = trackPaneHtml(tr, tr ? display.of(tr) : "both", tr ? supportsOf(tr) : [], { both: cmd("showBoth").label, staff: cmd("showStaff").label, tab: cmd("showTab").label });
+  }
+  if (tab === "composition") {
     const secs = sections(S.snap).filter(x => x.name);
     body = `<div class="pane"><section class="card"><h3>Canzone</h3>${field(t("sidebar.title"), `<input data-f="title" value="${h(st.song.title)}">`)}${field(t("sidebar.artist"), `<input data-f="artist" value="${h(st.song.artist)}">`)}
       </section><section class="card here"><h3>Posizione</h3><p class="where">Battuta ${st.cur.bar + 1} di ${st.song.bars.length}${(sections(S.snap).find(x => st.cur.bar >= x.from && st.cur.bar <= x.to)?.name) ? ` · ${h(sections(S.snap).find(x => st.cur.bar >= x.from && st.cur.bar <= x.to)!.name!)}` : ""}</p>
@@ -130,7 +138,9 @@ function drawSidebar() {
       </div>`;
   }
   if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}${reviewHtml()}</div>`;
-  const html = `<div class="tabs" role="tablist">${tabs.map(([id, key]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${t(key as any)}</button>`).join("")}</div><div class="body">${body}</div>`;
+  const editing = customizing(), shown = new Set(tabs), off = editing ? TAB_IDS.filter(id => !shown.has(id) && (id !== "notation" || prefs.profile === "sidebar")) : [];
+  const tools = (id: string, on: boolean) => editing ? `<span class="tabtools"><button type="button" data-tabmove="${id}:-1" aria-label="${h(t("tabs.left"))}" title="${h(t("tabs.left"))}">‹</button><button type="button" data-tabmove="${id}:1" aria-label="${h(t("tabs.right"))}" title="${h(t("tabs.right"))}">›</button><button type="button" data-tabhide="${id}:${on ? 1 : 0}" aria-label="${h(t(on ? "tabs.hide" : "tabs.show"))}" title="${h(t(on ? "tabs.hide" : "tabs.show"))}">${on ? "−" : "+"}</button></span>` : "";
+  const html = `<div class="tabs${editing ? " editing" : ""}" role="tablist">${off.map(id => `<span class="tabslot off"><button type="button" role="tab" data-tab="${id}" aria-selected="false" disabled>${t(TAB_LABEL[id])}</button>${tools(id, false)}</span>`).join("")}${tabs.map(id => `<span class="tabslot"><button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}"${hints.has(id) ? ' class="hint"' : ""}>${t(TAB_LABEL[id])}${hints.has(id) ? `<i class="dot" aria-hidden="true"></i><span class="sr">${h(t("tab.hint"))}</span>` : ""}</button>${tools(id, true)}</span>`).join("")}</div><div class="body">${body}</div>`;
   if (html === sideKey) return;
   const sb = $("sidebar"), top = sb.querySelector(".body")?.scrollTop ?? 0, same = sb.dataset.tab === tab;
   sideKey = html;
@@ -636,6 +646,9 @@ document.addEventListener("click", e => {
   }
   const fd = t.closest<HTMLElement>("[data-fold]");
   if (fd) fold(fd.dataset.fold!);
+  const mv = t.closest<HTMLElement>("[data-tabmove]"), hd = t.closest<HTMLElement>("[data-tabhide]");
+  if (mv) { const [id, d] = mv.dataset.tabmove!.split(":"); Object.assign(prefs, moveTab(prefs, id, +d as -1 | 1)); S.savePrefs(); S.refresh(); return; }
+  if (hd) { const [id, on] = hd.dataset.tabhide!.split(":"); Object.assign(prefs, withTabHidden(prefs, id, on === "1")); S.savePrefs(); S.refresh(); return; }
   const tab = t.closest<HTMLElement>("[data-tab]");
   if (tab) { prefs.tab = tab.dataset.tab!; prefs.sidebarOpen = true; S.savePrefs(); S.refresh(); }
 });
@@ -658,7 +671,8 @@ addEventListener("focus", () => { clearTimeout(dozing); awake = true; player.wak
 addEventListener("blur", () => { dozing = window.setTimeout(() => { awake = false; player.sleep(); }, 10000); });
 
 /* ---------- tastiera ---------- */
-const keymap = new Map(commands.filter(c => c.key).map(c => [c.key!, c]));
+applyKeys();
+const keymap = () => new Map(commands.filter(c => c.key).map(c => [c.key!, c]));
 const DURS: Duration[] = [1, 2, 4, 8, 16, 32, 64];
 document.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]")) return;
@@ -674,8 +688,7 @@ document.addEventListener("keydown", e => {
   const onButton = el.matches("button");
   if (onButton && (e.key === "Enter" || e.key === " " || e.key === "Tab")) return;
   if (el.matches("input[type=range]") && e.key.startsWith("Arrow")) return;
-  const ctrl = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, letter = /^[a-z]$/.test(k);
-  const name = (ctrl ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (letter || e.key.length > 1) ? "Shift+" : "") + k;
+  const ctrl = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, name = keyName(e);
   const go = (fn: () => void) => { e.preventDefault(); fn(); };
   if (!ctrl && !e.altKey) {
     if (/^[0-9]$/.test(k)) return go(() => { S.sounding(hear, () => S.typeFret(+k)); });
@@ -687,7 +700,7 @@ document.addEventListener("keydown", e => {
     if (k === "Delete" || k === "Backspace") return go(S.removeNote);
     if (k === "Escape") return go(() => { if (customizing()) return toggleCustomize(); if (player.playing) player.stop(); st.anchor = null; S.refresh(); });
   }
-  const c = keymap.get(name);
+  const c = keymap().get(name);
   if (c) go(() => { if (enabled(c)) c.run!(); });
 });
 

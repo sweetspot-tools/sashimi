@@ -21,6 +21,10 @@ export interface Prefs {
   pinned: string[]; hidden: string[]; closed: string[]; rows: string[][]; tools: Record<string, string[]>;
   /** Che cosa si vede di ogni traccia (rigo, tablatura o tutti e due), per id della traccia: una scelta di chi lavora, non del documento. */
   trackShow: Record<string, Show>;
+  /** L'ordine delle schede della barra laterale e quelle nascoste; ciò che manca dall'ordine segue nel suo posto di partenza. */
+  tabOrder: string[]; tabHidden: string[];
+  /** Tasti scelti dall'utente, per id di comando: "" toglie il tasto di partenza. */
+  keys: Record<string, string>;
   /** "system" segue la lingua del sistema: è il valore iniziale alla prima installazione. */
   locale: LocalePref;
   /** Chi firma le revisioni e i commenti. */
@@ -29,12 +33,16 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  layout: "wide", entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, locale: "system", author: { name: "Me" },
+  layout: "wide", entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
 };
 
 const NAME_MAX = 1000;
 const SHOWS: readonly Show[] = ["both", "staff", "tab"];
-const MAX_TRACK_SHOW = 1000;
+const MAX_TRACK_SHOW = 1000, MAX_KEYS = 500, MAX_KEY_LENGTH = 40;
+export const TAB_IDS = ["notation", "track", "composition", "review"] as const;
+/** Le schede si chiamavano diversamente: ciò che è salvato con il nome di prima passa a quello di adesso. */
+const RENAMED_TABS: Record<string, string> = { song: "composition" };
+const tabList = (v: unknown): string[] => [...new Set(strings(v).map(x => RENAMED_TABS[x] ?? x).filter(x => (TAB_IDS as readonly string[]).includes(x)))];
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed as readonly unknown[]).includes(v) ? (v as T) : fallback;
 const flag = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
@@ -60,16 +68,23 @@ export function normalizePrefs(raw: unknown): Prefs {
       if ((SHOWS as readonly unknown[]).includes(v)) trackShow[k] = v as Show;
     }
   }
+  const keys: Record<string, string> = {};
+  if (isRecord(r.keys)) {
+    for (const [k, v] of Object.entries(r.keys)) {
+      if (Object.keys(keys).length >= MAX_KEYS) break;
+      if (typeof v === "string" && v.length <= MAX_KEY_LENGTH) keys[k] = v;
+    }
+  }
   return {
     profile: oneOf(r.profile, ["sidebar", "horizontal"], d.profile),
-    tab: typeof r.tab === "string" && r.tab ? r.tab : d.tab,
+    tab: typeof r.tab === "string" && r.tab ? RENAMED_TABS[r.tab] ?? r.tab : d.tab,
     sidebarOpen: flag(r.sidebarOpen, d.sidebarOpen), sidebar: between(r.sidebar, 180, 600, d.sidebar), zoom: between(r.zoom, 50, 200, d.zoom),
     view: oneOf(r.view, ["track", "score"], d.view), theme: oneOf(r.theme, ["auto", "light", "dark"], d.theme),
     panel: oneOf(r.panel, ["none", "instrument", "keyboard", "roll"], d.panel), overview: between(r.overview, 80, 1000, d.overview), overviewOpen: flag(r.overviewOpen, d.overviewOpen),
     layout: oneOf(r.layout, ["wide", "page"], d.layout), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
-    tools, trackShow, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
+    tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
   };
 }
 
@@ -107,4 +122,79 @@ export function showOf(p: Pick<Prefs, "trackShow">, trackKey: string, supports: 
 /** La scelta personale per una traccia. Una scelta che la traccia non sa mostrare non cambia nulla. */
 export function setShow(p: Prefs, trackKey: string, v: Show, supports: Show[]): Prefs {
   return supports.includes(v) ? { ...p, trackShow: { ...p.trackShow, [trackKey]: v } } : p;
+}
+
+/** Le schede che si vedono, nell'ordine scelto. Il profilo orizzontale ha già gli strumenti di notazione in alto, quindi non ha la scheda Notation. Mai vuoto. */
+export function visibleTabs(p: Pick<Prefs, "profile" | "tabOrder" | "tabHidden">): string[] {
+  const allowed = TAB_IDS.filter(id => id !== "notation" || p.profile === "sidebar") as string[];
+  const order = [...new Set([...p.tabOrder, ...TAB_IDS])].filter(id => allowed.includes(id));
+  const shown = order.filter(id => !p.tabHidden.includes(id));
+  return shown.length ? shown : [allowed[0]];
+}
+
+/** La scheda aperta: quella scelta, se si vede ancora. Il cursore non la cambia mai (Spec 006), perciò il contesto non conta. */
+export const sidebarTab = (p: Pick<Prefs, "profile" | "tab" | "tabOrder" | "tabHidden">, _cursorContext: unknown): string => {
+  const tabs = visibleTabs(p);
+  return tabs.includes(p.tab) ? p.tab : tabs[0];
+};
+
+/** Che cosa c'è al cursore che riguarda un'altra scheda. */
+export interface Nearby { hasTempo: boolean; hasComment: boolean; hasError: boolean }
+/** Le schede che meritano un segno discreto, senza aprirle. La scheda già aperta non ne ha. */
+export function hintTabs(n: Nearby, current?: string): string[] {
+  const out: string[] = [];
+  if (n.hasTempo) out.push("composition");
+  if (n.hasComment || n.hasError) out.push("review");
+  return out.filter(id => id !== current);
+}
+/** "Mostra le proprietà della selezione": la scheda di ciò che c'è al cursore, altrimenti quella della traccia. */
+export const propertiesTab = (n: Nearby): string => (n.hasTempo ? "composition" : n.hasComment || n.hasError ? "review" : "track");
+
+/** I tasti che la partitura gestisce da sé prima di guardare i comandi: nessun comando li può avere. */
+export const RESERVED_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "-", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Tab", "Delete", "Backspace", "Escape"];
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const reserved = (key: string) => {
+  const base = key.replace(/^shift\+/i, "");
+  return RESERVED_KEYS.find(r => same(r, base));
+};
+
+/** Il tasto di un comando: quello scelto dall'utente, se c'è ("" lo toglie), altrimenti quello di partenza. */
+export function effectiveKey(p: Pick<Prefs, "keys">, id: string, defaults: Record<string, string | undefined>): string | undefined {
+  const k = Object.hasOwn(p.keys, id) ? p.keys[id] : defaults[id];
+  return k || undefined;
+}
+
+/** Dà un tasto a un comando, a meno che sia di un altro comando o della partitura: allora dice di chi. `""` toglie il tasto. */
+export function bindKey(p: Prefs, id: string, key: string, defaults: Record<string, string | undefined>): Prefs | { conflict: string } {
+  if (key) {
+    const held = reserved(key);
+    if (held) return { conflict: held };
+    for (const other of new Set([...Object.keys(defaults), ...Object.keys(p.keys)])) {
+      if (other === id) continue;
+      const k = effectiveKey(p, other, defaults);
+      if (k && same(k, key)) return { conflict: other };
+    }
+  }
+  const keys = { ...p.keys }, own = defaults[id] ?? "";
+  if (same(key, own)) delete keys[id]; else keys[id] = key;
+  return JSON.stringify(keys) === JSON.stringify(p.keys) ? p : { ...p, keys };
+}
+
+/** Sposta una scheda di un posto nell'ordine, passando oltre quelle che il profilo non ha. Oltre un'estremità non cambia nulla. */
+export function moveTab(p: Prefs, id: string, d: -1 | 1): Prefs {
+  const order = [...new Set([...p.tabOrder, ...TAB_IDS])] as string[], i = order.indexOf(id);
+  const here = (x: string) => x !== "notation" || p.profile === "sidebar";
+  if (i < 0 || !here(id)) return p;
+  let j = i + d;
+  while (j >= 0 && j < order.length && !here(order[j])) j += d;
+  if (j < 0 || j >= order.length) return p;
+  [order[i], order[j]] = [order[j], order[i]];
+  return { ...p, tabOrder: order };
+}
+
+/** Nasconde o mostra una scheda. L'ultima che si vede non si nasconde. */
+export function withTabHidden(p: Prefs, id: string, hide: boolean): Prefs {
+  if (!(TAB_IDS as readonly string[]).includes(id) || p.tabHidden.includes(id) === hide) return p;
+  if (hide && visibleTabs(p).filter(x => x !== id).length === 0) return p;
+  return { ...p, tabHidden: hide ? [...p.tabHidden, id] : p.tabHidden.filter(x => x !== id) };
 }

@@ -460,12 +460,51 @@ button svg {
   flex: none;
 }
 
-.tabs button {
+.tabslot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tabs.editing {
+  flex-wrap: wrap;
+}
+
+.tabslot.off button[role="tab"] {
+  opacity: 0.45;
+}
+
+.tabtools {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+
+.tabtools button {
+  flex: none;
+  min-width: 22px;
+  padding: 0 4px;
+  font-size: 13px;
+  border-bottom: 0;
+}
+
+.tabs button[role="tab"] {
   flex: 1;
   padding: 8px 0 7px;
   color: var(--muted);
   border-bottom: 2px solid transparent;
   font-size: 12px;
+}
+
+.tabs button .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .tabs button[aria-selected="true"] {
@@ -1747,6 +1786,40 @@ dialog.search {
 
 .search li span {
   flex: 1;
+  min-width: 0;
+}
+
+.search li span em {
+  display: block;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.search li .ic {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+}
+
+.search li .ic svg {
+  width: 16px;
+  height: 16px;
+}
+
+dialog button.kbd {
+  all: unset;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+dialog button.kbd:focus-visible,
+dialog button.kbd.wait kbd {
+  outline: 2px solid var(--accent);
 }
 
 .search li.sel {

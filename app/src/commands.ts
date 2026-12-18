@@ -2,7 +2,8 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
-import { afterStop, applyProfile, beatAt, setShow, supportsOf } from "./workspace";
+import { afterStop, applyProfile, bindKey, beatAt, effectiveKey, propertiesTab, setShow, supportsOf } from "./workspace";
+import { nearby } from "./nearby";
 import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
 import { trackDialog } from "./track";
@@ -19,6 +20,7 @@ import { ex } from "./experiments/store";
 export interface Command {
   id: string; label: string; group: string;
   glyph?: string; text?: string; key?: string; words?: string;
+  desc?: string; // una riga che dice a che cosa serve, mostrata nei risultati di ricerca
   run?: () => void; on?: () => boolean; off?: () => boolean;
   soon?: string; // motivo per cui non è ancora disponibile
 }
@@ -26,6 +28,25 @@ export const commands: Command[] = [];
 const add = (group: string, ...c: Omit<Command, "group">[]) => c.forEach(x => commands.push({ group, ...x }));
 export const cmd = (id: string) => commands.find(c => c.id === id)!;
 export const byGroup = (g: string) => commands.filter(c => c.group === g);
+/** I tasti con cui i comandi nascono, prima di ogni scelta personale. */
+let defaultKeys: Record<string, string | undefined> | null = null;
+const defaults = () => defaultKeys ??= Object.fromEntries(commands.map(x => [x.id, x.key]));
+/** Dà ai comandi il tasto scelto da chi usa il programma, o quello di partenza. */
+export function applyKeys() { const d = defaults(); for (const x of commands) x.key = effectiveKey(prefs, x.id, d); }
+/** Cambia il tasto di un comando; se è di un altro o della partitura dice di chi, e non cambia nulla. */
+export function rebindKey(id: string, key: string): { conflict: string } | undefined {
+  const next = bindKey(prefs, id, key, defaults());
+  if ("conflict" in next) return next;
+  if (next !== prefs) { Object.assign(prefs, next); S.savePrefs(); }
+  applyKeys();
+  return undefined;
+}
+export const resetKeys = () => { prefs.keys = {}; S.savePrefs(); applyKeys(); };
+/** Il nome di un tasto premuto, come lo scrivono i comandi: `Ctrl+Shift+m`. */
+export function keyName(e: KeyboardEvent) {
+  const ctrl = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, letter = /^[a-z]$/.test(k);
+  return (ctrl ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (letter || e.key.length > 1) ? "Shift+" : "") + k;
+}
 export const enabled = (c: Command) => !!c.run && !c.off?.();
 
 const noteOn = (k: keyof Note, v: unknown = true) => () => { const t = S.targetNotes(); return t.length > 0 && t.every(n => n[k] === v); };
@@ -250,9 +271,16 @@ add("Visualizza",
 const tickAt = () => S.voice().slice(0, st.cur.beat).reduce((a, b) => a + (80640 / b.d) * (b.dots === 1 ? 1.5 : b.dots === 2 ? 1.75 : 1) * (b.tup ? b.tup[1] / b.tup[0] : 1), 0);
 const flag = (k: "metronome" | "countIn") => () => { player[k] = !player[k]; S.refresh(); };
 const beatAtTick = (bar: number, tick: number) => beatAt(st.song.tracks[st.cur.track]?.bars[bar]?.[st.cur.voice] ?? [], tick);
+add("Visualizza",
+  { id: "showProperties", label: "Mostra proprietà della selezione", desc: "Apre la scheda della barra laterale che riguarda il punto in cui sei", words: "pannello laterale scheda tempo commento errore traccia", run: () => {
+      prefs.tab = propertiesTab(nearby(st.song, st.cur, st.file?.issues ?? []));
+      prefs.tabHidden = prefs.tabHidden.filter(id => id !== prefs.tab);
+      prefs.sidebarOpen = true; S.savePrefs(); S.refresh();
+    } },
+)
 add("Suono",
   { id: "play", label: "Riproduci / Ferma", text: "▶", key: " ", run: () => { if (player.playing) player.stop(); else void player.play(st.cur.bar, tickAt()).then(() => S.refresh()); }, on: () => player.playing },
-  { id: "cursorToPlayback", label: "Porta il cursore dove suona la musica", off: () => !st.play, words: "posizione riproduzione segui cursore", run: () => {
+  { id: "cursorToPlayback", label: "Porta il cursore dove suona la musica", desc: "Sposta il cursore sul punto che stai ascoltando", off: () => !st.play, words: "posizione riproduzione segui cursore", run: () => {
       const next = afterStop(st.cur, st.play, true, beatAtTick);
       if (next === st.cur) return;
       Object.assign(st.cur, next); st.anchor = null; S.follow(); S.refresh(true);

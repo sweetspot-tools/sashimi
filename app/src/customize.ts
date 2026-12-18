@@ -33,7 +33,7 @@ export function toggleCustomize() {
   if (editing && prefs.profile === "sidebar") { prefs.sidebarOpen = true; prefs.tab = "notation"; }
   save();
 }
-export function resetTools() { Object.assign(prefs, { pinned: [], hidden: [], closed: [], rows: [], tools: {}, topHidden: [] }); save(); }
+export function resetTools() { Object.assign(prefs, { pinned: [], hidden: [], closed: [], rows: [], tools: {}, topHidden: [], tabOrder: [], tabHidden: [] }); save(); }
 
 export function paletteHtml(btns: (...ids: string[]) => string) {
   const tool = (g: string, id: string) => { const off = g !== FAV && prefs.hidden.includes(id); return `<span class="tool${off ? " off" : ""}" data-tool="${id}" title="${h(cmd(id).label.replace("…", ""))}. Trascina per spostare, clic per ${g === FAV ? "togliere" : off ? "mostrare" : "nascondere"}">${iconOf(id)}</span>`; };
