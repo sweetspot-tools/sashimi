@@ -129,5 +129,6 @@
     "history.auditTombstone": "removed a comment as the owner",
     "history.deleteDiscussion": "Delete the whole discussion",
     "history.purgeExplain": "This deletes every comment and also the record of edits, resolutions, reopenings and removals. That record cannot be brought back. The music is not touched.",
-    "history.purgeConfirm": "Delete the discussion"
+    "history.purgeConfirm": "Delete the discussion",
+    "settings.languageSystem": "System"
 }
