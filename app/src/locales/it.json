@@ -109,6 +109,7 @@
     "history.alsoNeeded": "Altre {n} modifiche sono incluse perché il brano ne ha bisogno.",
     "history.undoLabelApply": "Applica modifiche ricevute",
     "history.undoLabelReturn": "Torna a una versione",
+    "history.remoteAuthor": "Versione principale sul server",
     "history.closeAlternative": "Chiudi prima l'alternativa: le modifiche si applicano all'originale.",
     "history.discussions": "Discussioni",
     "history.versionNamed": "Versione con nome creata.",

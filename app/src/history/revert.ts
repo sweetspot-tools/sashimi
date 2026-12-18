@@ -56,10 +56,10 @@ export function planRevert(current: Song, earlier: Song, sel: Selection): Revert
 }
 
 /** Registra il ripristino come una revisione nuova, dopo una revisione di sicurezza dello stato di adesso se la testa non lo contiene già. */
-export function commitRevert(log: RevisionLog, plan: RevertPlan & { ok: true }, author: Author, at: number): Revision {
+export function commitRevert(log: RevisionLog, plan: RevertPlan & { ok: true }, author: Author, at: number, safetyAuthor: Author = author): Revision {
   return log.guard(plan.base, author, at, () => {
     const r = log.commit(plan.song, "auto", author, at);
     if (!r) throw new Error("Il ripristino non cambia nulla rispetto alla testa");
     return r;
-  });
+  }, safetyAuthor);
 }

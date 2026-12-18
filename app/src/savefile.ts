@@ -140,7 +140,7 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
     plan = { kind: "write", target: "source" };
   }
   // ciò che si scrive e il punto che si segnerà come salvato sono presi ora: le modifiche fatte durante la scrittura restano non salvate
-  const seen = source, current = serializeScore(source), before = docKey();
+  const seen = source, current = serializeScore(source), before = docKey(), dh = docHistory();
   try {
     let path: string, expected: string | null, identity: string | null;
     if (plan.kind === "write") ({ path, expected, identity } = { path: file!.path, expected: file!.fingerprint, identity: file!.identity });
@@ -158,13 +158,15 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
       }
     }
     // un documento che tiene la cronologia nel file la scrive insieme alla musica; ciò che si manda si ricorda per sapere che cosa il file ha tolto
-    const dh = docHistory(), history = dh.versioned ? incomingOf(dh.log) : null, sent = history ? sentIds(history) : [];
+    const history = dh.versioned ? incomingOf(dh.log) : null, sent = history ? sentIds(history) : [];
     const saved = await sys.save({ path, identity, current, expected, opaque: source.opaque ?? [], history });
     if (op !== "saveCopy" && saved.history) dh.log.drop(droppedBy(sent, saved.history));
-    if (op === "saveCopy") { st.hint = `Copia salvata in «${base(saved.path)}»`; return S.refresh(); }
+    // un altro documento si è aperto mentre si scriveva: il file è scritto, ma il documento che si vede non è questo e non si tocca
+    if (op === "saveCopy") { if (docHistory() !== dh) return; st.hint = `Copia salvata in «${base(saved.path)}»`; return S.refresh(); }
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
     // chi ha preso il profilo di prima (una scrittura della cronologia in coda) deve trovare l'impronta di ciò che si è appena scritto
     if (file && file.path === written.path) file.fingerprint = written.fingerprint;
+    if (docHistory() !== dh) return recovery.saved(before);
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };
     S.markSaved(seen, false); // gli esperimenti non stanno ancora nel file: restano da salvare
     session.externalChanged = false; // il cambiamento esterno riguardava il file di prima: questo è appena scritto

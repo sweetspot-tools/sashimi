@@ -3,6 +3,7 @@
 // legge, e solo dopo che l'utente ha riguardato ciò che è arrivato il documento aperto cambia.
 import type { Song } from "../model";
 import { Action, Policy, Role, authorize } from "./permissions";
+import { T } from "./strings";
 import { RevertPlan, commitRevert, planRevert } from "./revert";
 import { Author, Revision, RevisionLog } from "./revisions";
 
@@ -27,7 +28,8 @@ export function keepMyVersion(local: Song, fetchedPrimary: Song): { preview: Rev
  * Niente si cancella e niente si riscrive. Pubblicarla è un passo a parte, dopo questo.
  */
 export function confirmKeepMyVersion(preview: RevertPlan & { ok: true }, log: RevisionLog, author: Author, at: number): Revision {
-  return commitRevert(log, preview, author, at);
+  // lo stato principale arriva senza chi l'ha fatto: la revisione di sicurezza non porta il nome di chi sta decidendo
+  return commitRevert(log, preview, author, at, { name: T.remoteAuthor });
 }
 
 const HINT = "This change is already in the main version, so it cannot be rejected. To put your version back, use Keep my version: it adds a new version and keeps everything else.";

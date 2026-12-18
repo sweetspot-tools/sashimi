@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bt, songOf } from "../fixtures";
 import { Beat, Song, ensureIds } from "../model";
 import { Policy } from "./permissions";
+import { T } from "./strings";
 import { confirmKeepMyVersion, divergence, keepMyVersion, rejectAvailability } from "./remote";
 import { RevisionLog } from "./revisions";
 
@@ -55,6 +56,18 @@ describe("confirmKeepMyVersion", () => {
     expect(after[1]).toMatchObject({ kind: "safety" });
     expect(after[1].song).toEqual(theirs);
     expect(r.parent).toBe(after[1].id);
+  });
+  it("the record of the primary state is not signed with my name: the remote does not say who made it", () => {
+    const { mine, theirs, log } = setup();
+    const { preview } = keepMyVersion(mine, theirs);
+    if (!preview.ok) throw new Error("preview");
+    const r = confirmKeepMyVersion(preview, log, me, 3000);
+    const safety = log.list()[1];
+    expect(safety.kind).toBe("safety");
+    expect(safety.author.name).not.toBe(me.name);
+    expect(safety.author.name).toBe(T.remoteAuthor);
+    expect(safety.author.email).toBeUndefined();
+    expect(r.author).toEqual(me); // the new version is mine
   });
   it("the revision says what it changes with respect to the primary state", () => {
     const { mine, theirs, log } = setup();

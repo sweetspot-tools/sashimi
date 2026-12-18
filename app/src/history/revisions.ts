@@ -161,8 +161,8 @@ export class RevisionLog {
    * Prima di un'operazione che può sostituire molto lavoro (ripristino, applicazione di una proposta) si registra lo stato di adesso come
    * revisione di sicurezza. Se la testa lo contiene già non serve nulla di nuovo. L'operazione che fallisce lascia la revisione dov'è.
    */
-  guard<T>(current: Song, author: Author, at: number, run: () => T): T {
-    this.commit(current, "safety", author, at);
+  guard<T>(current: Song, author: Author, at: number, run: () => T, safetyAuthor: Author = author): T {
+    this.commit(current, "safety", safetyAuthor, at);
     return run();
   }
 }

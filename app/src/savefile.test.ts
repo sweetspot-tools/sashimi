@@ -96,6 +96,24 @@ describe("runSave", () => {
     await runSave("save", io);
     expect(st.dirty).toBe(true);
   });
+  it("a Save that ends after another document was opened does not touch that document", async () => {
+    open(native); edit();
+    const mine = st.file!.source!;
+    const other: SourceProfile = { path: "/m/other.score", format: "score", version: "1", fingerprint: "55".repeat(32), identity: "doc-2", readOnly: false };
+    const [io] = fakeIo({ save: async a => { open(other); resetHistory(); st.hint = "aperto"; return { path: a.path, fingerprint: "44".repeat(32), identity: "doc-1" }; } });
+    await runSave("save", io);
+    expect(st.file?.source).toEqual(other);
+    expect(mine.fingerprint).toBe("44".repeat(32)); // a history write still queued for the first file starts from what was just written
+    expect(st.hint).toBe("aperto");
+    expect(st.dirty).toBe(false);
+  });
+  it("a copy that ends after another document was opened shows nothing about it", async () => {
+    open(native); edit();
+    const other: SourceProfile = { path: "/m/other.score", format: "score", version: "1", fingerprint: "55".repeat(32), identity: "doc-2", readOnly: false };
+    const [io] = fakeIo({ save: async a => { open(other); resetHistory(); st.hint = "aperto"; return { path: a.path, fingerprint: "44".repeat(32), identity: "copy" }; } });
+    await runSave("saveCopy", io);
+    expect(st.hint).toBe("aperto");
+  });
   it("sends the opaque blocks next to the song text, not inside it", async () => {
     open(native);
     attachOpaque(st.song, [{ source: "gp5@5.10", track: 0, bar: 0, payload: "AQ==" }]);

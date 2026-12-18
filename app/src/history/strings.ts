@@ -18,7 +18,7 @@ const KEYS = {
   unversioned: "history.unversioned", fromDisk: "history.fromDisk",
   keepHistory: "history.keepHistory", keepHistoryExplain: "history.keepHistoryExplain", keepHistoryOk: "history.keepHistoryOk", historyKept: "history.historyKept", historyNotWritten: "history.historyNotWritten",
   nothingToSend: "history.nothingToSend", otherComposition: "history.otherComposition", alreadyOpen: "history.alreadyOpen",
-  nothingAccepted: "history.nothingAccepted", appOnly: "history.appOnly", alsoNeeded: "history.alsoNeeded", undoLabelApply: "history.undoLabelApply", undoLabelReturn: "history.undoLabelReturn",
+  nothingAccepted: "history.nothingAccepted", appOnly: "history.appOnly", alsoNeeded: "history.alsoNeeded", undoLabelApply: "history.undoLabelApply", undoLabelReturn: "history.undoLabelReturn", remoteAuthor: "history.remoteAuthor",
   closeAlternative: "history.closeAlternative", discussions: "history.discussions", versionNamed: "history.versionNamed", since: "history.since",
   addComment: "history.addComment", commentText: "history.commentText", resolve: "history.resolve", reopen: "history.reopen", edit: "history.edit", remove: "history.remove",
   removedComment: "history.removedComment", removeConfirm: "history.removeConfirm", discussionRecord: "history.discussionRecord",

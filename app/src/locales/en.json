@@ -109,6 +109,7 @@
     "history.alsoNeeded": "{n} more changes are included because the song needs them.",
     "history.undoLabelApply": "Apply changes received",
     "history.undoLabelReturn": "Return to a version",
+    "history.remoteAuthor": "Main version on the remote",
     "history.closeAlternative": "Close the alternative first: changes are applied to the original.",
     "history.discussions": "Discussions",
     "history.versionNamed": "Version named.",
