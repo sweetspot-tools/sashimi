@@ -16,7 +16,7 @@ import { ScorecPackage, fingerprint } from "./package";
 import { Proposal, buildReply, closeProposal, decide, groupsOf, isPreviewed, previewAccepted } from "./proposals";
 import { appRecovery } from "./appRecovery";
 import { applyUnversioned, discussionAudit, offersVersioning } from "./unversioned";
-import { persistHistory } from "./keep";
+import { persistWhenIdle } from "./keep";
 import { Filter, summarize } from "./revisions";
 import { RevertPlan, commitRevert, planRevert } from "./revert";
 import { docHistory } from "./session";
@@ -80,7 +80,7 @@ function keepHtml(): string {
 
 /** La cronologia si scrive nel file senza aspettare il salvataggio; se non riesce lo si dice, la cronologia resta in memoria e il prossimo salvataggio ci riprova. */
 async function writeHistory(): Promise<void> {
-  try { await persistHistory(); } catch (e) { message(T.history, fmt(T.historyNotWritten, { why: String(e) })); }
+  try { await persistWhenIdle(); } catch (e) { message(T.history, fmt(T.historyNotWritten, { why: String(e) })); }
 }
 
 function keepHistory() {

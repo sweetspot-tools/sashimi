@@ -97,12 +97,16 @@ function capsOf(file: SourceProfile | null): Capabilities {
 }
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
-let busy = false;
+let busy = false, inFlight: Promise<void> | null = null;
+/** Finisce quando finisce il salvataggio in corso, se ce n'è uno; mai in errore. Chi scrive il file per un'altra strada aspetta qui. */
+export const saveSettled = (): Promise<void> => inFlight ?? Promise.resolve();
 /** Un solo salvataggio alla volta: il tasto tenuto premuto non avvia due scritture sullo stesso file. */
 export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
   if (busy) return;
   busy = true;
-  try { await save(op, io); } finally { busy = false; }
+  const run = save(op, io);
+  inFlight = run.then(() => {}, () => {});
+  try { await run; } finally { busy = false; inFlight = null; }
 }
 
 async function save(op: SaveOp, io?: SaveIo): Promise<void> {

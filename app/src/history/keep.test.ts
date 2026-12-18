@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf } from "../fixtures";
 import { ensureIds } from "../model";
 import { SourceProfile } from "../score";
-import { resetSession, session } from "../savefile";
+import { SaveIo, resetSession, runSave, session } from "../savefile";
 import * as S from "../state";
 import { prefs, st } from "../state";
-import { HistoryIo, closeAndKeep, persistHistory } from "./keep";
+import { HistoryIo, closeAndKeep, persistHistory, persistWhenIdle } from "./keep";
 import { incomingOf } from "./persist";
 import { docHistory, resetHistory } from "./session";
 
@@ -16,6 +16,7 @@ const open = (source: SourceProfile | null = { ...native }) => {
   st.file = source && { name: "a.score", format: "Sashimi (.score)", issues: [], source };
   S.resetExperiments(); S.refresh(true); S.markSaved();
 };
+const flush = () => new Promise(r => setTimeout(r));
 const fret = (f: number) => S.edit("nota", () => { st.song.tracks[0].bars[0][0][0].notes[0].f = f; });
 const fake = (over: Partial<HistoryIo> = {}): [HistoryIo, { args: Parameters<HistoryIo["save"]>[0][] }] => {
   const c = { args: [] as Parameters<HistoryIo["save"]>[0][] };
@@ -134,5 +135,44 @@ describe("closeAndKeep", () => {
     versioned();
     const [io] = fake({ save: async () => { throw "disco pieno"; } });
     await expect(closeAndKeep(io)).resolves.toBeUndefined();
+  });
+});
+
+describe("persistWhenIdle", () => {
+  const gatedSave = () => {
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const io: SaveIo = {
+      choosePath: async () => null, report: () => {},
+      save: async a => { await gate; return { path: a.path, fingerprint: "44".repeat(32), identity: "doc-1", history: null }; },
+    };
+    return { io, release };
+  };
+  it("waits for a Save that is running and then writes with the fingerprint that Save left", async () => {
+    versioned(); fret(8);
+    const { io, release } = gatedSave(), [hio, c] = fake();
+    const saving = runSave("save", io);
+    const kept = persistWhenIdle(hio);
+    await flush();
+    expect(c.args).toHaveLength(0);
+    release();
+    await saving; await kept;
+    expect(c.args).toHaveLength(1);
+    expect(c.args[0].expected).toBe("44".repeat(32));
+  });
+  it("two writes in a row go one after the other, the second with the fingerprint the first returned", async () => {
+    versioned();
+    const [hio, c] = fake();
+    await Promise.all([persistWhenIdle(hio), persistWhenIdle(hio)]);
+    expect(c.args.map(a => a.expected)).toEqual(["11".repeat(32), "22".repeat(32)]);
+  });
+  it("a write that fails does not stop the ones behind it", async () => {
+    versioned();
+    const [bad] = fake({ save: async () => { throw "disco pieno"; } }), [good, c] = fake();
+    const first = persistWhenIdle(bad);
+    const second = persistWhenIdle(good);
+    await expect(first).rejects.toBe("disco pieno");
+    expect(await second).toBe(true);
+    expect(c.args).toHaveLength(1);
   });
 });

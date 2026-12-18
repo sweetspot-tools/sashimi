@@ -1,7 +1,7 @@
 // Scrive la cronologia nel file senza toccare la musica: alla chiusura, quando si sostituisce il documento e dopo "Dai un nome alla versione".
 // Il salvataggio normale la scrive insieme alla musica (`savefile.ts`).
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { session } from "../savefile";
+import { saveSettled, session } from "../savefile";
 import { st } from "../state";
 import { closeHistory } from "./lifecycle";
 import { Incoming, droppedBy, incomingOf, sentIds } from "./persist";
@@ -27,6 +27,17 @@ export async function persistHistory(io?: HistoryIo): Promise<boolean> {
   source.fingerprint = done.fingerprint;
   dh.log.drop(droppedBy(sent, done.history));
   return true;
+}
+
+let lastWrite: Promise<unknown> = Promise.resolve();
+/**
+ * Come `persistHistory`, ma dopo il salvataggio in corso e dopo le scritture già chieste: l'impronta che serve è quella che lasciano loro.
+ * Per ciò che non ha un ordine da rispettare (dopo "Dai un nome", dopo l'attivazione); chiudere e sostituire il documento prendono ciò che serve subito.
+ */
+export function persistWhenIdle(io?: HistoryIo): Promise<boolean> {
+  const run = lastWrite.catch(() => {}).then(saveSettled).then(() => persistHistory(io));
+  lastWrite = run;
+  return run;
 }
 
 /**

@@ -17,7 +17,7 @@ vi.mock("../dialogs", () => ({
   dialogHost: () => ({}),
 }));
 let writes = 0, writeFails: unknown = null;
-vi.mock("./keep", () => ({ persistHistory: () => { writes++; return writeFails ? Promise.reject(writeFails) : Promise.resolve(true); } }));
+vi.mock("./keep", () => ({ persistWhenIdle: () => { writes++; return writeFails ? Promise.reject(writeFails) : Promise.resolve(true); } }));
 
 const open = (source: unknown = null) => {
   const s = songOf([[[[bt(4, "6/1"), bt(4), bt(4), bt(4)]]]]); ensureIds(s);
