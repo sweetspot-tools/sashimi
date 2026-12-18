@@ -39,17 +39,27 @@
 | Continuous score, reflow, zoom, stable focus | done except fixed bars per system | `view.ts:update` (keeps `topBar()` on resize), `render.ts:breakSystems`, `zoomIn/zoomOut` |
 | Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
 | Toolbar customization, command search | partial | `customize.ts`, `dialogs.ts:openSearch`; no sidebar tab order, no configurable shortcuts |
-| Sidebar tabs | partial | `main.ts:TABS` has Notation, Brano, Revisione; no Track tab |
+| Sidebar tabs | partial | `main.ts:TABS` has `notation`, `song` (shown as Song/Brano) and `review` (hosts the history, proposals and comments of Plan 005); no Track tab |
 | Bottom overview and transport | partial | `main.ts:overview-grip`, `overview.ts`; no thin strip, no pause, no MIDI/audio state |
 | Cursor distinction | done (untested) | `main.ts:view.tint/view.over`, `player.onStop` leaves `st.cur` alone |
 | Contextual indicators, status line beat | not started / partial | `statusline` has no beat |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
-| Composition tabs, session memory | not started | single global `st.song` |
+| Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
 | Independent structure, written/performance multitrack | not started | `Song.bars` is shared; `audio.ts:performance_` is the only expansion |
 | Automation lanes | not started | tempo lives in `Bar.tempo` only |
 | Print/PDF | not started | command `pdf` has `soon` in `commands.ts` |
 
 ---
+
+## Realignment (2026-12-18, after Plans 004 and 005)
+Execution order: Tasks 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, then Task 10. Tasks 1 to 7 are delivered and checked.
+- **Task 10 goes last and needs a document context.** Everything below is per document today and a tab swap that only exchanges `st.song`, `st.cur` and the undo stacks would show one document with the history, comments, experiments, recovery key and save flags of another: `st.file`, `docHistory()` (`history/session.ts`, replaced by `resetHistory` on every open), `session` flags in `savefile.ts` (`externalChanged`, `lockedReadOnly`, `recoveryLevel`), `S.ex` experiments, `docKey()` in `recoverysession.ts`, and the single `writequeue.ts` tail. The task first introduces one object that holds a document's state and makes those modules read the active one; closing a tab goes through `closeAndKeep`.
+- **`Prefs` has more fields than the plan lists.** `state.ts:prefs` also holds `entryStep`, `dimVoices`, `topHidden`, `locale` and `author`. `normalizePrefs` keeps every known key (a dropped `author` would unsign the history), and `prefs` stays one mutable object that other modules read and write (`Object.assign(prefs, normalizePrefs(...))`).
+- **Sidebar tab ids.** The stored `prefs.tab` is `notation`, `song` or `review`. Task 11 renames `song` to `composition` and migrates the stored value in `normalizePrefs`. The Review tab keeps the History panel; its content is Plan 005's.
+- **Task 9 keeps `Track.show` in the document.** It is validated by the experiment reader (`experiments/parse.ts`), carried by the Rust importers (`crates/formats`) and stored in every `.score`. It is not removed. A new optional `Track.supports?: Show[]` (absent means derived from the kind) is the document's notation availability, and the personal choice lives in `prefs.trackShow` keyed by `Track.id` (ids exist since Plan 001, so the `${index}:${name}` key is not needed). A stored `show` is read only as the initial personal choice when `prefs.trackShow` has no entry.
+- **Strings.** New user-visible text goes through `t()` with keys in `locales/en.json` and `locales/it.json`; pure modules return text from the catalog and their tests assert the English catalog, as `history/*.test.ts` do. Examples in the tasks below that show Italian text (`Battuta 3 di 16`) are the Italian catalog values.
+- **Task 13** replaces the inline `put("statusline", ...)` array in `main.ts:refreshUi`, which already carries track, section, bar, voice, string, note and selection.
+- **Task 14** takes `pendingReview` and the comment count from Plan 005 (open proposals and unresolved threads in `history/`), not from a placeholder.
 
 ### Task 1: Workspace shell and two profiles
 **Evidence:** `app/src/main.ts:drawTopPalette,drawSidebar,layoutChrome`, `app/src/commands.ts` ids `profSide`,`profTop`, `app/src/state.ts:prefs.profile`, commit 8d14eae (shell), 2dfa2de (editable toolbars)
@@ -122,9 +132,9 @@ Gaps: Tasks 12 and 13.
 **Interfaces:** Produces
 ```ts
 export type Profile = "sidebar" | "horizontal";
-export interface Prefs { profile: Profile; tab: string; sidebarOpen: boolean; sidebar: number; zoom: number; view: "track" | "score"; theme: "auto" | "light" | "dark"; panel: "none" | "instrument" | "keyboard" | "roll"; overview: number; overviewOpen: boolean; layout: "wide" | "page"; pinned: string[]; hidden: string[]; closed: string[]; rows: string[][]; tools: Record<string, string[]>; }
+export interface Prefs { profile: Profile; tab: string; sidebarOpen: boolean; sidebar: number; zoom: number; view: "track" | "score"; theme: "auto" | "light" | "dark"; panel: "none" | "instrument" | "keyboard" | "roll"; overview: number; overviewOpen: boolean; layout: "wide" | "page"; entryStep: "stay" | "next"; dimVoices: boolean; topHidden: string[]; pinned: string[]; hidden: string[]; closed: string[]; rows: string[][]; tools: Record<string, string[]>; locale: LocalePref; author: Author; }
 export const DEFAULT_PREFS: Prefs;               // profile "sidebar" (Modern default)
-export const normalizePrefs: (raw: unknown) => Prefs;   // unknown keys dropped, out-of-range numbers clamped
+export const normalizePrefs: (raw: unknown) => Prefs;   // unknown keys dropped, known keys kept (author and locale included), out-of-range numbers clamped
 export const applyProfile: (p: Prefs, profile: Profile) => Prefs;  // only profile and sidebarOpen may change
 export const afterStop: (editing: Cursor, playing: { bar: number; tick: number } | null, transfer: boolean) => Cursor;
 ```
@@ -147,18 +157,18 @@ it("normalizePrefs clamps and falls back", () => {
 });
 ```
 - [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace` fails: module `./workspace` not found.
-- [ ] **Step 3: Implement** the three functions above in `app/src/workspace.ts`; `state.ts` builds `prefs` from `normalizePrefs(JSON.parse(localStorage...))`; "transfer to playback" gets a command `cursorToPlayback` (no key) in `commands.ts`, group "Suono".
+- [ ] **Step 3: Implement** the three functions above in `app/src/workspace.ts`; `state.ts` fills the existing `prefs` object with `Object.assign(prefs, normalizePrefs(JSON.parse(localStorage...)))`, so modules that import `prefs` keep one object; "transfer to playback" gets a command `cursorToPlayback` (no key) in `commands.ts`, group "Suono". `afterStop` is the rule `player.onStop` in `main.ts` already follows (it leaves `st.cur` alone); `onStop` calls it with `transfer` false so the behavior stays pinned.
 - [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test workspace`; then `pnpm --dir app exec tsc --noEmit`.
 - [ ] **Step 5: Commit** `git add app/src/workspace.ts app/src/workspace.test.ts app/src/state.ts app/src/commands.ts app/src/main.ts` and `refactor: extract pure workspace helpers for profile switch and playback focus`
 
 ### Task 9: Per-track editing visibility is personal state
-**Files:** Modify `app/src/model.ts` (`Track.show` becomes `supports: Show[]`), `app/src/workspace.ts` (`Prefs.trackShow`), `app/src/commands.ts:showAs`, `app/src/render.ts` and `app/src/view.ts` (read through `showOf`), `app/src/open.ts`, `app/src/snapshot.ts`; Test `app/src/workspace.test.ts`
+**Files:** Modify `app/src/model.ts` (new optional `Track.supports?: Show[]`; `Track.show` stays, read only as the initial personal choice), `app/src/workspace.ts` (`Prefs.trackShow`), `app/src/commands.ts:showAs`, `app/src/render.ts` and `app/src/view.ts` (read through `showOf`), `app/src/open.ts`, `app/src/snapshot.ts`; Test `app/src/workspace.test.ts`
 **Interfaces:** Consumes `Prefs`, `Show` from `model.ts`. Produces
 ```ts
 export const showOf: (prefs: Prefs, trackKey: string, supports: Show[]) => Show;
 export const setShow: (prefs: Prefs, trackKey: string, v: Show, supports: Show[]) => Prefs;
 ```
-`trackKey` is a stable track identity; until Spec 001 ids exist it is `` `${index}:${name}` ``.
+`trackKey` is `Track.id`. The test keys below (`"0:Chitarra"`) are placeholders for ids.
 - [ ] **Step 1: Write the failing test**
 ```ts
 it("falls back to both for a fretted track and staff for keys", () => {
@@ -174,12 +184,13 @@ it("setShow does not touch the document-side supports", () => {
 });
 ```
 - [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `showOf` is not exported.
-- [ ] **Step 3: Implement** `showOf`, `setShow`; `newTrack` sets `supports` (`["staff"]` for keys, all three otherwise); `showAs` commands write `prefs.trackShow` and are disabled when unsupported; the GP importer leaves `supports` at all three.
+- [ ] **Step 3: Implement** `showOf`, `setShow`; `newTrack` and the instrument change in `track.ts` set `supports` (`["staff"]` for keys, absent otherwise); `showAs` commands write `prefs.trackShow` and are disabled when unsupported; the renderer (`render.ts:advance,drawTrack,trackKey`) reads `showOf`; the importers and `experiments/parse.ts` are untouched because `show` stays in the document.
 - [ ] **Step 4: Run test to verify it passes** plus `tsc --noEmit` (finds every `.show` reader).
 - [ ] **Step 5: Commit** `refactor: keep notation and tab visibility in personal preferences`
 
 ### Task 10: Composition tabs and per-session memory
-**Dependency:** saving and reopening files (Spec 003); this task keeps sessions in memory.
+**Dependency:** saving and reopening files (Spec 003). Last task of the plan (see Realignment): Step 0 introduces the document context.
+- [ ] **Step 0: Document context.** One `DocContext` object holds what is per document today (song, cursor, undo and redo, `file`, history session, save-session flags, experiments, recovery key). `state.ts`, `savefile.ts`, `history/session.ts`, `recoverysession.ts` and `experiments` read the active one. Tests first: two contexts keep their own history and flags after a swap; a swap never runs a write.
 **Files:** Create `app/src/sessions.ts`, `app/src/sessions.test.ts`; Modify `app/index.html` (`<div id="doctabs" role="tablist">` above `#toolbar`), `app/src/state.ts` (`st` fields swap per session), `app/src/main.ts`, `app/src/style.css`
 **Interfaces:** Produces
 ```ts
@@ -206,12 +217,12 @@ it("closing a dirty tab asks first and does not close", () => {
 it("moveTab reorders without losing state", () => { /* a,b,c -> move a to 2 gives b,c,a */ });
 ```
 - [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test sessions`: module not found.
-- [ ] **Step 3: Implement** the four pure functions; `state.ts` holds `sessions: Workspace` and swaps `st.song`, `st.cur`, undo stacks on `activate`; tab strip shows title, a dot for `dirty`, a sync glyph and a count for `pendingReview` with no repository wording; drag to reorder; middle click and `Ctrl+w` close through `confirmDialog`. Keep the tab component free of window assumptions so a tab can later move to another window.
+- [ ] **Step 3: Implement** the four pure functions; `state.ts` holds `sessions: Workspace` and `activate` makes the context of that tab the active one (not only `st.song`, `st.cur` and the undo stacks); tab strip shows title, a dot for `dirty`, a sync glyph and a count for `pendingReview` with no repository wording; drag to reorder; middle click and `Ctrl+w` close through `confirmDialog` and `closeAndKeep` for the document being closed. Keep the tab component free of window assumptions so a tab can later move to another window.
 - [ ] **Step 4: Run test to verify it passes** then Playwright: open two scores, edit one, confirm the dot on that tab only and that scroll and zoom come back per tab.
 - [ ] **Step 5: Commit** `feat: composition tabs with per-session track, scroll and zoom`
 
 ### Task 11: Sidebar tabs (Track tab), tab order, hints, search results
-**Files:** Modify `app/src/main.ts:TABS,drawSidebar`, `app/src/workspace.ts`, `app/src/dialogs.ts:openSearch`, `app/src/commands.ts` (optional `desc?: string`), `app/src/track.ts` (extract the field list from `trackDialog` into an inline form); Test `app/src/workspace.test.ts`
+**Files:** Modify `app/src/main.ts:TABS,drawSidebar` (ids now `notation`, `song`, `review`; `song` becomes `composition`, stored value migrated in `normalizePrefs`), `app/src/workspace.ts`, `app/src/dialogs.ts:openSearch`, `app/src/commands.ts` (optional `desc?: string`), `app/src/track.ts` (extract the field list from `trackDialog` into an inline form); Test `app/src/workspace.test.ts`
 **Interfaces:** Consumes `Prefs`. Produces (`Prefs` gains `tabOrder: string[]`, `tabHidden: string[]`)
 ```ts
 export const TAB_IDS = ["notation", "track", "composition", "review"] as const;
@@ -232,7 +243,7 @@ it("a hidden selected tab falls back to the first visible one", () => expect(sid
 it("hintTabs flags tabs without switching", () => expect(hintTabs({ hasTempo: true, hasComment: false, hasError: true })).toEqual(["composition", "review"]));
 ```
 - [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `visibleTabs` is not exported.
-- [ ] **Step 3: Implement** the functions; rename the "Brano" tab to Composition and keep its content; the Track tab shows instrument, tuning, capo, MIDI and display (display writes `prefs.trackShow`); `draw` adds a dot to tabs from `hintTabs`; a command `showProperties` ("Mostra proprietà della selezione") opens the matching tab explicitly; search rows show icon (`icon(c)`), name, `desc` and group; `customize` mode lets the user reorder and hide tabs and restores defaults with the existing reset; add a keymap override `prefs.keys: Record<string,string>` read by `keymap` in `main.ts` (conflicts rejected by `bindKey(prefs, id, key): Prefs | { conflict: string }`).
+- [ ] **Step 3: Implement** the functions; rename the "Song/Brano" tab (`tab.song`) to Composition (`tab.composition`, both catalogs) and keep its content; the Review tab keeps the History panel as it is; the Track tab shows instrument, tuning, capo, MIDI and display (display writes `prefs.trackShow`); `draw` adds a dot to tabs from `hintTabs`; a command `showProperties` ("Mostra proprietà della selezione") opens the matching tab explicitly; search rows show icon (`icon(c)`), name, `desc` and group; `customize` mode lets the user reorder and hide tabs and restores defaults with the existing reset; add a keymap override `prefs.keys: Record<string,string>` read by `keymap` in `main.ts` (conflicts rejected by `bindKey(prefs, id, key): Prefs | { conflict: string }`).
 - [ ] **Step 4: Run test to verify it passes** plus Playwright: click a tempo mark, assert the active tab id is unchanged and the Composition tab has a dot.
 - [ ] **Step 5: Commit** `feat: track tab, tab order and explicit show-properties in the sidebar`
 
