@@ -40,9 +40,9 @@
 | Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
 | Toolbar customization, command search | done | `customize.ts`, `dialogs.ts:openSearch` (icon, name, optional `desc`, group), `applyKeys`/`rebindKey` in `commands.ts`, rebinding in `showShortcuts`, tab order and hide in customize mode |
 | Sidebar tabs | done | `main.ts:drawSidebar` uses `visibleTabs`, `sidebarTab`, `hintTabs`; Track tab (`trackpane.ts`), Composition, Review; `showProperties`; `e2e/workspace.mjs` |
-| Bottom overview and transport | partial | collapsible strip, keyboard grip and track reordering done (Task 12: `workspace.ts:resizeOverview`, `overview.ts:stripHtml`, `commands.ts:moveTrack`); transport still has no pause, no MIDI/audio state (Tasks 13 and 14) |
+| Bottom overview and transport | done | collapsible strip, keyboard grip, track reordering (Task 12); pause with kept position and output badge (Task 13: `audio.ts:pause`, `status.ts`) |
 | Cursor distinction | done | `main.ts:view.tint/view.over`, `player.onStop` calls `afterStop(..., false)`; `cursorToPlayback` moves it on request; `e2e/workspace.mjs` |
-| Contextual indicators, status line beat | not started / partial | `statusline` has no beat |
+| Contextual indicators, status line beat | partial | status line with beat done (Task 13: `status.ts:statusParts`); contextual position controls not started (Task 14) |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
 | Independent structure, written/performance multitrack | not started | `Song.bars` is shared; `audio.ts:performance_` is the only expansion |
@@ -285,7 +285,7 @@ export const statusParts: (i: StatusInput) => string[];     // order: track, sec
 export type OutputState = { audio: "ready" | "starting" | "error"; midi: "none" | "ready" | "error"; external: "off" | "connected" | "lost" };
 export const outputLabel: (o: OutputState) => string;
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("statusParts reports beat after measure and drops empty parts", () => {
   expect(statusParts({ track: "Chitarra", section: "", bar: 3, bars: 16, beat: 2, beats: 4, voice: 1, selection: 0 }))
@@ -293,10 +293,11 @@ it("statusParts reports beat after measure and drops empty parts", () => {
 });
 it("outputLabel names the failing path first", () => expect(outputLabel({ audio: "error", midi: "ready", external: "off" })).toMatch(/^Audio/));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test status`: module not found.
-- [ ] **Step 3: Implement** `statusParts` (replaces the inline array in `refreshUi`) and `outputLabel`; transport gains Pause (position kept, next Play resumes there) and an output badge fed by `player`; the external timeline badge is hidden while `external === "off"`. Real-time MIDI recording is not added.
-- [ ] **Step 4: Run test to verify it passes** and `tsc --noEmit`.
-- [ ] **Step 5: Commit** `feat: status line beat, pause and output status in the transport`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test status`: module not found.
+- [x] **Step 3: Implement** `statusParts` (replaces the inline array in `refreshUi`) and `outputLabel`; transport gains Pause (position kept, next Play resumes there) and an output badge fed by `player`; the external timeline badge is hidden while `external === "off"`. Real-time MIDI recording is not added.
+- [x] **Step 4: Run test to verify it passes** and `tsc --noEmit`.
+- [x] **Step 5: Commit** `feat: status line beat, pause and output status in the transport`
+**Evidence (Task 13):** status.test.ts RED (module missing), audio.pause.test.ts RED (`pause` not a function), then green. Mutation checks: 27 mutants over status.ts and the pause and output code in audio.ts, all killed after 3 added tests except one equivalent mutant (ledger). vitest 1453/1453, tsc clean, vite build ok, seven e2e ok. e2e workspace.mjs: the status line shows bar and beat, Audio ready is shown, pause keeps st.play and the cursor stays, the Pause button is pressed, Play resumes, Stop while paused clears the position.
 
 ### Task 14: Contextual position indicators
 **Files:** Create `app/src/indicators.ts`, `app/src/indicators.test.ts`; Modify `app/src/view.ts` and `app/src/render.ts` (draw the cluster at the focused bar), `app/src/main.ts:view.over`

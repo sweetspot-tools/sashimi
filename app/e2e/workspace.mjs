@@ -132,6 +132,28 @@ try {
   const dragged = await names();
   if (!dropline) problems.push("il trascinamento di una traccia non mostra la linea di rilascio");
   if (dragged[1] !== first[0]) problems.push(`il trascinamento non sposta la traccia: ${first} -> ${dragged}`);
+
+  // riga di stato col movimento, pausa che tiene la posizione, stato delle uscite
+  const withNotes = await page.evaluate(() => { const { S, st } = window.sashimi; st.anchor = null; const b = st.song.tracks[0].bars.findIndex(c => c[0]?.some(x => x.notes.length)); S.goTo(0, b); S.refresh(true); return b; });
+  const line = await page.evaluate(() => document.getElementById("statusline").innerText);
+  if (!new RegExp(`Bar ${withNotes + 1} of \\d+`).test(line) || !/Beat \d+ of \d+/.test(line)) problems.push(`riga di stato senza battuta e movimento: ${line}`);
+  if (!/Audio ready/.test(await page.locator("#outstate").innerText())) problems.push("lo stato delle uscite non dice Audio ready");
+  if (await page.locator("#outstate").getAttribute("data-bad") !== "false") problems.push("lo stato delle uscite risulta in errore");
+  await page.evaluate(() => window.sashimi.cmd("play").run());
+  await page.waitForFunction(() => window.sashimi.player.playing && window.sashimi.st.play);
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.sashimi.cmd("pause").run());
+  const paused = await page.evaluate(() => { const { player, st, cmd } = window.sashimi; return { playing: player.playing, paused: player.paused, play: st.play && { ...st.play }, on: cmd("pause").on(), cur: { ...st.cur } }; });
+  if (paused.playing || !paused.paused || !paused.play || paused.play.bar !== paused.paused.bar || !paused.on) problems.push(`pausa: ${JSON.stringify(paused)}`);
+  if (paused.cur.bar !== withNotes) problems.push(`la pausa ha spostato il cursore di scrittura: ${JSON.stringify(paused.cur)}`);
+  if (!(await page.locator("#app [data-cmd=pause]").first().getAttribute("aria-pressed"))?.includes("true")) problems.push("il pulsante Pausa non risulta premuto");
+  await page.evaluate(() => window.sashimi.cmd("play").run());
+  await page.waitForFunction(() => window.sashimi.player.playing);
+  if (await page.evaluate(() => window.sashimi.player.paused !== null)) problems.push("riprendere non toglie la pausa");
+  await page.evaluate(() => window.sashimi.cmd("pause").run());
+  await page.evaluate(() => window.sashimi.player.stop());
+  const stopped = await page.evaluate(() => ({ paused: window.sashimi.player.paused, play: window.sashimi.st.play }));
+  if (stopped.paused !== null || stopped.play !== null) problems.push(`fermare in pausa non azzera la posizione: ${JSON.stringify(stopped)}`);
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

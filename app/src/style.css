@@ -2966,3 +2966,15 @@ dialog.settings select {
   padding: 0 6px;
   margin-left: 4px;
 }
+
+.outstate {
+  margin-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.outstate[data-bad="true"] {
+  color: var(--warn, #c0392b);
+  font-weight: 600;
+}

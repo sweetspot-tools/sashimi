@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { toOccurrences } from "./core/playback";
 import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type BarIds } from "./experiments/anchor";
+import type { OutputState } from "./status";
 import { DRUM_KIT, Note, Q, Song, Track, barTicks, beatTicks } from "./model";
 
 /** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
@@ -45,6 +46,15 @@ export class Player {
   onPosition: (bar: number, tick: number, seconds: number) => void = () => {};
   onStop: () => void = () => {};
   onError: (message: string) => void = () => {};
+  /** Chiamata quando si mette in pausa: la posizione resta in `paused`, e `resume()` riparte da lì. */
+  onPause: () => void = () => {};
+  /** Chiamata quando cambia lo stato delle uscite (`output`). */
+  onOutput: () => void = () => {};
+  /** Dove la musica si è fermata per una pausa; nullo se non è in pausa. */
+  paused: { bar: number; tick: number } | null = null;
+  /** Lo stato delle uscite. Il MIDI e la linea del tempo esterna non esistono ancora: restano `none` e `off`. */
+  output: OutputState = { audio: "ready", midi: "none", external: "off" };
+  private at: { bar: number; tick: number } | null = null;
   /** Il cambio di alternativa in attesa del suo punto sicuro, e perché aspetta. */
   queued: { groupId: string; altId: string; reason: string } | null = null;
   /** Chiamata quando il lettore arriva al punto del cambio: chi la riceve attiva l'alternativa e `song()` ne restituisce la vista. */
@@ -82,7 +92,8 @@ export class Player {
   }
   /** Lascia l'uscita audio agli altri programmi. */
   sleep() { if (!this.playing) { this.ready = ""; engine.sleep(); } }
-  private fail(e: unknown) { this.ready = ""; this.onError(String(e)); }
+  private setAudio(audio: OutputState["audio"]) { if (this.output.audio !== audio) { this.output = { ...this.output, audio }; this.onOutput(); } }
+  private fail(e: unknown) { this.ready = ""; this.setAudio("error"); this.onError(String(e)); }
 
   mix() {
     const tr = this.song().tracks, solo = tr.some(t => t.solo);
@@ -223,6 +234,9 @@ export class Player {
     this.next = Math.max(this.range[0], this.seq.findIndex((o, i) => i >= this.range[0] && o.bar === bar));
     if (tick >= barTicks(song.bars[bar])) tick = 0;
     this.playing = true;
+    this.paused = null;
+    this.at = { bar, tick };
+    this.setAudio("starting");
     let from = tick;
     const ahead = () => {
       // a finestra nascosta i timer rallentano: si programma più in anticipo
@@ -249,6 +263,7 @@ export class Player {
       await engine.wake([...voices.values()]);
       const c = await this.flush();
       if (run !== this.run) return;
+      this.setAudio("ready");
       this.zero = c.zero;
       this.t0 = this.now + c.delay + 0.015 + c.trip / 1000;
     } catch (e) { if (run === this.run) { this.halt(); this.fail(e); this.onStop(); } return; }
@@ -273,7 +288,9 @@ export class Player {
       const s = this.sched[0];
       if (s && now >= s.at) {
         if (now > s.at + s.dur + 0.1) return this.stop();
-        this.onPosition(s.bar, Math.min(s.ticks - 1, ((now - s.at) / s.dur) * s.ticks), s.start + (now - s.at) * this.speed);
+        const tick = Math.min(s.ticks - 1, ((now - s.at) / s.dur) * s.ticks);
+        this.at = { bar: s.bar, tick: Math.floor(tick) };
+        this.onPosition(s.bar, tick, s.start + (now - s.at) * this.speed);
       }
     };
     pump();
@@ -288,9 +305,23 @@ export class Player {
     this.run++;
     this.playing = false;
   }
+  /** Ferma il suono ma tiene la posizione: il prossimo `resume()` riparte da lì. */
+  pause() {
+    if (!this.playing) return;
+    const left = this.pending, at = this.at && { ...this.at };
+    this.halt();
+    if (left) this.onSwitch(left.groupId, left.altId);
+    this.paused = at;
+    this.onPause();
+  }
+  async resume() {
+    if (!this.paused) return;
+    await this.play(this.paused.bar, this.paused.tick);
+  }
   stop() {
     const left = this.pending;
     this.halt();
+    this.paused = null;
     if (left) this.onSwitch(left.groupId, left.altId); // fermo, il cambio in coda è immediato: la Spec lo fa aspettare al più fino all'arresto
     this.onStop();
   }

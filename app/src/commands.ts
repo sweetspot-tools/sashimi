@@ -288,7 +288,9 @@ add("Visualizza",
     } },
 )
 add("Suono",
-  { id: "play", label: "Riproduci / Ferma", text: "▶", key: " ", run: () => { if (player.playing) player.stop(); else void player.play(st.cur.bar, tickAt()).then(() => S.refresh()); }, on: () => player.playing },
+  { id: "play", label: "Riproduci / Ferma", text: "▶", key: " ", run: () => { if (player.playing) player.stop(); else if (player.paused) void player.resume().then(() => S.refresh()); else void player.play(st.cur.bar, tickAt()).then(() => S.refresh()); }, on: () => player.playing },
+  { id: "pause", label: "Pausa / Riprendi", desc: "Ferma la musica dove si trova; riprendere riparte da lì", words: "sospendi continua", off: () => !player.playing && !player.paused, on: () => !!player.paused,
+    run: () => { if (player.playing) player.pause(); else void player.resume().then(() => S.refresh()); } },
   { id: "cursorToPlayback", label: "Porta il cursore dove suona la musica", desc: "Sposta il cursore sul punto che stai ascoltando", off: () => !st.play, words: "posizione riproduzione segui cursore", run: () => {
       const next = afterStop(st.cur, st.play, true, beatAtTick);
       if (next === st.cur) return;

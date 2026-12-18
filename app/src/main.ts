@@ -6,6 +6,7 @@ import { st, prefs } from "./state";
 import { TAB_IDS, afterStop, hintTabs, moveTab, overviewPx, resizeOverview, showOf, sidebarTab, stepOverview, supportsOf, toggleOverview, trackDropIndex, visibleTabs, withTabHidden } from "./workspace";
 import { nearby } from "./nearby";
 import { trackPaneHtml } from "./trackpane";
+import { outputLabel, statusKinds } from "./status";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
 import { confirmDialog, h, message, setSearchIcon } from "./dialogs";
@@ -242,11 +243,11 @@ const drawToolbar = () => {
   $("toolbar").innerHTML = `${left}<span class="grow"></span><span id="edithint" hidden>Clic su un pulsante per mostrarlo o nasconderlo</span><button type="button" data-resettools id="resettools" class="txt" hidden>${t("toolbar.reset")}</button><button type="button" data-cmd="customize" id="endcustom" class="txt" hidden>Fine</button>${right}${right ? '<i class="sep"></i>' : ""}<button type="button" data-cmd="settings" aria-label="Impostazioni" title="${h(tip(cmd("settings")))}">${ico(Settings)}</button><button type="button" class="searchbtn" data-cmd="search" title="${h(tip(cmd("search")))}">${ico(Search)}<span>${t("search.command")}</span><kbd>${keyLabel("Ctrl+k")}</kbd></button>`;
 };
 const drawTransport = () => {
-  $("transport").innerHTML = `<div class="tgroup">${btns("toStart", "prevBar")}<button type="button" data-cmd="play" class="playbtn" id="playbtn"></button>${btns("nextBar", "toEnd")}</div>
+  $("transport").innerHTML = `<div class="tgroup">${btns("toStart", "prevBar")}<button type="button" data-cmd="play" class="playbtn" id="playbtn"></button>${btns("pause", "nextBar", "toEnd")}</div>
   <div class="lcd"><b id="pos"></b><span id="clock"></span><button type="button" data-cmd="ts" id="lts"></button><button type="button" data-cmd="tempo" id="ltempo"></button></div>
   <div class="tgroup">${btns("loop", "metro", "countIn")}</div>
   <label class="speed">${t("toolbar.speed")} <input id="speed" type="range" min="25" max="150" step="5" value="100"><output id="speedv">100%</output></label>
-  <span class="grow"></span><div class="zoom"><button type="button" data-cmd="zoomOut" aria-label="${t("toolbar.zoomOut")}">${lucide(LUCIDE.zoomOut)}</button><button type="button" data-cmd="zoomReset" id="zoomv" title="Zoom 100%"></button><button type="button" data-cmd="zoomIn" aria-label="${t("toolbar.zoomIn")}">${lucide(LUCIDE.zoomIn)}</button></div>`;
+  <span id="outstate" class="outstate" role="status"></span><span class="grow"></span><div class="zoom"><button type="button" data-cmd="zoomOut" aria-label="${t("toolbar.zoomOut")}">${lucide(LUCIDE.zoomOut)}</button><button type="button" data-cmd="zoomReset" id="zoomv" title="Zoom 100%"></button><button type="button" data-cmd="zoomIn" aria-label="${t("toolbar.zoomIn")}">${lucide(LUCIDE.zoomIn)}</button></div>`;
   $("speed").addEventListener("input", e => { player.speed = +(e.target as HTMLInputElement).value / 100; $("speedv").textContent = `${(e.target as HTMLInputElement).value}%`; });
 };
 drawToolbar();
@@ -325,6 +326,9 @@ function drawPlayhead() {
 }
 player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs = seconds; drawPlayhead(); drawClock(); };
 player.onError = message => { st.hint = message; S.refresh(); };
+player.onPause = () => S.refresh(); // la posizione resta in st.play: la testina si vede ferma dove la musica si è fermata
+const drawOutput = () => { $("outstate").dataset.bad = String(player.output.audio === "error" || player.output.midi === "error" || player.output.external === "lost"); put("outstate", h(outputLabel(player.output))); };
+player.onOutput = drawOutput;
 display.of = t => showOf(prefs, t.id, supportsOf(t), t.show); // che cosa si vede di una traccia è una scelta personale
 player.onStop = () => { st.cur = afterStop(st.cur, st.play, false); st.play = null; playBar = -1; S.refresh(); }; // fermare non sposta il cursore di scrittura: lo sposta solo "Porta il cursore dove suona la musica"
 player.plan = switchPlan;
@@ -643,6 +647,7 @@ function refreshUi(doc: boolean) {
   if (awake) player.wake(S.track());
   markOverview($("overview"), st.cur.track, st.cur.bar, player.loop);
   if (shownTrack !== st.cur.track) { shownTrack = st.cur.track; $("overview").querySelector(`[data-track="${shownTrack}"]`)?.scrollIntoView({ block: "nearest" }); }
+  drawOutput();
   put("playbtn", lucide(player.playing ? Square : Play, "solid"));
   $("playbtn").title = tip(cmd("play")); $("playbtn").setAttribute("aria-label", player.playing ? "Ferma" : "Riproduci");
   $("resettools").hidden = !customizing();
@@ -655,8 +660,12 @@ function refreshUi(doc: boolean) {
   const link = linkedImpact(S.snap, st.cur.bar);
   if (st.only) sec = `${sec}, la prossima modifica vale solo ${st.only === "full" ? "per questa occorrenza" : "per questa occorrenza e questa traccia"}`;
   if (link) { const o = sections(S.snap).find(x => st.cur.bar >= x.from && st.cur.bar <= x.to); sec = `${sec}${o ? ` ${o.nth}/${o.count}` : ""}, ogni modifica vale anche per ${link.occurrences === 1 ? "un'altra occorrenza" : `altre ${link.occurrences} occorrenze`}`; }
-  put("statusline", [t.name, sec, `Battuta ${st.cur.bar + 1} di ${st.song.bars.length}`, "\0voci", !fretted(t) ? "" : `Corda ${st.cur.s + 1} (${pitchName(t.strings[st.cur.s])})`, n ? (fretted(t) ? `Tasto ${n.f}, ` : "") + S.noteName(t, t.strings[n.s] + t.capo + n.f) : "", sel ? `${sel} movimenti selezionati` : ""]
-    .filter(Boolean).map(x => x === "\0voci" ? voicesHtml() : `<span>${h(x)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));
+  const voiceNow = st.cur.voice + 1;
+  put("statusline", statusKinds({
+    track: t.name, section: sec, bar: st.cur.bar + 1, bars: st.song.bars.length, beat: st.cur.beat + 1, beats: S.voice().length, voice: voiceNow,
+    string: fretted(t) ? st.cur.s + 1 : undefined, stringName: fretted(t) ? pitchName(t.strings[st.cur.s]) : undefined,
+    fret: n && fretted(t) ? n.f : undefined, noteName: n ? S.noteName(t, t.strings[n.s] + t.capo + n.f) : undefined, selection: sel,
+  }).map(x => x.kind === "voice" ? voicesHtml() : `<span>${h(x.text)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));
   st.hint = "";
 }
 S.onChange(refreshUi);
@@ -752,7 +761,7 @@ document.addEventListener("keydown", e => {
     if (k === "Home" || k === "End") return go(() => { st.anchor = null; st.cur.beat = k === "Home" ? 0 : S.voice().length; S.clamp(); S.refresh(); });
     if (k === "Tab" && document.activeElement === scroller) return go(() => S.moveBar(e.shiftKey ? -1 : 1));
     if (k === "Delete" || k === "Backspace") return go(S.removeNote);
-    if (k === "Escape") return go(() => { if (customizing()) return toggleCustomize(); if (player.playing) player.stop(); st.anchor = null; S.refresh(); });
+    if (k === "Escape") return go(() => { if (customizing()) return toggleCustomize(); if (player.playing || player.paused) player.stop(); st.anchor = null; S.refresh(); });
   }
   const c = keymap().get(name);
   if (c) go(() => { if (enabled(c)) c.run!(); });
