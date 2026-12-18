@@ -1,11 +1,11 @@
 // La cronologia di un documento aperto: le revisioni di questa sessione di lavoro, le proposte ricevute, l'identità della composizione.
-// Per ora vive in memoria e si perde con il documento (la memoria su disco è il Task 16); il prototipo regge senza.
+// Vive in memoria durante il lavoro. Un documento "con cronologia" la porta nel suo file a ogni salvataggio (`persist.ts`); gli altri la perdono alla chiusura.
 import type { Song } from "../model";
 import { Thread } from "./comments";
 import type { Id } from "./ids";
 import { ScorecPackage, buildPackage, fingerprint } from "./package";
 import { Proposal, applyAccepted, openProposal } from "./proposals";
-import { Author, Revision, RevisionLog } from "./revisions";
+import { Author, Revision, RevisionLog, StoredRevision } from "./revisions";
 import { T } from "./strings";
 
 export class Session {
@@ -16,13 +16,22 @@ export class Session {
    * Un file salvato ha la sua (`SourceProfile.identity`, scritta dal contenitore): chi chiama la passa e vale quella.
    */
   identity?: string;
+  /** Il file porta la cronologia: lo è se l'aveva quando si è aperto, o se l'utente l'ha attivata. Mai da sé, e per ora non si toglie. */
+  versioned = false;
   private startedAt?: number;
 
-  /** Si apre un documento: la prima volta il suo stato è la prima versione. Da qui si conta la durata della sessione. */
-  begin(song: Song, author: Author, at: number): void {
+  /**
+   * Si apre un documento: la prima volta il suo stato è la prima versione. Da qui si conta la durata della sessione.
+   * `stored` sono le revisioni lette dal file (anche nessuna, se il file è con cronologia ma vuoto): si rimettono com'erano e il documento è con cronologia.
+   */
+  begin(song: Song, author: Author, at: number, stored?: StoredRevision[]): void {
+    if (stored) { this.log.restore(stored); this.versioned = true; }
     if (!this.log.list().length) this.log.commit(song, "auto", author, at);
     this.startedAt = at;
   }
+
+  /** L'utente chiede di tenere la cronologia nel file: da ora ogni salvataggio la scrive. */
+  enableVersioning(): void { this.versioned = true; }
 
   /** Si chiude bene: se il brano è cambiato nasce una revisione automatica con la durata. Una sessione ne fa al più una. */
   close(song: Song, author: Author, at: number): Revision | null {

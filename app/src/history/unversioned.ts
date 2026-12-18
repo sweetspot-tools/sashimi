@@ -71,5 +71,5 @@ export function purgeDiscussion(song: Song, confirmation: { understandsAuditLoss
   return rest;
 }
 
-/** Si può offrire di attivare il versionamento; non lo si attiva mai da qui. Senza una cronologia che duri, ogni brano lo permette. */
-export const offersVersioning = (_song: Song): boolean => true;
+/** Si può offrire di attivare il versionamento; non lo si attiva mai da qui. Lo si offre finché il file non porta già la sua cronologia. */
+export const offersVersioning = (_song: Song, versioned = false): boolean => !versioned;

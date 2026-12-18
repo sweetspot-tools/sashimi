@@ -176,6 +176,11 @@ fn history_with(objects: &Objects, entry_id: &str, state: &str) -> History {
         author: String::new(),
         at: 0,
         technical: None,
+        description: None,
+        important: false,
+        session_ms: None,
+        email: None,
+        app_id: None,
     });
     h.meta.pack_sha256 = to_hex(&fingerprint(&h.pack));
     h

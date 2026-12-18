@@ -9,6 +9,8 @@ import type { OpaqueBlock } from "./opaque";
 import { SourceProfile, serializeScore } from "./score";
 import { docKey, recovery } from "./recoverysession";
 import { exportSource } from "./experiments/exportSource";
+import { Incoming, droppedBy, incomingOf, sentIds } from "./history/persist";
+import { docHistory } from "./history/session";
 import * as S from "./state";
 import { st } from "./state";
 
@@ -16,11 +18,13 @@ import { st } from "./state";
 export const session: SessionFlags = { lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false };
 export const resetSession = () => Object.assign(session, { lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false });
 
-export interface SavedInfo { path: string; fingerprint: string; identity: string }
+/** `history`: per ogni revisione mandata, l'id con cui il file la tiene, o `null` se l'ha tolta (la finestra di pulizia). */
+export interface SavedInfo { path: string; fingerprint: string; identity: string; history?: (string | null)[] | null }
 /** Ciò che serve dal sistema: scegliere un percorso, scrivere, avvisare. Si sostituisce nei test. */
 export interface SaveIo {
   choosePath(suggested: string): Promise<string | null>;
-  save(a: { path: string; identity: string | null; current: string; expected: string | null; opaque: OpaqueBlock[] }): Promise<SavedInfo>;
+  /** `history`: le revisioni da scrivere nel file, o `null` se il documento non tiene la cronologia. */
+  save(a: { path: string; identity: string | null; current: string; expected: string | null; opaque: OpaqueBlock[]; history: Incoming[] | null }): Promise<SavedInfo>;
   report(title: string, text: string): void;
   /** La finestra delle perdite. */
   review?(r: LossReport): Promise<LossChoice>;
@@ -148,7 +152,10 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
         identity = null; // un nuovo file è un nuovo documento: ha un'identità sua
       }
     }
-    const saved = await sys.save({ path, identity, current, expected, opaque: source.opaque ?? [] });
+    // un documento che tiene la cronologia nel file la scrive insieme alla musica; ciò che si manda si ricorda per sapere che cosa il file ha tolto
+    const dh = docHistory(), history = dh.versioned ? incomingOf(dh.log) : null, sent = history ? sentIds(history) : [];
+    const saved = await sys.save({ path, identity, current, expected, opaque: source.opaque ?? [], history });
+    if (op !== "saveCopy" && saved.history) dh.log.drop(droppedBy(sent, saved.history));
     if (op === "saveCopy") { st.hint = `Copia salvata in «${base(saved.path)}»`; return S.refresh(); }
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };

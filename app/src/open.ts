@@ -12,7 +12,9 @@ import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { player } from "./player";
 import { checkExternal, holdLock, onReload, resetSession, session } from "./savefile";
 import { docKey, recovery, startRecovery } from "./recoverysession";
-import { beginHistory, closeHistory } from "./history/lifecycle";
+import { beginHistory } from "./history/lifecycle";
+import { HistoryIo, closeAndKeep } from "./history/keep";
+import { Exported, storedOf } from "./history/persist";
 
 /** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
 export interface Opened {
@@ -21,13 +23,16 @@ export interface Opened {
   level?: "normal" | "recovery";
   /** Parti rovinate come [traccia, battuta]. */
   damaged?: [number, number][];
+  /** La cronologia che il file porta, se è un `.score` con cronologia: senza, il documento non è versionato. */
+  history?: Exported[] | null;
 }
 
-export function load(o: Opened) {
+export function load(o: Opened, keep?: HistoryIo) {
   const bad = shapeError(o.song);
   if (bad) throw new Error(bad); // prima di toccare il documento che l'utente ha davanti
+  const stored = o.history ? storedOf(o.history) : undefined; // anche questo prima: una cronologia illeggibile non deve lasciare a metà
   void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
-  closeHistory();
+  void closeAndKeep(keep); // la sua cronologia va nel suo file, prima che `st.file` cambi
   if (player.playing) player.stop();
   player.loop = null;
   resetSession();
@@ -43,7 +48,7 @@ export function load(o: Opened) {
   const n = linkTwins(st.song, S.snap);
   if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
   S.markSaved();
-  beginHistory();
+  beginHistory(Date.now(), stored);
   if (isTauri()) void holdLock(o.source);
 }
 
@@ -107,7 +112,7 @@ export function initOpen() {
   // chiudere la finestra con modifiche non salvate chiede conferma, come aprire un altro file
   void getCurrentWindow().onCloseRequested(e => {
     e.preventDefault();
-    const close = () => void (closeHistory(), recovery.closed(docKey())).then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
+    const close = () => void Promise.all([closeAndKeep(), recovery.closed(docKey())]).then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
     guard("Chiudendo Sashimi", "Chiudi lo stesso", close);
   });
   void getCurrentWebview().onDragDropEvent(e => {

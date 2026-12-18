@@ -144,6 +144,75 @@ pub struct Entry {
     /// What a technical revision records (`comment-only`, `review-decision`, `proposal-state`).
     #[serde(default)]
     pub technical: Option<String>,
+    /// What the musician wrote about a named revision.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Marked important by the musician.
+    #[serde(default)]
+    pub important: bool,
+    /// How long the editing session that made the revision lasted, in milliseconds.
+    #[serde(default)]
+    pub session_ms: Option<u64>,
+    /// The author's declared e-mail, if any.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// The id the application gave the revision. Comments point at revisions by it, so it is kept as it was and the application finds
+    /// its revision again after the file is read; the commit id is the document's own.
+    #[serde(default)]
+    pub app_id: Option<String>,
+}
+
+/// Labels written by people are short: longer ones are refused when written and when read.
+pub const MAX_LABEL: usize = 4096;
+pub const MAX_DESCRIPTION: usize = 64 * 1024;
+pub const MAX_APP_ID: usize = 128;
+
+fn labels_ok(e: &Entry) -> bool {
+    e.author.len() <= MAX_LABEL
+        && e.name.as_ref().is_none_or(|n| n.len() <= MAX_LABEL)
+        && e.email.as_ref().is_none_or(|n| n.len() <= MAX_LABEL)
+        && e.description.as_ref().is_none_or(|n| n.len() <= MAX_DESCRIPTION)
+        && e.technical.as_ref().is_none_or(|n| n.len() <= 32)
+        && e.app_id.as_ref().is_none_or(|n| n.len() <= MAX_APP_ID)
+}
+
+/// The labels of a musical revision beyond its kind, name, author and time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Details {
+    pub description: Option<String>,
+    pub important: bool,
+    pub offline_pinned: bool,
+    pub session_ms: Option<u64>,
+    pub email: Option<String>,
+    pub app_id: Option<String>,
+}
+
+/// A revision as the application holds it, to be written into the document. `id` is the application's id for the revision, the one
+/// recorded for it (`Entry::app_id`); a revision without one, or with one the history does not know, is new.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Incoming {
+    pub id: Option<RevisionId>,
+    pub kind: KindName,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub important: bool,
+    pub offline_pinned: bool,
+    pub session_ms: Option<u64>,
+    pub email: Option<String>,
+    pub author: String,
+    pub at: i64,
+    /// The canonical state, as text.
+    pub state: String,
+}
+
+/// A musical revision as the application reads it: what the document remembers, and the state when it is in the local pack.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Exported {
+    #[serde(flatten)]
+    pub entry: Entry,
+    pub state: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,7 +303,7 @@ impl History {
         }
         let ids_ok = meta.entries.iter().all(|e| gitpack::is_id(&e.id) && from_hex(&e.state_hash).is_some())
             && meta.head.iter().chain(meta.boundary.iter()).all(|i| gitpack::is_id(i));
-        if !ids_ok || from_hex(&meta.pack_sha256).is_none() || meta.lineage.len() > 64 {
+        if !ids_ok || !meta.entries.iter().all(labels_ok) || from_hex(&meta.pack_sha256).is_none() || meta.lineage.len() > 64 {
             return Err(BAD.into());
         }
         let h = History { meta, pack };
@@ -304,15 +373,67 @@ impl History {
 
     /// `commit_state` that also records who made the revision and when (`at`, in milliseconds). Technical is not a kind of musical revision.
     pub fn commit_revision(&mut self, state: &str, kind: Kind, name: Option<String>, author: &str, at: i64, secs: u64) -> Result<Option<RevisionId>> {
-        if kind == Kind::Technical {
+        self.commit_detailed(state, kind.into(), name, author, at, Details::default(), secs)
+    }
+
+    /// `commit_revision` with every label the application keeps. A state equal to the head's adds nothing, except for a named revision:
+    /// a milestone the musician asked for on the state the head already holds is a revision of its own.
+    #[allow(clippy::too_many_arguments)]
+    pub fn commit_detailed(&mut self, state: &str, kind: KindName, name: Option<String>, author: &str, at: i64, d: Details, secs: u64) -> Result<Option<RevisionId>> {
+        if kind == KindName::Technical {
             return Err("Una revisione musicale non può essere tecnica.".into());
         }
         let hash = to_hex(&crate::fsio::fingerprint(state.as_bytes()));
-        if self.head().is_some_and(|h| h.state_hash == hash) {
+        if kind != KindName::Named && self.head().is_some_and(|h| h.state_hash == hash) {
             return Ok(None);
         }
-        let entry = Entry { id: String::new(), kind: kind.into(), state_hash: hash, synced: false, offline_pinned: false, local: true, name, category: Category::Musical, author: author.to_owned(), at, technical: None };
+        let entry = Entry {
+            id: String::new(), kind, state_hash: hash, synced: false, offline_pinned: d.offline_pinned, local: true, name, category: Category::Musical, author: author.to_owned(), at,
+            technical: None, description: d.description, important: d.important, session_ms: d.session_ms, email: d.email, app_id: d.app_id,
+        };
         self.append(state, None, entry, secs).map(Some)
+    }
+
+    /// Writes into this history what the application holds. Revisions it already has keep their ids and only their labels may change; the
+    /// others are added after the head, in order. Gives one entry per incoming revision: its id, or `None` when it made nothing because its
+    /// state equals the head's. Nothing changes unless all of it worked.
+    pub fn sync_with(&mut self, incoming: &[Incoming], secs: u64) -> Result<Vec<Option<RevisionId>>> {
+        let mut next = self.clone();
+        let mut out = Vec::with_capacity(incoming.len());
+        for r in incoming {
+            let known = r.id.as_ref().and_then(|id| next.meta.entries.iter().position(|e| e.app_id.as_ref() == Some(id) && e.category == Category::Musical));
+            if let Some(i) = known {
+                let e = &mut next.meta.entries[i];
+                (e.name, e.description, e.important, e.offline_pinned) = (r.name.clone(), r.description.clone(), r.important, r.offline_pinned);
+                if !labels_ok(e) {
+                    return Err("Un'etichetta della cronologia è troppo lunga.".into());
+                }
+                out.push(Some(e.id.clone()));
+                continue;
+            }
+            let d = Details { description: r.description.clone(), important: r.important, offline_pinned: r.offline_pinned, session_ms: r.session_ms, email: r.email.clone(), app_id: r.id.clone() };
+            let made = next.commit_detailed(&r.state, r.kind, r.name.clone(), &r.author, r.at, d, secs)?;
+            if let Some(id) = &made {
+                let e = next.meta.entries.last().expect("a revision was just added");
+                if !labels_ok(e) {
+                    return Err("Un'etichetta della cronologia è troppo lunga.".into());
+                }
+                debug_assert_eq!(&e.id, id);
+            }
+            out.push(made);
+        }
+        *self = next;
+        Ok(out)
+    }
+
+    /// The musical revisions, oldest first, each with its state when the objects are in the local pack.
+    pub fn export(&self) -> Result<Vec<Exported>> {
+        self.meta
+            .entries
+            .iter()
+            .filter(|e| e.category == Category::Musical)
+            .map(|e| Ok(Exported { entry: e.clone(), state: if e.local { Some(self.state_of(&e.id)?) } else { None } }))
+            .collect()
     }
 
     /// Adds a technical revision after the head: the music of the head, unchanged, and `payload` beside it. It is a hidden record of what
@@ -324,6 +445,9 @@ impl History {
         if payload.len() > MAX_TECHNICAL_BYTES {
             return Err("La registrazione tecnica è troppo grande.".into());
         }
+        if author.len() > MAX_LABEL {
+            return Err("Il nome dell'autore è troppo lungo.".into());
+        }
         let state = match self.head() {
             Some(h) => self.state_of(&h.id)?,
             None => String::new(),
@@ -331,6 +455,7 @@ impl History {
         let entry = Entry {
             id: String::new(), kind: KindName::Technical, state_hash: to_hex(&crate::fsio::fingerprint(state.as_bytes())), synced: false, offline_pinned: false, local: true,
             name: None, category: Category::Technical, author: author.to_owned(), at, technical: Some(what.to_owned()),
+            description: None, important: false, session_ms: None, email: None, app_id: None,
         };
         self.append(&state, Some(payload), entry, secs)
     }

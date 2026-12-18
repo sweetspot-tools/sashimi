@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import * as S from "./state";
+import { HistoryIo } from "./history/keep";
+import { Exported } from "./history/persist";
+import { serializeScore } from "./score";
+import { docHistory } from "./history/session";
+import { ensureIds } from "./model";
 import { songOf, bt } from "./fixtures";
 import { load, loadRecovered } from "./open";
 import { runSave, session } from "./savefile";
@@ -86,3 +92,53 @@ describe("a malformed song", () => {
   });
 });
 
+
+describe("load and the history in the file", () => {
+  const native = { ...source, path: "/tmp/h.score", format: "score", version: "1", identity: "doc-h", readOnly: false };
+  const music = () => { const m = songOf([[[[bt(4, "6/0")]]]]); ensureIds(m); return m; };
+  const entry = (n: number, state: string | null, over: Partial<Exported> = {}): Exported => ({
+    id: `git${n}`, kind: "automatic", stateHash: "", synced: false, offlinePinned: false, local: true, name: null, category: "musical", author: "Ada", at: n * 1000,
+    technical: null, description: null, important: false, sessionMs: null, email: null, appId: `app-${n}`, state, ...over,
+  });
+  const fake = (): [HistoryIo, Parameters<HistoryIo["save"]>[0][]] => {
+    const got: Parameters<HistoryIo["save"]>[0][] = [];
+    return [{ save: async a => { got.push(a); return { fingerprint: "ee".repeat(32), history: a.history.map((_, i) => `g${i}`) }; } }, got];
+  };
+
+  it("a file with a history brings it back and the document is versioned", () => {
+    const m = music();
+    load({ name: "h.score", song: m, format: "x", issues: [], source: native, opaque: [], history: [entry(1, serializeScore(m)), entry(2, serializeScore(m), { kind: "named", name: "Gig", appId: "app-2" })] });
+    const dh = docHistory();
+    expect(dh.versioned).toBe(true);
+    expect(dh.log.list().map(r => r.id)).toEqual(["app-2", "app-1"]);
+    expect(dh.log.list()[0].title).toBe("Gig");
+  });
+  it("a file with no history leaves the document unversioned", () => {
+    load({ name: "h.score", song: music(), format: "x", issues: [], source: native, opaque: [] });
+    expect(docHistory().versioned).toBe(false);
+  });
+  it("a history that cannot be read stops the opening before the open document is touched", () => {
+    load({ name: "a.gp5", song: music(), format: "x", issues: [], source, opaque: [] });
+    const before = st.song;
+    expect(() => load({ name: "h.score", song: music(), format: "x", issues: [], source: native, opaque: [], history: [entry(1, "{")] })).toThrow(/cronologia/);
+    expect(st.song).toBe(before);
+  });
+  it("opening another document first writes the history of the one that was open, into its own file", async () => {
+    const m = music(), [io, got] = fake();
+    load({ name: "h.score", song: m, format: "x", issues: [], source: native, opaque: [], history: [entry(1, serializeScore(m))] });
+    S.edit("x", () => { st.song.tracks[0].bars[0][0][0].notes[0].f = 4; }); S.markSaved();
+    load({ name: "a.gp5", song: music(), format: "x", issues: [], source, opaque: [] }, io);
+    await new Promise(r => setTimeout(r));
+    expect(got).toHaveLength(1);
+    expect(got[0].path).toBe("/tmp/h.score");
+    expect(got[0].history).toHaveLength(2);
+    expect(st.file?.source?.path).toBe("/tmp/a.gp5");
+  });
+  it("a document that was not versioned writes nothing when replaced", async () => {
+    const [io, got] = fake();
+    load({ name: "h.score", song: music(), format: "x", issues: [], source: native, opaque: [] });
+    load({ name: "a.gp5", song: music(), format: "x", issues: [], source, opaque: [] }, io);
+    await new Promise(r => setTimeout(r));
+    expect(got).toHaveLength(0);
+  });
+});

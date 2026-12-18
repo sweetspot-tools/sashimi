@@ -5,6 +5,9 @@ import { SaveIo, resetSession, runSave, session } from "./savefile";
 import { SourceProfile } from "./score";
 import * as S from "./state";
 import { st } from "./state";
+import { incomingOf } from "./history/persist";
+import { docHistory, resetHistory } from "./history/session";
+import { prefs } from "./state";
 
 const external: SourceProfile = { path: "/m/a.gp5", format: "gp5", version: "5.10", fingerprint: "11".repeat(32), identity: null, readOnly: true };
 const native: SourceProfile = { path: "/m/b.score", format: "score", version: "1", fingerprint: "22".repeat(32), identity: "doc-1", readOnly: false };
@@ -29,7 +32,7 @@ function open(source: SourceProfile | null) {
 }
 const edit = () => S.edit("x", () => { st.song.tracks[0].bars[0][0][0].notes[0].f++; });
 
-beforeEach(() => resetSession());
+beforeEach(() => { resetSession(); resetHistory(); });
 
 describe("runSave", () => {
   it("a read-only source never gets overwritten: the first Save asks for a target", async () => {
@@ -226,3 +229,63 @@ describe("runSave", () => {
   });
 });
 
+
+describe("runSave and the history of the file", () => {
+  /** a versioned document with two revisions: the first version, and a checkpoint after one edit */
+  const versioned = (source: SourceProfile | null) => {
+    open(source);
+    const dh = docHistory();
+    dh.begin(S.originalNow(), prefs.author, 1000);
+    edit(); dh.checkpoint(S.originalNow(), prefs.author, 2000);
+    dh.enableVersioning();
+    return dh;
+  };
+  it("a document that does not keep its history sends none", async () => {
+    open(native); edit();
+    const [io, c] = fakeIo();
+    await runSave("save", io);
+    expect(c.saved[0].history).toBeNull();
+  });
+  it("a versioned document sends its revisions, oldest first, with the music", async () => {
+    const dh = versioned(native); edit();
+    const [io, c] = fakeIo();
+    await runSave("save", io);
+    expect(c.saved[0].history).toEqual(incomingOf(dh.log));
+    expect(c.saved[0].history).toHaveLength(2);
+  });
+  it("the revisions the file dropped are dropped here too, and a revision made during the write stays", async () => {
+    const dh = versioned(native); edit();
+    const first = dh.log.list()[1].id;
+    const [io] = fakeIo({
+      save: async a => {
+        S.edit("x", () => { st.song.tracks[0].bars[0][0][0].notes[0].f += 5; });
+        dh.checkpoint(S.originalNow(), prefs.author, 3000);
+        return { path: a.path, fingerprint: "33".repeat(32), identity: "doc-1", history: [null, "g2"] };
+      },
+    });
+    await runSave("save", io);
+    const ids = dh.log.list().map(r => r.id);
+    expect(ids).not.toContain(first);
+    expect(ids).toHaveLength(2);
+  });
+  it("Save As sends the whole history to a file of its own, with a new identity", async () => {
+    const dh = versioned(native);
+    const [io, c] = fakeIo();
+    await runSave("saveAs", io);
+    expect(c.saved[0].identity).toBeNull();
+    expect(c.saved[0].history).toEqual(incomingOf(dh.log));
+  });
+  it("a copy carries the history but keeps this document's own log as it was", async () => {
+    const dh = versioned(native);
+    const [io, c] = fakeIo({ save: async a => ({ path: a.path, fingerprint: "33".repeat(32), identity: "copy-id", history: [null, null] }) });
+    await runSave("saveCopy", io);
+    expect(c.chose).toHaveLength(1);
+    expect(dh.log.list()).toHaveLength(2);
+  });
+  it("a failed write leaves the log alone", async () => {
+    const dh = versioned(native); edit();
+    const [io] = fakeIo({ save: async () => { throw "disco pieno"; } });
+    await runSave("save", io);
+    expect(dh.log.list()).toHaveLength(2);
+  });
+});

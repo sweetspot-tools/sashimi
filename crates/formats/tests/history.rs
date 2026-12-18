@@ -186,6 +186,14 @@ fn a_technical_revision_names_what_it_records_in_plain_words() {
 }
 
 #[test]
+fn a_technical_revision_refuses_an_author_that_would_not_read_back() {
+    let mut hist = History::empty(false);
+    assert!(hist.commit_technical("comment-only", &"a".repeat(4097), 1, b"{}", 1).is_err());
+    assert!(hist.commit_technical("comment-only", &"a".repeat(4096), 1, b"{}", 1).is_ok());
+    assert_eq!(hist.entries().len(), 1);
+}
+
+#[test]
 fn verify_refuses_a_technical_entry_whose_payload_object_is_missing() {
     use sashimi_formats::gitpack;
     let mut hist = History::empty(false);

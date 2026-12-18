@@ -9,7 +9,7 @@
 //! Measured: 204,896 bytes in all (184,798 without history, 19,703 for five revisions), save p95 51 ms with git as the measuring tool.
 //! `current.json` stays uncompressed so opening is a direct read; it is most of the file.
 
-use crate::history::{self, History};
+use crate::history::{self, History, Incoming};
 use crate::{MAX_BYTES, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -284,6 +284,50 @@ pub fn save_score(
     opaque: &[OpaqueEntry],
     expected: Option<crate::fsio::Fingerprint>,
 ) -> std::result::Result<Saved, crate::fsio::WriteError> {
+    save_inner(dest, identity, current, opaque, expected, None).map(|(saved, _)| saved)
+}
+
+/// `save_score` for a document that keeps its history: the revisions the application holds are written into the history of the file
+/// (a new document starts one), the four-revision window is applied, and the id of each incoming revision is given back (`None` for one
+/// that made nothing or was dropped by the window) so that the application can follow the file.
+pub fn save_score_versioned(
+    dest: &std::path::Path,
+    identity: Option<&str>,
+    current: &str,
+    opaque: &[OpaqueEntry],
+    expected: Option<crate::fsio::Fingerprint>,
+    incoming: &[Incoming],
+) -> std::result::Result<(Saved, Kept), crate::fsio::WriteError> {
+    save_inner(dest, identity, current, opaque, expected, Some(incoming)).map(|(saved, ids)| (saved, ids.unwrap_or_default()))
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Writes `incoming` into `history` and applies the window; the ids come back as the application knows them.
+fn write_revisions(history: &mut History, incoming: &[Incoming]) -> Result<Kept> {
+    let mut next = history.clone();
+    let ids = next.sync_with(incoming, now_secs())?;
+    next.compact(&history::Window::default(), &[])?;
+    next.verify()?;
+    let kept: HashSet<&String> = next.entries().iter().map(|e| &e.id).collect();
+    let ids = ids.into_iter().map(|i| i.filter(|id| kept.contains(id))).collect();
+    *history = next;
+    Ok(ids)
+}
+
+/// One entry per incoming revision: the git id it was stored under, or `None` when it made nothing or was dropped.
+pub type Kept = Vec<Option<String>>;
+
+fn save_inner(
+    dest: &std::path::Path,
+    identity: Option<&str>,
+    current: &str,
+    opaque: &[OpaqueEntry],
+    expected: Option<crate::fsio::Fingerprint>,
+    incoming: Option<&[Incoming]>,
+) -> std::result::Result<(Saved, Option<Kept>), crate::fsio::WriteError> {
     use crate::fsio::WriteError;
     let id = identity.map(str::to_owned).unwrap_or_else(|| new_identity(&dest.to_string_lossy()));
     // An ordinary save keeps the history of the file it replaces; a history that cannot be read stops the save instead of vanishing.
@@ -293,7 +337,7 @@ pub fn save_score(
     {
         return Err(WriteError::Verify("il file ha una cronologia: non può essere sostituito da un documento senza cronologia. Scegli un altro nome.".into()));
     }
-    let history = match (identity, std::fs::read(dest)) {
+    let mut history = match (identity, std::fs::read(dest)) {
         (Some(_), Ok(old)) if old.len() as u64 <= MAX_BYTES => match unpack(&old) {
             Ok(prev) if prev.id == id => prev.history,
             Ok(_) => None,
@@ -304,7 +348,32 @@ pub fn save_score(
         },
         _ => None,
     };
+    let ids = match incoming {
+        Some(list) => {
+            let h = history.get_or_insert_with(|| History::empty(false));
+            Some(write_revisions(h, list).map_err(WriteError::Verify)?)
+        }
+        None => None,
+    };
     let doc = NativeDoc { id: id.clone(), schema: SCHEMA, current: current.to_owned(), opaque: opaque.to_vec(), extra: BTreeMap::new(), history };
     let fingerprint = write_doc(dest, &doc, expected)?;
-    Ok(Saved { path: dest.to_path_buf(), fingerprint, identity: id })
+    Ok((Saved { path: dest.to_path_buf(), fingerprint, identity: id }, ids))
+}
+
+/// Rewrites the history of an existing `.score` and leaves everything else of it as it is: the music of the file, its identity and what
+/// it keeps besides. It turns versioning on for a file that had none. `expected` guards against a file that changed since it was read.
+pub fn save_history(
+    dest: &std::path::Path,
+    incoming: &[Incoming],
+    expected: Option<crate::fsio::Fingerprint>,
+) -> std::result::Result<(crate::fsio::Fingerprint, Kept), crate::fsio::WriteError> {
+    use crate::fsio::WriteError;
+    let old = std::fs::read(dest).map_err(WriteError::Io)?;
+    if old.len() as u64 > MAX_BYTES {
+        return Err(WriteError::Verify("il file è troppo grande".into()));
+    }
+    let mut doc = unpack(&old).map_err(WriteError::Verify)?;
+    let ids = write_revisions(doc.history.get_or_insert_with(|| History::empty(false)), incoming).map_err(WriteError::Verify)?;
+    let fingerprint = write_doc(dest, &doc, expected)?;
+    Ok((fingerprint, ids))
 }

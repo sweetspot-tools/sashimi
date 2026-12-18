@@ -19,6 +19,8 @@ export interface Revision {
   song: Song;
   sections: string[]; tracks: number[]; bars: [number, number][]; summary: string;
 }
+/** Ciò che il file conserva di una revisione: il resto (genitore, dove, riassunto) si ricava rileggendo la sequenza. */
+export type StoredRevision = Pick<Revision, "id" | "author" | "at" | "kind" | "song"> & Partial<Pick<Revision, "sessionMs" | "title" | "description" | "important" | "synced" | "offlinePinned">>;
 export interface Filter { author?: string; track?: number; section?: string; from?: number; to?: number }
 
 const ranges = (bars: number[]): [number, number][] => {
@@ -26,6 +28,15 @@ const ranges = (bars: number[]): [number, number][] => {
   for (const b of [...new Set(bars)].sort((x, y) => x - y)) { const last = out[out.length - 1]; if (last && b === last[1] + 1) last[1] = b; else out.push([b, b]); }
   return out;
 };
+/** Che cosa cambia rispetto alla testa e dove: serve a chi registra una revisione e a chi rilegge quelle di un file. */
+function derive(head: Revision | undefined, song: Song) {
+  const changes = head ? diffSongs(head.song, song) : [];
+  const where = head
+    ? { sections: [...new Set(changes.map(c => c.section).filter((s): s is string => !!s))], tracks: [...new Set(changes.filter(c => c.track !== undefined).map(c => c.track!))], bars: ranges(changes.filter(c => c.bar >= 0).map(c => c.bar)) }
+    : { sections: [...new Set(song.bars.map(b => b.section).filter((s): s is string => !!s))], tracks: song.tracks.map((_, i) => i), bars: song.bars.length ? [[0, song.bars.length - 1]] as [number, number][] : [] };
+  const state = head && !changes.length ? head.song : song;
+  return { changes, fields: { song: state, ...where, summary: head ? (changes.length ? summarize(changes, song) : "Same as the previous version") : "First version" } };
+}
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** In inglese, per chi legge la cronologia: "3 notes changed in Chorus, Guitar 1, bars 9-12". */
@@ -61,18 +72,50 @@ export class RevisionLog {
    */
   commit(song: Song, kind: RevisionKind, author: Author, at: number, sessionMs?: number): Revision | null {
     const head = this.revs[this.revs.length - 1];
-    const changes = head ? diffSongs(head.song, song) : [];
-    if (head && !changes.length && kind !== "named") return null;
-    const state = head && !changes.length ? head.song : song;
-    const where = head
-      ? { sections: [...new Set(changes.map(c => c.section).filter((s): s is string => !!s))], tracks: [...new Set(changes.filter(c => c.track !== undefined).map(c => c.track!))], bars: ranges(changes.filter(c => c.bar >= 0).map(c => c.bar)) }
-      : { sections: [...new Set(song.bars.map(b => b.section).filter((s): s is string => !!s))], tracks: song.tracks.map((_, i) => i), bars: song.bars.length ? [[0, song.bars.length - 1]] as [number, number][] : [] };
-    const r: Revision = {
-      id: newId(), parent: head?.id ?? null, author, at, ...(sessionMs !== undefined ? { sessionMs } : {}), kind,
-      song: state, ...where, summary: head ? (changes.length ? summarize(changes, song) : "Same as the previous version") : "First version",
-    };
+    const d = derive(head, song);
+    if (head && !d.changes.length && kind !== "named") return null;
+    const r: Revision = { id: newId(), parent: head?.id ?? null, author, at, ...(sessionMs !== undefined ? { sessionMs } : {}), kind, ...d.fields };
     this.revs.push(r);
     return r;
+  }
+
+  /**
+   * Rimette le revisioni lette da un file, dalla più vecchia: ogni genitore, luogo e riassunto si ricava come quando furono fatte.
+   * Solo su una cronologia vuota: ciò che c'è già non si sovrascrive.
+   */
+  restore(items: StoredRevision[]): void {
+    if (this.revs.length) throw new Error("La cronologia non è vuota.");
+    for (const it of items) {
+      const head = this.revs[this.revs.length - 1];
+      const { id, author, at, kind, song, sessionMs, title, description, important, synced, offlinePinned } = it;
+      const d = derive(head, song);
+      this.revs.push({
+        id, parent: head?.id ?? null, author, at, kind, ...d.fields,
+        ...(sessionMs !== undefined ? { sessionMs } : {}), ...(title !== undefined ? { title } : {}), ...(description !== undefined ? { description } : {}),
+        ...(important ? { important: true } : {}), ...(synced ? { synced: true } : {}), ...(offlinePinned ? { offlinePinned: true } : {}),
+      });
+    }
+  }
+
+  /** Il file ha tolto queste revisioni (la finestra di pulizia): spariscono anche qui, mai la testa. Gli id che non si conoscono si ignorano. */
+  drop(ids: Id[]): void {
+    const head = this.revs[this.revs.length - 1];
+    if (!head) return;
+    const gone = new Set(ids);
+    this.remove(new Set(this.revs.filter(r => r.id === head.id || !gone.has(r.id)).map(r => r.id)));
+  }
+
+  /** Tiene solo le revisioni di `stay`, e a chi resta dà per genitore l'antenato più vicino che resta. Restituisce gli id tolti, dalla più vecchia. */
+  private remove(stay: Set<Id>): Id[] {
+    const gone = this.revs.filter(r => !stay.has(r.id)).map(r => r.id);
+    if (!gone.length) return [];
+    const parent = new Map(this.revs.map(r => [r.id, r.parent]));
+    this.revs = this.revs.filter(r => stay.has(r.id)).map(r => {
+      let p = r.parent;
+      while (p !== null && !stay.has(p)) p = parent.get(p) ?? null;
+      return p === r.parent ? r : { ...r, parent: p };
+    });
+    return gone;
   }
 
   private find(id: Id): number {
@@ -111,15 +154,7 @@ export class RevisionLog {
     const stay = new Set<Id>([head.id]);
     for (const r of this.revs) if (r.kind === "named" || r.important || r.offlinePinned || pinned(r) || (hasRemote && !r.synced)) stay.add(r.id);
     this.revs.slice(0, -1).reverse().filter(r => r.kind !== "named" && (r.synced || !hasRemote)).slice(0, keep).forEach(r => stay.add(r.id));
-    const gone = this.revs.filter(r => !stay.has(r.id)).map(r => r.id);
-    if (!gone.length) return [];
-    const parent = new Map(this.revs.map(r => [r.id, r.parent]));
-    this.revs = this.revs.filter(r => stay.has(r.id)).map(r => {
-      let p = r.parent;
-      while (p !== null && !stay.has(p)) p = parent.get(p) ?? null;
-      return p === r.parent ? r : { ...r, parent: p };
-    });
-    return gone;
+    return this.remove(stay);
   }
 
   /**

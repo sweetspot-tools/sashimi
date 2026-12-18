@@ -1,5 +1,6 @@
 use sashimi_audio::{Clock, Engine, Sound, Voice};
 use sashimi_changes::package::{Limits, Package};
+use sashimi_formats::history::Incoming;
 use sashimi_formats::native::{NativeDoc, OpaqueEntry};
 use sashimi_formats::recovery::{self, Policy, Ring};
 use sashimi_formats::{Loaded, MAX_BYTES, fsio, lock, profile};
@@ -87,32 +88,64 @@ struct SavedFile {
     /// sha256 of the bytes now on disk, in hexadecimal.
     fingerprint: String,
     identity: String,
+    /// For a document that keeps its history: the id the file gave to each revision that was sent, in the same order, `None` for one that was dropped.
+    history: Option<Vec<Option<String>>>,
 }
 
 /// Writes the native document. The previous file stays intact on any failure.
 /// Writes a document in `format`. Native `.score` is the only writer so far; the external writers of plan 008 register here
 /// through `sashimi_formats::transaction::Writer`, which gives each of them the same verified, fingerprint-checked write.
 #[tauri::command(async)]
-fn save_document(format: String, path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>) -> Result<SavedFile, String> {
+fn save_document(format: String, path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>, history: Option<Vec<Incoming>>) -> Result<SavedFile, String> {
     match format.as_str() {
-        "score" => save_score(path, identity, current, expected, opaque),
+        "score" => save_score(path, identity, current, expected, opaque, history),
         other => Err(format!("Non c'è ancora uno scrittore per il formato «{other}».")),
     }
 }
 
-/// `expected` is the fingerprint last seen for the destination; a file changed since then is never overwritten.
-fn save_score(path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>) -> Result<SavedFile, String> {
-    let expected = match expected.as_deref() {
-        // a name that gained its extension after the chooser confirmed it: an existing file of that name is not replaced
-        Some("absent") if path.exists() => return Err("Esiste già un file con questo nome: scegline un altro.".into()),
-        Some("absent") | None => None,
-        Some(text) => Some(fsio::from_hex(text).ok_or("L'impronta del file non è valida.")?),
-    };
-    let saved = sashimi_formats::native::save_score(&path, identity.as_deref(), &current, &opaque, expected).map_err(|e| match e {
+/// The message for a write that did not happen: the previous file is never touched.
+fn write_failed(e: fsio::WriteError) -> String {
+    match e {
         fsio::WriteError::DestinationChanged => "Il file è cambiato dopo l'ultima lettura: non è stato sovrascritto.".to_string(),
         other => format!("Non riesco a salvare: {other}. Il file precedente non è stato toccato."),
-    })?;
-    Ok(SavedFile { path: saved.path.to_string_lossy().into_owned(), fingerprint: fsio::to_hex(&saved.fingerprint), identity: saved.identity })
+    }
+}
+
+/// `expected` is the fingerprint last seen for the destination; a file changed since then is never overwritten.
+fn expected_of(path: &Path, expected: Option<String>) -> Result<Option<fsio::Fingerprint>, String> {
+    match expected.as_deref() {
+        // a name that gained its extension after the chooser confirmed it: an existing file of that name is not replaced
+        Some("absent") if path.exists() => Err("Esiste già un file con questo nome: scegline un altro.".into()),
+        Some("absent") | None => Ok(None),
+        Some(text) => fsio::from_hex(text).map(Some).ok_or_else(|| "L'impronta del file non è valida.".to_string()),
+    }
+}
+
+fn save_score(path: PathBuf, identity: Option<String>, current: String, expected: Option<String>, opaque: Vec<OpaqueEntry>, history: Option<Vec<Incoming>>) -> Result<SavedFile, String> {
+    let expected = expected_of(&path, expected)?;
+    let (saved, ids) = match history {
+        Some(revisions) => {
+            let (saved, ids) = sashimi_formats::native::save_score_versioned(&path, identity.as_deref(), &current, &opaque, expected, &revisions).map_err(write_failed)?;
+            (saved, Some(ids))
+        }
+        None => (sashimi_formats::native::save_score(&path, identity.as_deref(), &current, &opaque, expected).map_err(write_failed)?, None),
+    };
+    Ok(SavedFile { path: saved.path.to_string_lossy().into_owned(), fingerprint: fsio::to_hex(&saved.fingerprint), identity: saved.identity, history: ids })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistorySaved {
+    fingerprint: String,
+    history: Vec<Option<String>>,
+}
+
+/// Writes only the history of a `.score` that is already on disk: the music of the file is not touched. `expected` is the fingerprint last seen.
+#[tauri::command(async)]
+fn save_history(path: PathBuf, expected: Option<String>, history: Vec<Incoming>) -> Result<HistorySaved, String> {
+    let expected = expected_of(&path, expected)?;
+    let (fingerprint, ids) = sashimi_formats::native::save_history(&path, &history, expected).map_err(write_failed)?;
+    Ok(HistorySaved { fingerprint: fsio::to_hex(&fingerprint), history: ids })
 }
 
 /// Shows the system "save as" chooser; `None` when it is cancelled.
@@ -395,7 +428,7 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

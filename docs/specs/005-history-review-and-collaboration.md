@@ -355,3 +355,15 @@ technical revisions in between. Every commit is built on a copy, checked, and on
 document as it was. What may be pruned is decided by the retention rule of Spec 003 (`retained`) with the protected revisions (unpushed,
 pending proposals, unresolved conflicts, named without a remote, merge bases) added to the kept set. The chain is one line: the separate
 reference for technical commits that the remote needs belongs to Task 17.
+
+## The history in the file, in the prototype
+
+A `.score` is versioned when it carries a history (`history/meta.json` and `history/pack`). Opening such a file brings the history back; a file
+without one is unversioned, and the History tab offers "Keep the history of this composition" with a plain warning that the names and e-mail
+of the authors travel with the file. That choice is the only way a document becomes versioned: nothing turns it on by itself, and for now it
+cannot be turned off. Every Save of a versioned document sends the revisions of the session with the music. The container adds the new ones,
+updates names and flags of the known ones, and applies the four-revision window of Spec 003; the app drops the revisions the file did not
+keep. The application keeps its own revision id in the entry, so a comment anchored to a revision stays anchored. A history-only write
+(clean close, replacing the document, naming a version) leaves the music, the identity and the lock of the file as they were. With unsaved
+edits a close writes the history as it was, so work the user chose to discard never enters it. Save As and Save a Copy write the whole
+history into the new file, which has its own identity. Revisions whose content lives only on a remote are not shown yet.

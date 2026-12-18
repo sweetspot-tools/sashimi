@@ -226,3 +226,66 @@ describe("summarize", () => {
 describe("author preference", () => {
   it("defaults to a plain name", () => expect(prefs.author.name).toBe("Me"));
 });
+
+describe("RevisionLog.restore", () => {
+  const built = () => {
+    const log = new RevisionLog(), s = make();
+    log.commit(s, "auto", me, 1000);
+    log.commit(fret(s, 5, 9), "auto", ann, 2000, 4500);
+    const r = log.commit(fret(s, 5, 9, 1), "named", me, 3000)!;
+    log.rename(r.id, "Before the gig", "Final take"); log.markImportant(r.id, true); log.markSynced(r.id);
+    return log;
+  };
+  const items = (log: RevisionLog) => log.list().reverse().map(r => ({ id: r.id, author: r.author, at: r.at, kind: r.kind, song: r.song, sessionMs: r.sessionMs, title: r.title, description: r.description, important: r.important, synced: r.synced, offlinePinned: r.offlinePinned }));
+
+  it("rebuilds the same revisions as the commits that made them: parents, places and summaries", () => {
+    const a = built(), b = new RevisionLog();
+    b.restore(items(a));
+    expect(b.list()).toEqual(a.list());
+  });
+  it("keeps names, descriptions, flags and the session length", () => {
+    const b = new RevisionLog();
+    b.restore([{ ...items(built())[0], offlinePinned: true, sessionMs: 77 }]);
+    const r = b.list()[0];
+    expect(r.offlinePinned).toBe(true); expect(r.sessionMs).toBe(77); expect(r.parent).toBeNull(); expect(r.summary).toBe("First version");
+  });
+  it("a named revision on an unchanged state is restored sharing the picture of the one before it", () => {
+    const log = new RevisionLog(), s = make();
+    log.commit(s, "auto", me, 1000);
+    log.commit(s, "named", me, 2000);
+    const b = new RevisionLog();
+    b.restore(items(log));
+    const [top, first] = b.list();
+    expect(top.summary).toBe("Same as the previous version"); expect(top.song).toBe(first.song); expect(top.parent).toBe(first.id);
+  });
+  it("a log that already has revisions is not overwritten", () => {
+    const a = built();
+    expect(() => a.restore(items(built()))).toThrow(/non è vuota/);
+    expect(a.list()).toHaveLength(3);
+  });
+  it("commits go on after the restored ones", () => {
+    const a = built(), b = new RevisionLog();
+    b.restore(items(a));
+    const next = b.commit(fret(make(), 2, 3), "auto", me, 4000)!;
+    expect(next.parent).toBe(a.list()[0].id);
+  });
+});
+
+describe("RevisionLog.drop", () => {
+  const three = () => {
+    const log = new RevisionLog(), s = make();
+    const a = log.commit(s, "auto", me, 1000)!, b = log.commit(fret(s, 1, 2), "auto", me, 2000)!, c = log.commit(fret(s, 2, 3), "auto", me, 3000)!;
+    return { log, a, b, c };
+  };
+  it("removes the named revisions and hands the parent to the nearest one that stays", () => {
+    const { log, a, b, c } = three();
+    log.drop([b.id]);
+    expect(log.list().map(r => r.id)).toEqual([c.id, a.id]);
+    expect(log.list()[0].parent).toBe(a.id);
+  });
+  it("never removes the head, and ignores ids it does not know", () => {
+    const { log, c } = three();
+    log.drop([c.id, "nope"]);
+    expect(log.list()).toHaveLength(3);
+  });
+});

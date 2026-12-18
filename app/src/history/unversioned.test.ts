@@ -205,6 +205,10 @@ describe("versioning", () => {
     expect(offersVersioning(a)).toBe(true);
     expect(JSON.stringify(a)).toBe(before);
   });
+  it("is not offered again once the composition keeps its history", () => {
+    expect(offersVersioning(make(), true)).toBe(false);
+    expect(offersVersioning(make(), false)).toBe(true);
+  });
   it("restoring a historical revision is unavailable: there is no earlier state to plan from", () => {
     const a = make();
     const plan = planRevert(a, clone(a), { kind: "composition" });

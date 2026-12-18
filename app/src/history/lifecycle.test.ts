@@ -19,6 +19,18 @@ const fret = (f: number, bar = 0) => S.edit("nota", () => { st.song.tracks[0].ba
 beforeEach(() => { messages.length = 0; resetHistory(); open(); });
 
 describe("document lifecycle", () => {
+  it("opening a file with a stored history brings it back and the document is versioned", () => {
+    beginHistory(1000);
+    const first = docHistory().log.list()[0];
+    resetHistory();
+    beginHistory(2000, [{ id: first.id, author: first.author, at: first.at, kind: first.kind, song: first.song }]);
+    expect(docHistory().versioned).toBe(true);
+    expect(docHistory().log.list().map(r => r.id)).toEqual([first.id]);
+  });
+  it("opening a file without one leaves the document unversioned", () => {
+    beginHistory(1000);
+    expect(docHistory().versioned).toBe(false);
+  });
   it("opening records the state as the first version, with the author of the preferences", () => {
     beginHistory(1000);
     const list = docHistory().log.list();

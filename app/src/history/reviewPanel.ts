@@ -15,7 +15,8 @@ import { addComment, editOwn, purgeAll, removeOwn, replyIn, setThreadState } fro
 import { ScorecPackage, fingerprint } from "./package";
 import { Proposal, buildReply, closeProposal, decide, groupsOf, isPreviewed, previewAccepted } from "./proposals";
 import { appRecovery } from "./appRecovery";
-import { applyUnversioned, discussionAudit } from "./unversioned";
+import { applyUnversioned, discussionAudit, offersVersioning } from "./unversioned";
+import { persistHistory } from "./keep";
 import { Filter, summarize } from "./revisions";
 import { RevertPlan, commitRevert, planRevert } from "./revert";
 import { docHistory } from "./session";
@@ -67,7 +68,28 @@ function historyHtml(): string {
     <small>${h(r.author)} · ${h(r.date)}${r.duration ? ` · ${h(r.duration)}` : ""}</small>
     ${r.title ? `<small>${h(r.summary)}</small>` : ""}${r.description ? `<p>${h(r.description)}</p>` : ""}
     <div class="rv-actions"><button type="button" data-rv="compare-rev" data-id="${h(r.id)}">${h(T.compare)}</button><button type="button" data-rv="return" data-id="${h(r.id)}" title="${h(T.returnToVersion)}">Torna qui</button></div></li>`).join("")}</ol>` : `<p>${h(T.noVersions)}</p>`;
-  return `${nowHtml()}<section class="card"><h3>Versioni</h3>${bar}${list}<div class="rv-actions"><button type="button" data-rv="send">${h(T.sendChanges)}</button></div><p class="note">${h(T.unversioned)}</p></section>`;
+  return `${nowHtml()}<section class="card"><h3>Versioni</h3>${bar}${list}<div class="rv-actions"><button type="button" data-rv="send">${h(T.sendChanges)}</button></div>${keepHtml()}</section>`;
+}
+
+/** Sotto le versioni: o si dice che la cronologia è nel file, o si offre di tenerla lì. Non si attiva mai da sola. */
+function keepHtml(): string {
+  const dh = docHistory();
+  if (dh.versioned) return `<p class="note">${h(T.historyKept)}</p>`;
+  return `<p class="note">${h(T.unversioned)}</p>${offersVersioning(st.song, dh.versioned) ? `<div class="rv-actions"><button type="button" data-rv="versioning-on">${h(T.keepHistory)}</button></div>` : ""}`;
+}
+
+/** La cronologia si scrive nel file senza aspettare il salvataggio; se non riesce lo si dice, la cronologia resta in memoria e il prossimo salvataggio ci riprova. */
+async function writeHistory(): Promise<void> {
+  try { await persistHistory(); } catch (e) { message(T.history, fmt(T.historyNotWritten, { why: String(e) })); }
+}
+
+function keepHistory() {
+  confirmDialog(T.keepHistory, T.keepHistoryExplain, T.keepHistoryOk, () => {
+    docHistory().enableVersioning();
+    st.hint = T.historyKept;
+    redraw();
+    void writeHistory();
+  });
 }
 
 const where = (g: { section?: string; track?: number; bars: [number, number] }, song: Song) =>
@@ -202,6 +224,7 @@ function nameVersion() {
     docHistory().name(S.originalNow(), title, prefs.author, now(), { important: v.important === "yes" });
     st.hint = T.versionNamed;
     redraw();
+    if (docHistory().versioned) void writeHistory();
   }, T.nameVersion);
 }
 
@@ -255,6 +278,7 @@ export function reviewClick(e: Event): boolean {
   switch (el.dataset.rv) {
     case "sub": ui.sub = el.dataset.sub as Sub; return redraw(), true;
     case "name": return nameVersion(), true;
+    case "versioning-on": return keepHistory(), true;
     case "send": return void (async () => { const o = sendPackage(); if ("error" in o) message(T.sendChanges, o.error); else await savePackage(o.pkg, `${st.song.title || "score"}.scorec`); redraw(); })(), true;
     case "compare-rev": { const rev = docHistory().log.list().find(r => r.id === id); if (rev) openCompare(rev.song, S.originalNow(), [rev.title ?? new Date(rev.at).toISOString().slice(0, 10), T.after]); return true; }
     case "return": return returnTo(id), true;

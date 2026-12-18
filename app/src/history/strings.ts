@@ -16,6 +16,7 @@ const KEYS = {
   refused: "history.refused", replySaved: "history.replySaved",
   threadOpen: "history.threadOpen", threadResolved: "history.threadResolved", threadReopened: "history.threadReopened",
   unversioned: "history.unversioned", fromDisk: "history.fromDisk",
+  keepHistory: "history.keepHistory", keepHistoryExplain: "history.keepHistoryExplain", keepHistoryOk: "history.keepHistoryOk", historyKept: "history.historyKept", historyNotWritten: "history.historyNotWritten",
   nothingToSend: "history.nothingToSend", otherComposition: "history.otherComposition", alreadyOpen: "history.alreadyOpen",
   nothingAccepted: "history.nothingAccepted", appOnly: "history.appOnly", alsoNeeded: "history.alsoNeeded", undoLabelApply: "history.undoLabelApply", undoLabelReturn: "history.undoLabelReturn",
   closeAlternative: "history.closeAlternative", discussions: "history.discussions", versionNamed: "history.versionNamed", since: "history.since",

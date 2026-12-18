@@ -218,3 +218,37 @@ describe("Session receiving", () => {
     expect(isDone(o.proposal)).toBe(true);
   });
 });
+
+describe("Session versioning", () => {
+  it("a session starts unversioned and turning it on is explicit", () => {
+    const s = new Session();
+    s.begin(make(), bea, 1000);
+    expect(s.versioned).toBe(false);
+    s.enableVersioning();
+    expect(s.versioned).toBe(true);
+  });
+  it("opening a file that has a history restores it, keeps it as it was and makes the session versioned", () => {
+    const a = make(), b = edit(a, 2, 9), src = new RevisionLog();
+    src.commit(a, "auto", ada, 1000); src.commit(b, "auto", bea, 2000);
+    const stored = src.list().reverse().map(r => ({ id: r.id, author: r.author, at: r.at, kind: r.kind, song: r.song }));
+    const s = new Session();
+    s.begin(b, bea, 5000, stored);
+    expect(s.versioned).toBe(true);
+    expect(s.log.list().map(r => r.id)).toEqual(src.list().map(r => r.id));
+  });
+  it("a file whose history is empty is versioned and starts with its first version", () => {
+    const s = new Session();
+    s.begin(make(), bea, 1000, []);
+    expect(s.versioned).toBe(true);
+    expect(s.log.list()).toHaveLength(1);
+  });
+  it("closing after a restore adds the session as a new revision on top of the stored ones", () => {
+    const a = make(), src = new RevisionLog();
+    src.commit(a, "auto", ada, 1000);
+    const s = new Session();
+    s.begin(a, bea, 5000, src.list().map(r => ({ id: r.id, author: r.author, at: r.at, kind: r.kind, song: r.song })));
+    const r = s.close(edit(a, 1, 4), bea, 5000 + 60_000);
+    expect(r).toMatchObject({ kind: "auto", sessionMs: 60_000 });
+    expect(s.log.list()).toHaveLength(2);
+  });
+});
