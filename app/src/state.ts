@@ -12,32 +12,17 @@ import { route } from "./experiments/route";
 import { summary } from "./experiments/scope";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
-import type { Author } from "./history/revisions";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
-import { getLocalePref, type LocalePref } from "./i18n";
+import { type Prefs, normalizePrefs } from "./workspace";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][] }
 export interface Cursor { track: number; bar: number; voice: number; beat: number; s: number }
-export const prefs = {
-  profile: "sidebar" as "sidebar" | "horizontal",
-  tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track" as "track" | "score",
-  theme: "auto" as "auto" | "light" | "dark", panel: "none" as "none" | "instrument" | "keyboard" | "roll", overview: 172, overviewOpen: true,
-  layout: "wide" as "wide" | "page",
-  /** Dopo aver scritto un tasto il cursore resta ("stay") o passa al movimento seguente ("next"). */
-  entryStep: "stay" as "stay" | "next",
-  /** Le voci che non si stanno scrivendo si vedono sfumate in grigio (come in Guitar Pro); spento le mostra tutte uguali. */
-  dimVoices: true,
-  // strumenti: preferiti, nascosti, gruppi chiusi, righe di gruppi e pulsanti spostati dall'utente
-  /** Pulsanti nascosti dalla barra principale. */
-  topHidden: [] as string[],
-  pinned: [] as string[], hidden: [] as string[], closed: [] as string[], rows: [] as string[][], tools: {} as Record<string, string[]>,
-  /** "system" segue la lingua del sistema: è il valore iniziale alla prima installazione. */
-  locale: getLocalePref() as LocalePref,
-  /** Chi firma le revisioni e i commenti di questo documento. */
-  author: { name: "Me" } as Author,
-};
-try { Object.assign(prefs, JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}")); } catch { /* preferenze illeggibili: valori iniziali */ }
+function storedPrefs(): unknown {
+  try { return JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}"); } catch { return {}; /* preferenze illeggibili: valori iniziali */ }
+}
+/** Un solo oggetto, letto e scritto da chi serve; ciò che si legge dal disco passa prima da `normalizePrefs`. */
+export const prefs: Prefs = normalizePrefs(storedPrefs());
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
 
 /** Le battute strutturali scelte e la selezione esatta che le mostra: se la selezione cambia, il livello strutturale decade. */

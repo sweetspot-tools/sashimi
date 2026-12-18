@@ -2,6 +2,7 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
+import { afterStop, applyProfile, beatAt } from "./workspace";
 import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
 import { trackDialog } from "./track";
@@ -237,8 +238,8 @@ add("Visualizza",
   { id: "customize", label: "Modifica strumenti", run: toggleCustomize, on: customizing, words: "personalizza preferiti nascondi sposta pulsanti barra" },
   { id: "layWide", label: "Vista a tutto spazio", run: pref(() => (prefs.layout = "wide")), on: () => prefs.layout === "wide", words: "larga estesa schermo" },
   { id: "layPage", label: "Vista pagina", run: pref(() => (prefs.layout = "page")), on: () => prefs.layout === "page", words: "foglio carta stampa" },
-  { id: "profSide", label: "Profilo laterale", run: pref(() => { prefs.profile = "sidebar"; prefs.sidebarOpen = true; }), on: () => prefs.profile === "sidebar" },
-  { id: "profTop", label: "Profilo orizzontale", run: pref(() => { prefs.profile = "horizontal"; prefs.sidebarOpen = false; }), on: () => prefs.profile === "horizontal" },
+  { id: "profSide", label: "Profilo laterale", run: pref(() => { Object.assign(prefs, applyProfile(prefs, "sidebar")); }), on: () => prefs.profile === "sidebar" },
+  { id: "profTop", label: "Profilo orizzontale", run: pref(() => { Object.assign(prefs, applyProfile(prefs, "horizontal")); }), on: () => prefs.profile === "horizontal" },
   { id: "themeAuto", label: "Tema del sistema", run: pref(() => (prefs.theme = "auto")), on: () => prefs.theme === "auto" },
   { id: "themeLight", label: "Tema chiaro", run: pref(() => (prefs.theme = "light")), on: () => prefs.theme === "light" },
   { id: "themeDark", label: "Tema scuro", run: pref(() => (prefs.theme = "dark")), on: () => prefs.theme === "dark" },
@@ -248,8 +249,14 @@ add("Visualizza",
 );
 const tickAt = () => S.voice().slice(0, st.cur.beat).reduce((a, b) => a + (80640 / b.d) * (b.dots === 1 ? 1.5 : b.dots === 2 ? 1.75 : 1) * (b.tup ? b.tup[1] / b.tup[0] : 1), 0);
 const flag = (k: "metronome" | "countIn") => () => { player[k] = !player[k]; S.refresh(); };
+const beatAtTick = (bar: number, tick: number) => beatAt(st.song.tracks[st.cur.track]?.bars[bar]?.[st.cur.voice] ?? [], tick);
 add("Suono",
   { id: "play", label: "Riproduci / Ferma", text: "▶", key: " ", run: () => { if (player.playing) player.stop(); else void player.play(st.cur.bar, tickAt()).then(() => S.refresh()); }, on: () => player.playing },
+  { id: "cursorToPlayback", label: "Porta il cursore dove suona la musica", off: () => !st.play, words: "posizione riproduzione segui cursore", run: () => {
+      const next = afterStop(st.cur, st.play, true, beatAtTick);
+      if (next === st.cur) return;
+      Object.assign(st.cur, next); st.anchor = null; S.follow(); S.refresh(true);
+    } },
   { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => void player.play(0, 0).then(() => S.refresh()) },
   { id: "toStart", label: "Vai all'inizio", text: "⏮", key: "Ctrl+Home", run: () => S.moveBar(-1e6) },
   { id: "prevBar", label: "Battuta precedente", text: "◀", key: "Ctrl+ArrowLeft", run: () => S.moveBar(-1) },

@@ -34,14 +34,14 @@
 ## Status
 | Requirement area | State | Evidence |
 | --- | --- | --- |
-| Profiles over one command system | done (untested) | `main.ts:drawTopPalette`, `drawSidebar`; commands `profSide`/`profTop` in `commands.ts` |
+| Profiles over one command system | done, `applyProfile` pinned by tests and `e2e/workspace.mjs` | `main.ts:drawTopPalette`, `drawSidebar`; commands `profSide`/`profTop` in `commands.ts` |
 | Active track / Full score, notation/tab display | done, display stored in document | `prefs.view`; `commands.ts:showAs` writes `Track.show` (a document field, spec says personal) |
 | Continuous score, reflow, zoom, stable focus | done except fixed bars per system | `view.ts:update` (keeps `topBar()` on resize), `render.ts:breakSystems`, `zoomIn/zoomOut` |
 | Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
 | Toolbar customization, command search | partial | `customize.ts`, `dialogs.ts:openSearch`; no sidebar tab order, no configurable shortcuts |
 | Sidebar tabs | partial | `main.ts:TABS` has `notation`, `song` (shown as Song/Brano) and `review` (hosts the history, proposals and comments of Plan 005); no Track tab |
 | Bottom overview and transport | partial | `main.ts:overview-grip`, `overview.ts`; no thin strip, no pause, no MIDI/audio state |
-| Cursor distinction | done (untested) | `main.ts:view.tint/view.over`, `player.onStop` leaves `st.cur` alone |
+| Cursor distinction | done | `main.ts:view.tint/view.over`, `player.onStop` calls `afterStop(..., false)`; `cursorToPlayback` moves it on request; `e2e/workspace.mjs` |
 | Contextual indicators, status line beat | not started / partial | `statusline` has no beat |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
@@ -138,7 +138,7 @@ export const normalizePrefs: (raw: unknown) => Prefs;   // unknown keys dropped,
 export const applyProfile: (p: Prefs, profile: Profile) => Prefs;  // only profile and sidebarOpen may change
 export const afterStop: (editing: Cursor, playing: { bar: number; tick: number } | null, transfer: boolean) => Cursor;
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("applyProfile changes only profile and sidebarOpen", () => {
   const p = { ...DEFAULT_PREFS, zoom: 130, view: "score" as const, tab: "review", overview: 200, pinned: ["tie"] };
@@ -156,10 +156,12 @@ it("normalizePrefs clamps and falls back", () => {
   expect(normalizePrefs("garbage")).toEqual(DEFAULT_PREFS);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace` fails: module `./workspace` not found.
-- [ ] **Step 3: Implement** the three functions above in `app/src/workspace.ts`; `state.ts` fills the existing `prefs` object with `Object.assign(prefs, normalizePrefs(JSON.parse(localStorage...)))`, so modules that import `prefs` keep one object; "transfer to playback" gets a command `cursorToPlayback` (no key) in `commands.ts`, group "Suono". `afterStop` is the rule `player.onStop` in `main.ts` already follows (it leaves `st.cur` alone); `onStop` calls it with `transfer` false so the behavior stays pinned.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test workspace`; then `pnpm --dir app exec tsc --noEmit`.
-- [ ] **Step 5: Commit** `git add app/src/workspace.ts app/src/workspace.test.ts app/src/state.ts app/src/commands.ts app/src/main.ts` and `refactor: extract pure workspace helpers for profile switch and playback focus`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace` fails: module `./workspace` not found.
+- [x] **Step 3: Implement** the three functions above in `app/src/workspace.ts`; `state.ts` fills the existing `prefs` object with `Object.assign(prefs, normalizePrefs(JSON.parse(localStorage...)))`, so modules that import `prefs` keep one object; "transfer to playback" gets a command `cursorToPlayback` (no key) in `commands.ts`, group "Suono". `afterStop` is the rule `player.onStop` in `main.ts` already follows (it leaves `st.cur` alone); `onStop` calls it with `transfer` false so the behavior stays pinned.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test workspace`; then `pnpm --dir app exec tsc --noEmit`.
+- [x] **Step 5: Commit** `git add app/src/workspace.ts app/src/workspace.test.ts app/src/state.ts app/src/commands.ts app/src/main.ts` and `refactor: extract pure workspace helpers for profile switch and playback focus`
+**Evidence:** `app/src/workspace.ts` (`DEFAULT_PREFS`, `normalizePrefs`, `applyProfile`, `afterStop`, `beatAt`), `app/src/workspace.test.ts` (22 tests, 20 mutants killed), `app/src/state.ts:prefs` built by `normalizePrefs`, `commands.ts` ids `profSide`, `profTop` and the new `cursorToPlayback`, `main.ts:player.onStop`, `app/e2e/workspace.mjs`.
+Differences from the brief: `Prefs` lists every real field (`entryStep`, `dimVoices`, `topHidden`, `locale`, `author`), `afterStop` takes an optional `beatAt` callback so a transfer lands on the beat and not only on the bar, and `beatAt` is a pure helper of its own.
 
 ### Task 9: Per-track editing visibility is personal state
 **Files:** Modify `app/src/model.ts` (new optional `Track.supports?: Show[]`; `Track.show` stays, read only as the initial personal choice), `app/src/workspace.ts` (`Prefs.trackShow`), `app/src/commands.ts:showAs`, `app/src/render.ts` and `app/src/view.ts` (read through `showOf`), `app/src/open.ts`, `app/src/snapshot.ts`; Test `app/src/workspace.test.ts`
