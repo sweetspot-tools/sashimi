@@ -35,7 +35,7 @@
 | Requirement area | State | Evidence |
 | --- | --- | --- |
 | Profiles over one command system | done, `applyProfile` pinned by tests and `e2e/workspace.mjs` | `main.ts:drawTopPalette`, `drawSidebar`; commands `profSide`/`profTop` in `commands.ts` |
-| Active track / Full score, notation/tab display | done, display stored in document | `prefs.view`; `commands.ts:showAs` writes `Track.show` (a document field, spec says personal) |
+| Active track / Full score, notation/tab display | done, display is personal (`prefs.trackShow`) | `prefs.view`; `commands.ts:showAs` writes `Track.show` (a document field, spec says personal) |
 | Continuous score, reflow, zoom, stable focus | done except fixed bars per system | `view.ts:update` (keeps `topBar()` on resize), `render.ts:breakSystems`, `zoomIn/zoomOut` |
 | Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
 | Toolbar customization, command search | partial | `customize.ts`, `dialogs.ts:openSearch`; no sidebar tab order, no configurable shortcuts |
@@ -171,7 +171,7 @@ export const showOf: (prefs: Prefs, trackKey: string, supports: Show[]) => Show;
 export const setShow: (prefs: Prefs, trackKey: string, v: Show, supports: Show[]) => Prefs;
 ```
 `trackKey` is `Track.id`. The test keys below (`"0:Chitarra"`) are placeholders for ids.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("falls back to both for a fretted track and staff for keys", () => {
   expect(showOf(DEFAULT_PREFS, "0:Chitarra", ["both", "staff", "tab"])).toBe("both");
@@ -185,10 +185,11 @@ it("setShow does not touch the document-side supports", () => {
   expect(setShow(DEFAULT_PREFS, "0:G", "tab", ["both", "staff", "tab"]).trackShow["0:G"]).toBe("tab");
 });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `showOf` is not exported.
-- [ ] **Step 3: Implement** `showOf`, `setShow`; `newTrack` and the instrument change in `track.ts` set `supports` (`["staff"]` for keys, absent otherwise); `showAs` commands write `prefs.trackShow` and are disabled when unsupported; the renderer (`render.ts:advance,drawTrack,trackKey`) reads `showOf`; the importers and `experiments/parse.ts` are untouched because `show` stays in the document.
-- [ ] **Step 4: Run test to verify it passes** plus `tsc --noEmit` (finds every `.show` reader).
-- [ ] **Step 5: Commit** `refactor: keep notation and tab visibility in personal preferences`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `showOf` is not exported.
+- [x] **Step 3: Implement** `showOf`, `setShow`; `newTrack` and the instrument change in `track.ts` set `supports` (`["staff"]` for keys, absent otherwise); `showAs` commands write `prefs.trackShow` and are disabled when unsupported; the renderer (`render.ts:advance,drawTrack,trackKey`) reads `showOf`; the importers and `experiments/parse.ts` are untouched because `show` stays in the document.
+- [x] **Step 4: Run test to verify it passes** plus `tsc --noEmit` (finds every `.show` reader).
+- [x] **Step 5: Commit** `refactor: keep notation and tab visibility in personal preferences`
+**Evidence:** `app/src/workspace.ts` (`showOf`, `setShow`, `supportsOf`, `Prefs.trackShow`), `app/src/render.ts:display` (bound in `main.ts`), `commands.ts:showAs`, `model.ts:Track.supports`, `experiments/parse.ts`, `app/e2e/workspace.mjs`. `Track.show` stays in the document as the starting value; the key is `Track.id`. A personal choice is not an undo step and never marks the document dirty.
 
 ### Task 10: Composition tabs and per-session memory
 **Dependency:** saving and reopening files (Spec 003). Last task of the plan (see Realignment): Step 0 introduces the document context.

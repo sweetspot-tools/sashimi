@@ -90,6 +90,7 @@ const TRACK_FIELDS: Record<string, { ok: Field; optional: boolean }> = {
   clef: { ok: oneOf("G", "F", "G8", "F8", "P"), optional: false },
   color: { ok: str, optional: false },
   show: { ok: oneOf("both", "staff", "tab"), optional: false },
+  supports: { ok: listOf(oneOf("both", "staff", "tab"), 3), optional: true },
   volume: { ok: num, optional: false },
   pan: { ok: num, optional: false },
   mute: { ok: bool, optional: false },

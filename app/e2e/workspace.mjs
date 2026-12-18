@@ -49,6 +49,14 @@ try {
   await page.evaluate(() => { window.sashimi.st.play = { bar: 1, tick: 0 }; window.sashimi.cmd("cursorToPlayback").run(); });
   const moved = await state();
   if (moved.cur.bar !== 1 || moved.anchor !== null) problems.push(`cursorToPlayback: cursore ${JSON.stringify(moved.cur)}, selezione ${JSON.stringify(moved.anchor)}`);
+  // che cosa si vede di una traccia è personale: il comando scrive nelle preferenze e il documento non cambia
+  const shown = await page.evaluate(() => {
+    const { st, prefs, cmd } = window.sashimi, t = st.song.tracks[0], doc = t.show, undo = st.undo.length;
+    cmd("showTab").run();
+    return { id: t.id, doc, docAfter: t.show, choice: prefs.trackShow[t.id], undoSame: st.undo.length === undo, dirty: st.dirty, on: cmd("showTab").on() };
+  });
+  if (shown.choice !== "tab" || !shown.on) problems.push(`showTab non scrive la scelta personale: ${JSON.stringify(shown)}`);
+  if (shown.docAfter !== shown.doc || !shown.undoSame || shown.dirty) problems.push(`showTab ha cambiato il documento: ${JSON.stringify(shown)}`);
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

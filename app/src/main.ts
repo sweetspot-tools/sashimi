@@ -1,9 +1,9 @@
 import "@vexflow-fonts/bravura/index.css";
 import "./style.css";
 import * as S from "./state";
-import { G, voiceFocus } from "./render";
+import { G, display, voiceFocus } from "./render";
 import { st, prefs } from "./state";
-import { afterStop } from "./workspace";
+import { afterStop, showOf, supportsOf } from "./workspace";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { Command, cmd, commands, enabled, keyLabel, tip } from "./commands";
 import { confirmDialog, h, message } from "./dialogs";
@@ -315,6 +315,7 @@ function drawPlayhead() {
 }
 player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs = seconds; drawPlayhead(); drawClock(); };
 player.onError = message => { st.hint = message; S.refresh(); };
+display.of = t => showOf(prefs, t.id, supportsOf(t), t.show); // che cosa si vede di una traccia è una scelta personale
 player.onStop = () => { st.cur = afterStop(st.cur, st.play, false); st.play = null; playBar = -1; S.refresh(); }; // fermare non sposta il cursore di scrittura: lo sposta solo "Porta il cursore dove suona la musica"
 player.plan = switchPlan;
 player.onSwitch = (groupId, altId) => { const ok = applySwitch(groupId, altId); if (!ok) S.refresh(); return ok; };

@@ -1,5 +1,5 @@
 import { DIM_LINE, DIM_TEXT, Ink, LineName, TextName } from "./ink";
-import { Bar, Beat, Song, Track, barTicks, beatTicks, pitchName, voiceTicks, Q } from "./model";
+import { Bar, Beat, Show, Song, Track, barTicks, beatTicks, pitchName, voiceTicks, Q } from "./model";
 
 // Glifi SMuFL del font Bravura
 export const G = {
@@ -438,7 +438,9 @@ const colsByKey = new Map<string, Cols>();
 const strips = new Map<string, Strip>();
 let generation = 0, colIds = 0;
 
-const trackKey = (t: Track) => `${t.kind}|${t.clef}|${t.show}|${t.capo}|${t.strings}|${t.color}|${t.name}`;
+/** Che cosa si vede di una traccia: chi disegna lo chiede qui, e l'applicazione lo lega alla scelta personale (`workspace.ts:showOf`). */
+export const display = { of: (t: Track): Show => t.show };
+const trackKey = (t: Track) => `${t.kind}|${t.clef}|${display.of(t)}|${t.capo}|${t.strings}|${t.color}|${t.name}`;
 
 /** Va a capo e dispone le battute: costa poco, il disegno dei righi è a parte. */
 export function breakSystems(song: Song, ids: number[], width: number): { from: number; cols: Cols }[] {
@@ -500,7 +502,8 @@ export function estimate(tr: Track, cols: Cols, from: number, top: boolean): { s
   if (strip) { strip.used = generation; return { strip, advance: strip.advance }; }
   let h = 0;
   for (let i = 0; i < cols.bars.length; i++) h = Math.max(h, seenHeight.get(tr.bars[from + i]) ?? 0);
-  return { advance: h || (tr.show !== "tab" ? 62 : 0) + (tr.show !== "staff" ? (tr.strings.length - 1) * TAB + 34 : 0) };
+  const show = display.of(tr);
+  return { advance: h || (show !== "tab" ? 62 : 0) + (show !== "staff" ? (tr.strings.length - 1) * TAB + 34 : 0) };
 }
 /** Toglie dalla memoria i righi non più usati da un po'. */
 export function forget(live: number) {
@@ -529,8 +532,9 @@ export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): 
     t = Math.round(t);
     if (t < barTicks(bars[m])) bb.push({ voice: v, index: arr.length, tick: t, x: c.xs.get(t) ?? c.x0 + c.lead });
   });
-  const staff = tr.show !== "tab" ? drawStaff(song, track, placed, centers, L + head) : null;
-  const tab = tr.show !== "staff" ? drawTab(song, track, placed, L + head, !staff) : null;
+  const show = display.of(tr);
+  const staff = show !== "tab" ? drawStaff(song, track, placed, centers, L + head) : null;
+  const tab = show !== "staff" ? drawTab(song, track, placed, L + head, !staff) : null;
   const hasUp = placed.some(p => p.beat.chord || p.beat.text), hasDyn = placed.some(p => p.beat.dyn || p.beat.hairpin);
   let Y = hasUp ? 18 : 0;
   const upY = Y - 5;

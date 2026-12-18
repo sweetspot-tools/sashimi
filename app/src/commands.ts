@@ -1,8 +1,8 @@
 import * as S from "./state";
 import { st, prefs } from "./state";
-import { G, bendLabel } from "./render";
+import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
-import { afterStop, applyProfile, beatAt } from "./workspace";
+import { afterStop, applyProfile, beatAt, setShow, supportsOf } from "./workspace";
 import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
 import { trackDialog } from "./track";
@@ -226,7 +226,7 @@ add("Traccia",
 function mixFlag(k: "mute" | "solo" | "visible") { S.setTrackFlag(st.cur.track, k, !S.track()[k]); player.mix(); }
 function moveTrackTo(d: number) { S.edit("Sposta traccia", () => { const [t] = st.song.tracks.splice(st.cur.track, 1); st.cur.track += d; st.song.tracks.splice(st.cur.track, 0, t); }); }
 const pref = (fn: () => void) => () => { fn(); S.savePrefs(); S.refresh(true); };
-const showAs = (id: string, label: string, v: "both" | "staff" | "tab") => ({ id, label, run: pref(() => (S.track().show = v)), on: () => S.track().show === v, off: () => v !== "staff" && S.track().kind === "keys" });
+const showAs = (id: string, label: string, v: "both" | "staff" | "tab") => ({ id, label, run: pref(() => { Object.assign(prefs, setShow(prefs, S.track().id, v, supportsOf(S.track()))); }), on: () => display.of(S.track()) === v, off: () => !supportsOf(S.track()).includes(v) });
 const panel = (id: "instrument" | "keyboard" | "roll", label: string, key: string, words: string) => ({ id: `panel-${id}`, label, key, words, run: pref(() => (prefs.panel = prefs.panel === id ? "none" : id)), on: () => prefs.panel === id });
 add("Visualizza",
   { id: "viewTrack", label: "Traccia attiva", run: pref(() => (prefs.view = "track")), on: () => prefs.view === "track" },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt } from "./fixtures";
-import { DEFAULT_PREFS, afterStop, applyProfile, beatAt, normalizePrefs } from "./workspace";
+import { DEFAULT_PREFS, afterStop, applyProfile, beatAt, normalizePrefs, setShow, showOf, supportsOf } from "./workspace";
 
 describe("applyProfile", () => {
   it("changes only profile and sidebarOpen", () => {
@@ -57,7 +57,7 @@ describe("normalizePrefs", () => {
     expect(q).toEqual(DEFAULT_PREFS);
   });
   it("keeps what is valid, author and language included", () => {
-    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
+    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
     expect(normalizePrefs(raw)).toEqual(raw);
   });
   it("is stable: normalizing its own result changes nothing", () => {
@@ -113,5 +113,54 @@ describe("beatAt", () => {
     const dotted = { ...bt(4), dots: 1 as const };
     expect(beatAt([dotted, bt(8)], 30239)).toBe(0);
     expect(beatAt([dotted, bt(8)], 30240)).toBe(1);
+  });
+});
+
+describe("what a track shows is a personal choice", () => {
+  const ALL = ["both", "staff", "tab"] as const;
+  it("falls back to both for a fretted track and staff for keys", () => {
+    expect(showOf(DEFAULT_PREFS, "g1", [...ALL])).toBe("both");
+    expect(showOf(DEFAULT_PREFS, "p1", ["staff"])).toBe("staff");
+  });
+  it("ignores a stored choice the track does not support", () => {
+    const p = { ...DEFAULT_PREFS, trackShow: { p1: "tab" as const } };
+    expect(showOf(p, "p1", ["staff"])).toBe("staff");
+  });
+  it("without a choice, both comes first when the track can show it, otherwise the first it supports", () => {
+    expect(showOf(DEFAULT_PREFS, "x", ["tab", "both"])).toBe("both");
+    expect(showOf(DEFAULT_PREFS, "x", ["tab", "staff"])).toBe("tab");
+    expect(showOf(DEFAULT_PREFS, "x", [])).toBe("both");
+  });
+  it("uses the stored choice when the track supports it", () => {
+    const p = { ...DEFAULT_PREFS, trackShow: { g1: "tab" as const } };
+    expect(showOf(p, "g1", [...ALL])).toBe("tab");
+  });
+  it("what the document says is only where a track starts: a stored choice wins and an unsupported one is ignored", () => {
+    expect(showOf(DEFAULT_PREFS, "g1", [...ALL], "staff")).toBe("staff");
+    expect(showOf({ ...DEFAULT_PREFS, trackShow: { g1: "tab" } }, "g1", [...ALL], "staff")).toBe("tab");
+    expect(showOf(DEFAULT_PREFS, "p1", ["staff"], "tab")).toBe("staff");
+  });
+  it("setShow keeps the choice for that track only and does not change the preferences it is given", () => {
+    const p = structuredClone(DEFAULT_PREFS);
+    const q = setShow(p, "g1", "tab", [...ALL]);
+    expect(q.trackShow).toEqual({ g1: "tab" });
+    expect(p).toEqual(DEFAULT_PREFS);
+    expect(setShow(q, "g2", "staff", [...ALL]).trackShow).toEqual({ g1: "tab", g2: "staff" });
+  });
+  it("setShow refuses a choice the track does not support", () => {
+    expect(setShow(DEFAULT_PREFS, "p1", "tab", ["staff"])).toBe(DEFAULT_PREFS);
+  });
+  it("what a track supports comes from its kind unless the document says otherwise", () => {
+    expect(supportsOf({ kind: "keys" })).toEqual(["staff"]);
+    expect(supportsOf({ kind: "electric" })).toEqual(["both", "staff", "tab"]);
+    expect(supportsOf({ kind: "keys", supports: ["both", "tab"] })).toEqual(["both", "tab"]);
+    expect(supportsOf({ kind: "bass", supports: [] })).toEqual(["both", "staff", "tab"]);
+  });
+  it("the stored choices are read defensively and are part of the defaults", () => {
+    expect(DEFAULT_PREFS.trackShow).toEqual({});
+    expect(normalizePrefs({ trackShow: { a: "tab", b: "huge", c: 3 } }).trackShow).toEqual({ a: "tab" });
+    expect(normalizePrefs({ trackShow: [1] }).trackShow).toEqual({});
+    const many = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`t${i}`, "tab"]));
+    expect(Object.keys(normalizePrefs({ trackShow: many }).trackShow)).toHaveLength(1000);
   });
 });

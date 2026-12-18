@@ -77,7 +77,10 @@ export interface Track {
   capo: number;
   clef: Clef;
   color: string;
+  /** Come la traccia si mostra all'apertura. Ciò che si vede davvero lo sceglie chi lavora (`workspace.ts:showOf`). */
   show: Show;
+  /** Che cosa la traccia sa mostrare. Assente: lo dice il tipo (una tastiera ha solo il rigo). */
+  supports?: Show[];
   volume: number;
   pan: number;
   mute: boolean;

@@ -2,7 +2,7 @@
 // dove va il cursore quando la musica si ferma, lettura difensiva di ciò che è salvato. Nessun DOM e nessuno stato globale qui.
 import { LocalePref, normalizeLocalePref } from "./i18n";
 import type { Author } from "./history/revisions";
-import { type Beat, beatTicks } from "./model";
+import { type Beat, type Show, type Track, beatTicks } from "./model";
 import type { Cursor } from "./state";
 
 export type Profile = "sidebar" | "horizontal";
@@ -19,6 +19,8 @@ export interface Prefs {
   topHidden: string[];
   // strumenti: preferiti, nascosti, gruppi chiusi, righe di gruppi e pulsanti spostati dall'utente
   pinned: string[]; hidden: string[]; closed: string[]; rows: string[][]; tools: Record<string, string[]>;
+  /** Che cosa si vede di ogni traccia (rigo, tablatura o tutti e due), per id della traccia: una scelta di chi lavora, non del documento. */
+  trackShow: Record<string, Show>;
   /** "system" segue la lingua del sistema: è il valore iniziale alla prima installazione. */
   locale: LocalePref;
   /** Chi firma le revisioni e i commenti. */
@@ -27,10 +29,12 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  layout: "wide", entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, locale: "system", author: { name: "Me" },
+  layout: "wide", entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, locale: "system", author: { name: "Me" },
 };
 
 const NAME_MAX = 1000;
+const SHOWS: readonly Show[] = ["both", "staff", "tab"];
+const MAX_TRACK_SHOW = 1000;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed as readonly unknown[]).includes(v) ? (v as T) : fallback;
 const flag = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
@@ -49,6 +53,13 @@ export function normalizePrefs(raw: unknown): Prefs {
   const r = isRecord(raw) ? raw : {}, d = DEFAULT_PREFS;
   const tools: Record<string, string[]> = {};
   if (isRecord(r.tools)) for (const [k, v] of Object.entries(r.tools)) if (Array.isArray(v)) tools[k] = strings(v);
+  const trackShow: Record<string, Show> = {};
+  if (isRecord(r.trackShow)) {
+    for (const [k, v] of Object.entries(r.trackShow)) {
+      if (Object.keys(trackShow).length >= MAX_TRACK_SHOW) break;
+      if ((SHOWS as readonly unknown[]).includes(v)) trackShow[k] = v as Show;
+    }
+  }
   return {
     profile: oneOf(r.profile, ["sidebar", "horizontal"], d.profile),
     tab: typeof r.tab === "string" && r.tab ? r.tab : d.tab,
@@ -58,7 +69,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     layout: oneOf(r.layout, ["wide", "page"], d.layout), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
-    tools, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
+    tools, trackShow, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
   };
 }
 
@@ -79,4 +90,21 @@ export function beatAt(voice: Beat[], tick: number): number {
   let start = 0, at = 0;
   for (let i = 0; i < voice.length; i++) { if (start > tick) break; at = i; start += beatTicks(voice[i]); }
   return at;
+}
+
+/** Che cosa una traccia sa mostrare: lo dice il documento se lo dice, altrimenti il tipo (una tastiera ha solo il rigo). */
+export function supportsOf(t: Pick<Track, "kind"> & { supports?: Show[] }): Show[] {
+  if (t.supports?.length) return [...t.supports];
+  return t.kind === "keys" ? ["staff"] : [...SHOWS];
+}
+
+/** Che cosa si vede di una traccia: la scelta personale se la traccia la sa mostrare, poi ciò che dice il documento (`initial`), poi il primo modo che la traccia supporta. */
+export function showOf(p: Pick<Prefs, "trackShow">, trackKey: string, supports: Show[], initial?: Show): Show {
+  for (const v of [p.trackShow[trackKey], initial]) if (v && supports.includes(v)) return v;
+  return supports.includes("both") ? "both" : supports[0] ?? "both";
+}
+
+/** La scelta personale per una traccia. Una scelta che la traccia non sa mostrare non cambia nulla. */
+export function setShow(p: Prefs, trackKey: string, v: Show, supports: Show[]): Prefs {
+  return supports.includes(v) ? { ...p, trackShow: { ...p.trackShow, [trackKey]: v } } : p;
 }
