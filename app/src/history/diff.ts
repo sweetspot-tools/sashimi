@@ -179,16 +179,19 @@ export function groupChanges(cs: Change[]): ChangeGroup[] {
   const by = new Map<string, Change[]>();
   for (const c of cs) {
     const base = c.bar < 0 ? `${c.scope}:${c.track ?? ""}` : `${c.link ? `link:${c.link}` : `section:${c.section ?? ""}`}|${c.track ?? ""}`;
-    by.set(base, [...(by.get(base) ?? []), c]);
+    const list = by.get(base);
+    if (list) list.push(c); else by.set(base, [c]);
   }
-  const groups: ChangeGroup[] = [];
+  const groups: ChangeGroup[] = [], made = new Map<string, number>();
   for (const [base, list] of by) {
     const sorted = list.slice().sort((p, q) => p.bar - q.bar);
     let run: Change[] = [];
     const flush = () => {
       if (!run.length) return;
       const first = run[0], bars: [number, number] = [first.bar, run[run.length - 1].bar];
-      groups.push({ key: `${base}#${groups.filter(g => g.key.startsWith(`${base}#`)).length}`, ...(first.section ? { section: first.section } : {}), ...(first.link ? { link: first.link } : {}), ...(first.track !== undefined ? { track: first.track } : {}), bars, changes: run });
+      const n = made.get(base) ?? 0;
+      made.set(base, n + 1);
+      groups.push({ key: `${base}#${n}`, ...(first.section ? { section: first.section } : {}), ...(first.link ? { link: first.link } : {}), ...(first.track !== undefined ? { track: first.track } : {}), bars, changes: run });
       run = [];
     };
     for (const c of sorted) {

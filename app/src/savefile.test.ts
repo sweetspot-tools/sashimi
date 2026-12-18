@@ -27,7 +27,7 @@ function fakeIo(over: Partial<SaveIo> = {}, answer: string | null = "/m/new.scor
 function open(source: SourceProfile | null) {
   st.song = songOf([[[[bt(4, "6/0")]]]]); st.song.title = "Il mio brano";
   st.undo = []; st.redo = []; st.anchor = null;
-  st.file = source && { name: source.path.split("/").pop()!, format: source.format, issues: [], source };
+  st.file = source && { name: source.path.split("/").pop()!, format: source.format, issues: [], source: { ...source } };
   S.refresh(true); S.markSaved(); st.hint = "";
 }
 const edit = () => S.edit("x", () => { st.song.tracks[0].bars[0][0][0].notes[0].f++; });

@@ -53,9 +53,12 @@ fn tree_id(pack: &[u8]) -> String {
 fn offer_of(h: &History, id: &str) -> Offer {
     Offer { id: id.into(), pack: h.pack_of(id).unwrap() }
 }
-const OWNER: Access = Access { role: Role::Owner, mode: Mode::ReviewRequired };
+const OWNER: Access = Access { role: Role::Owner, mode: Mode::ReviewRequired, reviewer: false };
 fn access(role: Role, mode: Mode) -> Access {
-    Access { role, mode }
+    Access { role, mode, reviewer: false }
+}
+fn reviewer(role: Role, mode: Mode) -> Access {
+    Access { role, mode, reviewer: true }
 }
 fn refused(e: RemoteError, word: &str) {
     assert!(e.0.to_lowercase().contains(word), "{e:?} should mention {word:?}");
@@ -214,19 +217,22 @@ fn publish_primary_refuses_when_the_remote_points_somewhere_else() {
     let mut other = History::empty(true);
     let z = add(&mut other, 9);
     // a remote that stores some other tip under the ref
-    struct Liar(Offer);
+    // it has no primary when asked first, and answers with another tip once it was written to
+    struct Liar(Offer, std::cell::Cell<usize>);
     impl Remote for Liar {
         fn read(&self, _: &Target) -> Result<Option<Offer>, RemoteError> {
-            Ok(Some(self.0.clone()))
+            Ok(None)
         }
         fn write(&mut self, _: &Target, _: Offer) -> Result<(), RemoteError> {
             Ok(())
         }
         fn resolve(&self, _: &Target) -> Result<Option<String>, RemoteError> {
-            Ok(Some(self.0.id.clone()))
+            let asked = self.1.get();
+            self.1.set(asked + 1);
+            Ok(if asked == 0 { None } else { Some(self.0.id.clone()) })
         }
     }
-    let mut liar = Liar(offer_of(&other, &z));
+    let mut liar = Liar(offer_of(&other, &z), std::cell::Cell::new(0));
     assert!(publish_primary(&mut h, &mut liar, &a, &OWNER).is_err());
     assert!(!h.entries()[0].synced);
 }
@@ -250,10 +256,11 @@ fn comment_role_push_to_primary_is_refused_by_semantic_check_even_when_repo_acce
     refused(e, "comment");
     assert_eq!(r.writes, 0, "the remote was never asked");
     assert!(r.refs.is_empty());
-    // a record of a comment carries no musical change, and a commenter may publish it
+    // a record of a comment carries no musical change, and a commenter may publish it on top of the music the remote holds
+    publish_primary(&mut h, &mut r, &a, &OWNER).unwrap();
     let t = commit_technical(&mut h, TechnicalKind::CommentOnly, "Bea", 5000, b"{}", 9).unwrap();
     publish_primary(&mut h, &mut r, &t, &access(Role::Comment, Mode::Direct)).unwrap();
-    assert_eq!(r.writes, 1);
+    assert_eq!(r.writes, 2);
 }
 
 #[test]
@@ -272,6 +279,93 @@ fn who_may_publish_to_the_primary_state() {
         assert_eq!(publish_primary(&mut h, &mut r, &a, &access(role, mode)).is_ok(), ok, "{role:?} in {mode:?}");
         assert_eq!(r.writes, usize::from(ok));
     }
+}
+
+#[test]
+fn a_designated_reviewer_integrates_in_review_required_and_an_editor_who_is_not_one_does_not() {
+    for (who, ok) in [(access(Role::Edit, Mode::ReviewRequired), false), (reviewer(Role::Edit, Mode::ReviewRequired), true), (reviewer(Role::Comment, Mode::ReviewRequired), false), (reviewer(Role::View, Mode::Direct), false)] {
+        let mut h = History::empty(true);
+        let a = add(&mut h, 1);
+        let mut r = Fake::default();
+        assert_eq!(publish_primary(&mut h, &mut r, &a, &who).is_ok(), ok, "{who:?}");
+    }
+}
+
+#[test]
+fn an_editor_publishes_the_record_of_a_comment_in_every_mode() {
+    for mode in [Mode::ReviewRequired, Mode::Direct] {
+        let mut h = History::empty(true);
+        add(&mut h, 1);
+        let t = commit_technical(&mut h, TechnicalKind::CommentOnly, "Bea", 5000, b"{}", 9).unwrap();
+        let mut r = Fake::default();
+        publish_primary(&mut h, &mut r, &t, &access(Role::Edit, mode)).unwrap();
+        assert_eq!(r.writes, 1);
+    }
+}
+
+#[test]
+fn a_commenter_cannot_carry_unpublished_music_under_a_technical_record() {
+    let mut h = History::empty(true);
+    let a = add(&mut h, 1);
+    let mut r = Fake::default();
+    publish_primary(&mut h, &mut r, &a, &OWNER).unwrap();
+    // local music the remote has not seen, then a record of a comment on top of it
+    add(&mut h, 2);
+    let t = commit_technical(&mut h, TechnicalKind::CommentOnly, "Bea", 5000, b"{}", 9).unwrap();
+    let writes = r.writes;
+    let e = publish_primary(&mut h, &mut r, &t, &access(Role::Comment, Mode::Direct)).unwrap_err();
+    refused(e, "music");
+    assert_eq!(r.writes, writes, "nothing was written");
+    assert_eq!(r.resolve(&Target::Primary).unwrap(), Some(a.clone()));
+    // a record on top of what the remote holds is fine
+    let mut h2 = History::empty(true);
+    let a2 = add(&mut h2, 1);
+    let mut r2 = Fake::default();
+    publish_primary(&mut h2, &mut r2, &a2, &OWNER).unwrap();
+    let t2 = commit_technical(&mut h2, TechnicalKind::CommentOnly, "Bea", 5000, b"{}", 9).unwrap();
+    publish_primary(&mut h2, &mut r2, &t2, &access(Role::Comment, Mode::Direct)).unwrap();
+}
+
+#[test]
+fn a_commenter_cannot_start_the_main_version() {
+    let mut h = History::empty(true);
+    add(&mut h, 1);
+    let t = commit_technical(&mut h, TechnicalKind::CommentOnly, "Bea", 5000, b"{}", 9).unwrap();
+    let mut r = Fake::default();
+    assert!(publish_primary(&mut h, &mut r, &t, &access(Role::Comment, Mode::Direct)).is_err());
+    assert_eq!(r.writes, 0);
+}
+
+#[test]
+fn a_primary_the_document_does_not_know_is_not_overwritten() {
+    // the remote holds a revision of someone else: publishing an old one would erase it
+    let mut theirs = History::empty(true);
+    add(&mut theirs, 5);
+    let z = add(&mut theirs, 6);
+    let mut r = Fake::default();
+    r.refs.insert("primary".into(), offer_of(&theirs, &z));
+    let mut h = History::empty(true);
+    let a = add(&mut h, 1);
+    refused(publish_primary(&mut h, &mut r, &a, &OWNER).unwrap_err(), "fetch");
+    assert_eq!(r.writes, 0);
+    assert_eq!(r.resolve(&Target::Primary).unwrap(), Some(z));
+}
+
+#[test]
+fn an_older_revision_of_the_document_does_not_erase_a_newer_one_on_the_remote() {
+    let mut h = History::empty(true);
+    let a = add(&mut h, 1);
+    let b = add(&mut h, 2);
+    let mut r = Fake::default();
+    publish_primary(&mut h, &mut r, &b, &OWNER).unwrap();
+    let e = publish_primary(&mut h, &mut r, &a, &OWNER).unwrap_err();
+    refused(e, "newer");
+    assert_eq!(r.resolve(&Target::Primary).unwrap(), Some(b.clone()));
+    // the same tip again, and a newer one, are fine
+    publish_primary(&mut h, &mut r, &b, &OWNER).unwrap();
+    let c = add(&mut h, 3);
+    publish_primary(&mut h, &mut r, &c, &OWNER).unwrap();
+    assert_eq!(r.resolve(&Target::Primary).unwrap(), Some(c));
 }
 
 #[test]

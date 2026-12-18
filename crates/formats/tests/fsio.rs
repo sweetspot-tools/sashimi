@@ -137,3 +137,30 @@ fn a_read_only_directory_fails_cleanly_and_keeps_the_original() {
     assert_eq!(fs::read(&dest).unwrap(), b"old");
     assert!(leftovers(&d).is_empty());
 }
+
+#[test]
+fn two_writers_that_saw_the_same_file_do_not_both_replace_it() {
+    // each writer checks the fingerprint it saw and then renames: without one lock around both, two can pass the check and the later erases the earlier
+    for round in 0..20 {
+        let d = std::env::temp_dir().join(format!("sashimi-fsio-race-{}-{round}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("a.score");
+        std::fs::write(&p, b"old").unwrap();
+        let seen = fingerprint(b"old");
+        let wins: usize = std::thread::scope(|s| {
+            let jobs: Vec<_> = (0..8)
+                .map(|i| {
+                    let p = p.clone();
+                    s.spawn(move || {
+                        // a slow check of the temporary widens the window between the fingerprint test and the rename
+                        let verify = |_: &[u8]| -> Result<(), String> { Ok(()) };
+                        write_atomic(&p, format!("new {i}").as_bytes(), Some(seen), &verify).is_ok()
+                    })
+                })
+                .collect();
+            jobs.into_iter().filter_map(|j| j.join().unwrap().then_some(1)).sum()
+        });
+        std::fs::remove_dir_all(&d).ok();
+        assert_eq!(wins, 1, "round {round}");
+    }
+}

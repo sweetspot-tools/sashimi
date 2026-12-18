@@ -3,7 +3,7 @@ import { bt, songOf } from "../fixtures";
 import { Beat, Song, ensureIds } from "../model";
 import { fingerprint, buildPackage, ScorecPackage } from "./package";
 import { Thread } from "./comments";
-import { diffSongs } from "./diff";
+import { diffSongs, groupChanges } from "./diff";
 import { RevisionLog } from "./revisions";
 import { Proposal, applyAccepted, blockedReason, buildReply, closeProposal, decide, groupsOf, isDone, isPreviewed, openProposal, pending, previewAccepted, resultOf } from "./proposals";
 
@@ -30,6 +30,31 @@ const open = (pkg: ScorecPackage, local: Song, identity = "doc-1"): { proposal: 
 };
 const keys = (p: Proposal) => groupsOf(p).map(g => g.key);
 const accept = (p: Proposal, local: Song, ids: string[]) => { decide(p, ids, "accepted"); const r = previewAccepted(p, local); if (!r.ok) throw new Error(r.detail); return r; };
+
+describe("a package with very many groups", () => {
+  it("opens in a time that does not grow with the square of what it carries, and every group that does not fit is stale", () => {
+    const n = 1600, a = make(n, 1), b = clone(a), local = clone(a);
+    for (let i = 0; i < n; i += 2) { cells(b)[i][0][0].notes[0].f = 9; cells(local)[i][0][0].notes[0].f = 5; }
+    const theirs = new RevisionLog(); theirs.commit(a, "auto", ada, 1); const r = theirs.commit(b, "auto", ada, 2)!;
+    const pkg = buildPackage(a, [r], [], ada, "doc-1");
+    const t0 = performance.now();
+    const o = open(pkg, local);
+    expect(performance.now() - t0).toBeLessThan(2500);
+    expect(keys(o.proposal)).toHaveLength(n / 2);
+    expect(o.unmappable).toHaveLength(n / 2);
+    expect([...o.proposal.stale.values()].some(v => /Too many/.test(v))).toBe(true);
+    expect(() => decide(o.proposal, [o.unmappable[0]], "accepted")).toThrow(/stale/);
+    decide(o.proposal, o.unmappable, "rejected");
+  });
+  it("groups the changes of a long package quickly, each with a key of its own", () => {
+    const cs = Array.from({ length: 20000 }, (_, i) => ({ id: `c${i}`, kind: "change", scope: "note", target: `n${i}`, bar: i * 2, track: 0 })) as unknown as Parameters<typeof groupChanges>[0];
+    const t0 = performance.now();
+    const groups = groupChanges(cs);
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(groups).toHaveLength(20000);
+    expect(new Set(groups.map(g => g.key)).size).toBe(20000);
+  });
+});
 
 describe("openProposal", () => {
   it("a package of the same composition and the same base opens directly, with every change still to decide", () => {

@@ -82,7 +82,8 @@ pub fn read(bytes: &[u8]) -> Result<Loaded> {
     if id.family == profile::Family::Score {
         let doc = native::unpack(bytes)?;
         let song = serde_json::from_str(&doc.current).map_err(|_| "Lo stato corrente del file .score non è leggibile.")?;
-        let history = doc.history.as_ref().map(|h| h.export()).transpose()?;
+        // a history that does not check out is refused here, before anything is built from it
+        let history = doc.history.as_ref().map(|h| h.verify().and_then(|()| h.export())).transpose()?;
         return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), opaque: doc.opaque, level: model::Level::Normal, damaged: Vec::new(), history });
     }
     let opened = open(bytes)?;

@@ -8,6 +8,7 @@ import { Capabilities, EXTERNAL_CHOICES, ExternalChoice, SaveOp, SessionFlags, a
 import type { OpaqueBlock } from "./opaque";
 import { SourceProfile, serializeScore } from "./score";
 import { docKey, recovery } from "./recoverysession";
+import { exclusive } from "./writequeue";
 import { exportSource } from "./experiments/exportSource";
 import { Incoming, droppedBy, incomingOf, sentIds } from "./history/persist";
 import { docHistory } from "./history/session";
@@ -104,7 +105,7 @@ export const saveSettled = (): Promise<void> => inFlight ?? Promise.resolve();
 export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
   if (busy) return;
   busy = true;
-  const run = save(op, io);
+  const run = exclusive(() => save(op, io));
   inFlight = run.then(() => {}, () => {});
   try { await run; } finally { busy = false; inFlight = null; }
 }
@@ -162,6 +163,8 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
     if (op !== "saveCopy" && saved.history) dh.log.drop(droppedBy(sent, saved.history));
     if (op === "saveCopy") { st.hint = `Copia salvata in «${base(saved.path)}»`; return S.refresh(); }
     const written: SourceProfile = { path: saved.path, format: "score", version: "1", fingerprint: saved.fingerprint, identity: saved.identity, readOnly: false };
+    // chi ha preso il profilo di prima (una scrittura della cronologia in coda) deve trovare l'impronta di ciò che si è appena scritto
+    if (file && file.path === written.path) file.fingerprint = written.fingerprint;
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };
     S.markSaved(seen, false); // gli esperimenti non stanno ancora nel file: restano da salvare
     session.externalChanged = false; // il cambiamento esterno riguardava il file di prima: questo è appena scritto

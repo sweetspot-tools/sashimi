@@ -308,6 +308,11 @@ impl History {
         if !ids_ok || !meta.entries.iter().all(labels_ok) || from_hex(&meta.pack_sha256).is_none() || meta.lineage.len() > 64 {
             return Err(BAD.into());
         }
+        // one entry per revision and one per application id: two of either make a lookup answer the wrong revision
+        let (mut ids, mut apps) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+        if !meta.entries.iter().all(|e| ids.insert(e.id.as_str()) && e.app_id.as_deref().is_none_or(|a| apps.insert(a))) {
+            return Err(BAD.into());
+        }
         let h = History { meta, pack };
         if to_hex(&crate::fsio::fingerprint(&h.pack)) != h.meta.pack_sha256 {
             return Err(BAD.into());
@@ -363,6 +368,10 @@ impl History {
         if !e.local {
             return Err("Il contenuto di questa revisione è solo sul server.".into());
         }
+        Self::state_in(&objects, id)
+    }
+
+    fn state_in(objects: &Objects, id: &str) -> Result<String> {
         let links = gitpack::commit_links(objects.get(id).ok_or(BAD)?)?;
         let blob = gitpack::tree_entries(objects.get(&links.tree).ok_or(BAD)?)?.into_iter().find(|(n, _)| n == FILE).ok_or(BAD)?.1;
         String::from_utf8(objects.get(&blob).ok_or(BAD)?.data.clone()).map_err(|_| BAD.into())
@@ -454,12 +463,26 @@ impl History {
 
     /// The musical revisions, oldest first, each with its state when the objects are in the local pack.
     pub fn export(&self) -> Result<Vec<Exported>> {
-        self.meta
-            .entries
-            .iter()
-            .filter(|e| e.category == Category::Musical)
-            .map(|e| Ok(Exported { entry: e.clone(), state: if e.local { Some(self.state_of(&e.id)?) } else { None } }))
-            .collect()
+        self.export_within(crate::MAX_BYTES as usize)
+    }
+
+    /// `export` that refuses to hand out more than `max_bytes` of states in all: revisions can share one picture, and the copies add up.
+    /// The pack is decoded once.
+    pub fn export_within(&self, max_bytes: usize) -> Result<Vec<Exported>> {
+        let objects = self.objects()?;
+        let mut budget = max_bytes;
+        let mut out = Vec::new();
+        for e in self.meta.entries.iter().filter(|e| e.category == Category::Musical) {
+            let state = if e.local {
+                let s = Self::state_in(&objects, &e.id)?;
+                budget = budget.checked_sub(s.len()).ok_or("La cronologia nel file contiene troppi dati.")?;
+                Some(s)
+            } else {
+                None
+            };
+            out.push(Exported { entry: e.clone(), state });
+        }
+        Ok(out)
     }
 
     /// Adds a technical revision after the head: the music of the head, unchanged, and `payload` beside it. It is a hidden record of what

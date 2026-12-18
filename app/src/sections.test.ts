@@ -162,4 +162,60 @@ describe("bar identities and linked sections", () => {
     expect(s.bars[3].key).toBe(2);
     expect(s.bars.map(b => b.id)).toEqual(ids);
   });
+  const beatIds = (s: Song, bar: number) => s.tracks[0].bars[bar][0].map(b => b.id);
+  const noteIds = (s: Song, bar: number) => s.tracks[0].bars[bar][0].map(b => b.notes.map(n => n.id));
+  it("a beat inserted in one occurrence is new in the other, and the beats that were there keep their identities", () => {
+    const s = linkedTwo();
+    s.tracks[0].bars[0][0][0].notes[0].f = 3; s.tracks[0].bars[2][0][0].notes[0].f = 3; // the two occurrences were equal
+    ensureIds(s);
+    const before = snapshot(s, null), old = beatIds(s, 2), oldNotes = noteIds(s, 2);
+    s.tracks[0].bars[0][0].unshift(bt(4, "1/5"));
+    ensureIds(s);
+    const after = snapshot(s, before);
+    expect(propagate(s, before, after, [{ bar: 0 }])).not.toBeNull();
+    const now = beatIds(s, 2);
+    expect(now).toHaveLength(5);
+    expect(now.slice(1)).toEqual(old);
+    expect(old).not.toContain(now[0]);
+    expect(noteIds(s, 2).slice(1)).toEqual(oldNotes);
+    // the copy is not the original: once the missing identities are made, none is shared by two places in the song
+    ensureIds(s);
+    const all = s.tracks[0].bars.flatMap(b => b.flat().flatMap(x => [x.id, ...x.notes.map(n => n.id)]));
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("an occurrence that joins the link in the same edit is rewritten without failing, with identities that stay unique", () => {
+    const bars = () => [[bt(4, "1/0"), bt(4), bt(4), bt(4)]];
+    const s = songOf([[bars(), bars(), bars(), bars(), bars(), bars()]]);
+    s.bars[0].section = "A"; s.bars[0].link = "k"; s.bars[2].section = "A"; s.bars[2].link = "k"; s.bars[4].section = "B";
+    ensureIds(s);
+    const before = snapshot(s, null);
+    s.bars[4].section = "A"; s.bars[4].link = "k";
+    s.tracks[0].bars[0][0][0].notes[0].f = 5;
+    const after = snapshot(s, before);
+    expect(() => propagate(s, before, after, [{ bar: 0 }])).not.toThrow();
+    const all = s.tracks[0].bars.flatMap(b => b.flat().flatMap(x => [x.id, ...x.notes.map(n => n.id)])).filter(Boolean);
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("a beat removed from one occurrence takes its own counterpart away, not the identity of the next one", () => {
+    const s = linkedTwo();
+    ensureIds(s);
+    const before = snapshot(s, null), old = beatIds(s, 2);
+    s.tracks[0].bars[0][0].shift();
+    const after = snapshot(s, before);
+    propagate(s, before, after, [{ bar: 0 }]);
+    expect(beatIds(s, 2)).toEqual(old.slice(1));
+  });
+  it("a bar inserted in one occurrence is new in the other and the bars that were there keep their identities", () => {
+    const s = linkedTwo();
+    ensureIds(s);
+    const before = snapshot(s, null), old = [s.bars[2].id, s.bars[3].id];
+    s.bars.splice(0, 0, { ts: [4, 4], key: 0, section: "A", link: "k" });
+    delete s.bars[1].section; delete s.bars[1].link;
+    s.tracks[0].bars.splice(0, 0, [[bt(4, "1/0"), bt(4), bt(4), bt(4)]]);
+    ensureIds(s);
+    const after = snapshot(s, before);
+    propagate(s, before, after, [{ bar: 0 }]);
+    const at = s.bars.findIndex((b, i) => i > 2 && b.link === "k");
+    expect(s.bars.slice(at + 1, at + 3).map(b => b.id)).toEqual(old);
+  });
 });

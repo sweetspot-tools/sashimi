@@ -115,6 +115,9 @@ pub fn write_atomic(
         return Err(WriteError::Verify("il file temporaneo non coincide con ciò che si doveva scrivere".into()));
     }
     verify(&back).map_err(WriteError::Verify)?;
+    // the check and the rename are one step: two writers that saw the same file must not both pass the check
+    static REPLACING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _replacing = REPLACING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(want) = expected {
         if file_fingerprint(&real)? != Some(want) {
             return Err(WriteError::DestinationChanged);

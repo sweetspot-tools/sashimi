@@ -180,6 +180,44 @@ fn the_application_reads_an_exported_revision_by_these_names() {
     assert_eq!(incoming.kind, KindName::Safety);
 }
 
+#[test]
+fn a_history_with_two_entries_for_one_revision_or_one_application_id_is_refused() {
+    let mut h = History::empty(false);
+    h.sync_with(&[rev(KindName::Automatic, 1, 1), rev(KindName::Automatic, 2, 2)], 1).unwrap();
+    let mut same_id = h.clone();
+    same_id.meta.entries.push(same_id.meta.entries[0].clone());
+    assert!(History::from_parts(same_id.meta.clone(), same_id.pack.clone()).is_err());
+    let mut same_app = h.clone();
+    same_app.meta.entries[1].app_id = same_app.meta.entries[0].app_id.clone();
+    assert!(History::from_parts(same_app.meta.clone(), same_app.pack.clone()).is_err());
+    History::from_parts(h.meta.clone(), h.pack.clone()).unwrap();
+}
+
+#[test]
+fn what_one_open_asks_the_application_to_hold_is_bounded() {
+    // many milestones may share one picture: each is one entry, and the picture is copied into every export
+    let mut h = History::empty(false);
+    let state = format!(r#"{{"title":"{}","artist":"","bars":[],"tracks":[]}}"#, "x".repeat(1000));
+    let items: Vec<Incoming> = (1..=5).map(|n| Incoming { state: state.clone(), ..rev(KindName::Named, n, n as i64) }).collect();
+    h.sync_with(&items, 1).unwrap();
+    assert_eq!(h.entries().len(), 5);
+    assert!(h.export_within(5 * state.len()).is_ok());
+    assert!(h.export_within(5 * state.len() - 1).is_err());
+    assert!(h.export().is_ok());
+}
+
+#[test]
+fn opening_a_file_whose_history_does_not_check_out_is_refused() {
+    let d = dir("verify");
+    let path = d.join("a.score");
+    save_score_versioned(&path, None, &song(2), &[], None, &[rev(KindName::Automatic, 1, 1000)]).unwrap();
+    let mut doc = unpack(&std::fs::read(&path).unwrap()).unwrap();
+    // the entry now claims another state than the one its commit holds
+    doc.history.as_mut().unwrap().meta.entries[0].state_hash = "00".repeat(32);
+    let bytes = sashimi_formats::native::pack(&doc).unwrap();
+    assert!(sashimi_formats::read(&bytes).is_err());
+}
+
 // ---- the file ----
 
 #[test]

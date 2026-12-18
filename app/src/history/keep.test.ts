@@ -114,12 +114,12 @@ describe("closeAndKeep", () => {
     expect(c.args[0].history[3]).toMatchObject({ kind: "automatic" });
     expect(dh.log.list()).toHaveLength(4);
   });
-  it("with unsaved edits the file gets the history as it was, and the discarded edit is not in it", async () => {
+  it("with unsaved edits nothing is written: what the user discards never reaches the file, not even through a revision made earlier", async () => {
     const dh = versioned(), [io, c] = fake();
     fret(7);
     expect(st.dirty).toBe(true);
     await closeAndKeep(io);
-    expect(c.args[0].history).toHaveLength(3);
+    expect(c.args).toHaveLength(0);
     expect(dh.log.list()).toHaveLength(4); // the session still closes, in memory
   });
   it("an unversioned document just closes", async () => {
@@ -135,6 +135,62 @@ describe("closeAndKeep", () => {
     versioned();
     const [io] = fake({ save: async () => { throw "disco pieno"; } });
     await expect(closeAndKeep(io)).resolves.toBeUndefined();
+  });
+});
+
+describe("history writes and saves of the music", () => {
+  const gatedSave = () => {
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const seen: (string | null)[] = [];
+    const io: SaveIo = {
+      choosePath: async () => null, report: () => {},
+      save: async a => { seen.push(a.expected); await gate; return { path: a.path, fingerprint: "44".repeat(32), identity: "doc-1", history: null }; },
+    };
+    return { io, release, seen };
+  };
+  it("a history write asked while a Save is writing waits for it and uses the fingerprint it left", async () => {
+    versioned(); fret(8);
+    const { io, release } = gatedSave(), [hio, c] = fake();
+    const saving = runSave("save", io);
+    const kept = persistHistory(hio);
+    await flush();
+    expect(c.args).toHaveLength(0);
+    release();
+    await saving; await kept;
+    expect(c.args).toHaveLength(1);
+    expect(c.args[0].expected).toBe("44".repeat(32));
+  });
+  it("a Save asked while a history write is going waits for it and uses the fingerprint it returned", async () => {
+    versioned(); fret(8);
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const [hio] = fake({ save: async a => { await gate; return { fingerprint: "22".repeat(32), history: a.history.map(() => null) }; } });
+    const seen: (string | null)[] = [];
+    const io: SaveIo = { choosePath: async () => null, report: () => {}, save: async a => { seen.push(a.expected); return { path: a.path, fingerprint: "44".repeat(32), identity: "doc-1", history: null }; } };
+    const kept = persistHistory(hio);
+    const saving = runSave("save", io);
+    await flush();
+    expect(seen).toHaveLength(0);
+    release();
+    await kept; await saving;
+    expect(seen).toEqual(["22".repeat(32)]);
+  });
+  it("a write that fails does not block the Save behind it", async () => {
+    versioned();
+    const [bad] = fake({ save: async () => { throw "disco pieno"; } });
+    const io: SaveIo = { choosePath: async () => null, report: () => {}, save: async a => ({ path: a.path, fingerprint: "44".repeat(32), identity: "doc-1", history: null }) };
+    const kept = persistHistory(bad);
+    const saving = runSave("save", io);
+    await expect(kept).rejects.toBe("disco pieno");
+    await saving;
+    expect(st.file!.source!.fingerprint).toBe("44".repeat(32));
+  });
+  it("when the same file is open as another source object during the write, that one gets the fingerprint too", async () => {
+    versioned();
+    const [io] = fake({ save: async () => { st.file!.source = { ...native }; return { fingerprint: "22".repeat(32), history: [] }; } });
+    await persistHistory(io);
+    expect(st.file!.source!.fingerprint).toBe("22".repeat(32));
   });
 });
 

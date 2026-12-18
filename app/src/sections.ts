@@ -87,6 +87,12 @@ export function propagate(song: Song, before: Song, after: Song, marks: { bar: n
   for (const b of blocks(before)) if (b.link && !was.has(b.link)) was.set(b.link, b);
   // per ogni occorrenza da aggiornare: le parti da prendere e da quale occorrenza
   const jobs = new Map<Block, { src: Block; keys: Set<string> }[]>();
+  // di ogni occorrenza di una sezione collegata: quale è, tra le sue, prima e dopo la modifica
+  const nth = new Map<Block, { link: string; i: number }>(), preOf = new Map<string, Block[]>();
+  for (const [link, all] of groups) {
+    const pre = blocks(before).filter(b => b.link === link);
+    if (pre.length === all.length) { preOf.set(link, pre); all.forEach((b, i) => nth.set(b, { link, i })); }
+  }
   let name = "";
   for (const [link, all] of groups) {
     let list = all.slice();
@@ -116,27 +122,38 @@ export function propagate(song: Song, before: Song, after: Song, marks: { bar: n
   }
   const cut = (b: Block) => ({ bars: clone(song.bars.slice(b.from, b.to + 1)), cells: song.tracks.map(t => clone(t.bars.slice(b.from, b.to + 1))) });
   // le fonti si leggono prima di scrivere: poi si sostituisce da fondo, perché le posizioni restino valide
-  const todo = [...jobs].map(([at, list]) => ({ at, list: list.map(j => ({ ...j, ...cut(j.src) })) })).sort((a, b) => b.at.from - a.at.from);
+  // le identità si portano per corrispondenza: prima della modifica le due occorrenze erano uguali, quindi ciò che era in un posto dell'una era nello stesso posto dell'altra
+  const idsOf = (src: Block, at: Block) => {
+    const a = nth.get(src), b = nth.get(at);
+    return a && b && a.link === b.link ? idsBefore(before, preOf.get(a.link)![a.i], preOf.get(b.link)![b.i]) : undefined;
+  };
+  const todo = [...jobs].map(([at, list]) => ({ at, list: list.map(j => ({ ...j, ...cut(j.src), ids: idsOf(j.src, at) })) })).sort((a, b) => b.at.from - a.at.from);
   for (const { at, list } of todo) {
     const n = at.to - at.from + 1, mine = song.bars[at.from], tempo = mine.tempo, apart = mine.apart, frozen = mine.frozen;
-    let bars = clone(song.bars.slice(at.from, at.to + 1)), len = n;
-    const cells = song.tracks.map(t => clone(t.bars.slice(at.from, at.to + 1)));
+    let bars = clone(song.bars.slice(at.from, at.to + 1)), len = n, barsFrom: (typeof list)[number] | undefined;
+    const cells = song.tracks.map(t => clone(t.bars.slice(at.from, at.to + 1))), cellsFrom: ((typeof list)[number] | undefined)[] = [];
     for (const j of list) {
-      if (j.keys.has("")) { bars = j.bars; len = j.bars.length; }
+      if (j.keys.has("")) { bars = j.bars; len = j.bars.length; barsFrom = j; }
     }
     song.tracks.forEach((t, i) => {
-      for (const j of list) if (j.keys.has(t.id ?? `#${i}`)) cells[i] = j.cells[i];
+      for (const j of list) if (j.keys.has(t.id ?? `#${i}`)) { cells[i] = j.cells[i]; cellsFrom[i] = j; }
       // una traccia che non cambia deve comunque avere tante battute quante la struttura: si allunga con battute vuote o si accorcia
       while (cells[i].length < len) cells[i].push([[]]);
       cells[i].length = len;
     });
     // le battute riscritte restano le stesse battute: tengono la loro identità, quelle in più ne avranno una nuova
-    bars.forEach((b, k) => { const was = k < n ? song.bars[at.from + k].id : undefined; if (was) b.id = was; else delete b.id; });
+    bars.forEach((b, k) => {
+      const was = barsFrom?.ids ? (b.id ? barsFrom.ids.get(b.id) : undefined) : k < n ? song.bars[at.from + k].id : undefined;
+      if (was) b.id = was; else delete b.id;
+    });
     if (tempo) bars[0].tempo = tempo; else delete bars[0].tempo;
     if (apart) bars[0].apart = apart; else delete bars[0].apart;
     if (frozen) bars[0].frozen = frozen; else delete bars[0].frozen;
     // le note riscritte restano le stesse note: tengono la loro identità dove posizione e corda coincidono, le altre ne avranno una nuova
-    song.tracks.forEach((t, i) => cells[i].forEach((cell, k) => { if (k < n) carryIds(t.bars[at.from + k], cell); else carryIds([], cell); }));
+    song.tracks.forEach((t, i) => {
+      const ids = cellsFrom[i]?.ids;
+      cells[i].forEach((cell, k) => { if (ids) remapIds(cell, ids); else if (k < n) carryIds(t.bars[at.from + k], cell); else carryIds([], cell); });
+    });
     const d = len - n;
     song.bars.splice(at.from, n, ...bars);
     song.tracks.forEach((t, i) => t.bars.splice(at.from, n, ...cells[i]));
@@ -145,6 +162,30 @@ export function propagate(song: Song, before: Song, after: Song, marks: { bar: n
   return jobs.size ? { count: jobs.size, name } : null;
 }
 
+/** Per ogni identità di `s` (battute, movimenti, note) quella che sta nello stesso posto di `t`, in una fotografia in cui le due occorrenze erano uguali. */
+function idsBefore(snap: Song, s: Block, t: Block): Map<string, string> {
+  const m = new Map<string, string>(), pair = (a?: { id?: string }, b?: { id?: string }) => { if (a?.id && b?.id) m.set(a.id, b.id); };
+  for (let k = 0; k <= Math.min(s.to - s.from, t.to - t.from); k++) {
+    pair(snap.bars[s.from + k], snap.bars[t.from + k]);
+    for (const tr of snap.tracks) {
+      const mine = tr.bars[s.from + k] ?? [], other = tr.bars[t.from + k] ?? [];
+      mine.forEach((voice, v) => voice.forEach((beat, j) => {
+        const twin = other[v]?.[j];
+        pair(beat, twin);
+        beat.notes.forEach((n, x) => pair(n, twin?.notes[x]));
+      }));
+    }
+  }
+  return m;
+}
+/** `fresh` è la copia di un'altra occorrenza: ciò che esisteva anche prima prende l'identità del suo corrispondente qui, ciò che è nuovo la riceverà più tardi. */
+function remapIds(fresh: Beat[][], ids: Map<string, string>) {
+  fresh.forEach(voice => voice.forEach(b => {
+    const was = b.id ? ids.get(b.id) : undefined;
+    if (was) b.id = was; else delete b.id;
+    for (const n of b.notes) { const wn = n.id ? ids.get(n.id) : undefined; if (wn) n.id = wn; else delete n.id; }
+  }));
+}
 /** `fresh` è una copia di un'altra occorrenza: le identità di quella non valgono qui. Dove `was` ha un movimento e una nota nello stesso posto, le riprende; altrove le toglie. */
 function carryIds(was: Beat[][], fresh: Beat[][]) {
   fresh.forEach((voice, v) => voice.forEach((b, k) => {

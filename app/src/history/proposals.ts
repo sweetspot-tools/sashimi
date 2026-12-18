@@ -55,6 +55,9 @@ export function groupsOf(p: Proposal): ChangeGroup[] {
   return g;
 }
 
+/** Quanti gruppi che non stanno si cercano uno a uno; oltre, tutto ciò che resta si segna come non riportabile. */
+const MAX_SEARCH = 200;
+
 /**
  * Apre un pacchetto ricevuto sul brano locale. Un'altra composizione si rifiuta; una base diversa dalla propria apre il confronto
  * semantico, e ciò che non si lascia riportare sul brano (cancellato, già cambiato) è `unmappable` e si può solo rifiutare.
@@ -67,10 +70,12 @@ export function openProposal(pkg: ScorecPackage, local: Song, identity: string):
   const all = groupsOf(p);
   for (const g of all) p.decisions.set(g.key, "undecided");
   // the changes that cannot be mapped are found one group at a time, starting from the one the refusal names
-  let rest = all;
+  let rest = all, searched = 0;
   while (rest.length) {
     const r = applyGuarded(local, rest.flatMap(g => g.changes));
     if (r.ok) break;
+    // each round applies everything that is left: a package that does not fit at all must not keep the window busy for minutes
+    if (searched++ >= MAX_SEARCH) { for (const g of rest) p.stale.set(g.key, "Too many changes in this package do not fit this song to look at them one by one."); break; }
     const culprit = rest.find(g => g.changes.some(c => c.id === r.change)) ?? rest[0];
     p.stale.set(culprit.key, r.detail);
     rest = rest.filter(g => g !== culprit);

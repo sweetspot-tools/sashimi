@@ -67,6 +67,8 @@ pub enum Mode {
 pub struct Access {
     pub role: Role,
     pub mode: Mode,
+    /// The person is a designated reviewer: in Review required mode an editor who is one integrates proposals into the main version.
+    pub reviewer: bool,
 }
 
 /// The primary state of the remote as fetched: its tip, the state it holds and the parents it names.
@@ -98,12 +100,8 @@ pub struct FetchOutcome {
     pub relation: Relation,
 }
 
-/// Reads the primary state of the remote and says how it stands. The history is only read: an open composition changes only after the
-/// user has reviewed what came (Spec 005).
-pub fn fetch(h: &History, remote: &dyn Remote) -> Result<FetchOutcome, RemoteError> {
-    let Some(offer) = remote.read(&Target::Primary)? else {
-        return Ok(FetchOutcome { primary: None, relation: Relation::NoPrimary });
-    };
+/// What an offer holds: its objects, the links of its tip and the state of the tip. Nothing in it is trusted.
+fn read_offer(offer: &Offer) -> Result<(gitpack::Objects, gitpack::CommitLinks, String), RemoteError> {
     let objects = gitpack::decode_pack(&offer.pack)?;
     let tip = objects.get(&offer.id).ok_or("The remote did not send the revision it names.")?;
     let links = gitpack::commit_links(tip)?;
@@ -111,6 +109,16 @@ pub fn fetch(h: &History, remote: &dyn Remote) -> Result<FetchOutcome, RemoteErr
     let blob = gitpack::tree_entries(tree)?.into_iter().find(|(n, _)| n == STATE_FILE).ok_or("The remote sent a revision without a state.")?.1;
     let blob = objects.get(&blob).filter(|o| o.kind == ObjKind::Blob).ok_or("The remote sent a revision without its content.")?;
     let state = String::from_utf8(blob.data.clone()).map_err(|_| "The remote sent a state that cannot be read.")?;
+    Ok((objects, links, state))
+}
+
+/// Reads the primary state of the remote and says how it stands. The history is only read: an open composition changes only after the
+/// user has reviewed what came (Spec 005).
+pub fn fetch(h: &History, remote: &dyn Remote) -> Result<FetchOutcome, RemoteError> {
+    let Some(offer) = remote.read(&Target::Primary)? else {
+        return Ok(FetchOutcome { primary: None, relation: Relation::NoPrimary });
+    };
+    let (objects, links, state) = read_offer(&offer)?;
     let relation = match h.head() {
         None => Relation::Behind,
         Some(head) if head.id == offer.id => Relation::InSync,
@@ -140,13 +148,15 @@ fn no(why: &str) -> Result<(), RemoteError> {
     Err(RemoteError(why.into()))
 }
 
-/// What a record of comments, decisions or proposal states may do: it carries the head's music unchanged, so it never advances the music.
-fn may_publish_primary(a: &Access, carries_no_music: bool) -> Result<(), RemoteError> {
+/// Who may publish to the main version, by meaning. `technical` is a record of comments, decisions or proposal states: it carries the
+/// head's music unchanged. Anyone who may take part may publish one, but a commenter only on top of the music the remote already holds
+/// (checked by the caller), since the record carries whatever music the local head has.
+fn may_publish_primary(a: &Access, technical: bool) -> Result<(), RemoteError> {
     match a.role {
         Role::View => no("Can view allows reading only."),
-        Role::Comment if carries_no_music => Ok(()),
+        Role::Comment if technical => Ok(()),
         Role::Comment => no("Can comment cannot change the music: only the record of a comment may be published to the main version."),
-        Role::Edit if a.mode == Mode::Direct => Ok(()),
+        Role::Edit if technical || a.mode == Mode::Direct || a.reviewer => Ok(()),
         Role::Edit => no("In Review required mode editors publish proposals; only the owner or a designated reviewer integrates them."),
         Role::Owner => Ok(()),
     }
@@ -183,6 +193,27 @@ fn local<'a>(h: &'a History, rev: &str) -> Result<&'a sashimi_formats::history::
 pub fn publish_primary(h: &mut History, remote: &mut dyn Remote, rev: &str, who: &Access) -> Result<(), RemoteError> {
     let technical = local(h, rev)?.category == Category::Technical;
     may_publish_primary(who, technical)?;
+    // the main version is only ever moved forward: what the remote holds now has to be a revision of this document that `rev` follows or is
+    let position = |id: &str| h.entries().iter().position(|e| e.id == id);
+    let held = remote.resolve(&Target::Primary)?;
+    if let Some(held) = &held {
+        let Some(at) = position(held) else {
+            return Err(RemoteError("The main version on the remote holds work this document does not have: fetch it first.".into()));
+        };
+        if Some(at) > position(rev) {
+            return Err(RemoteError("The main version on the remote is newer than this revision: fetch it first.".into()));
+        }
+    }
+    if who.role == Role::Comment {
+        // a record carries the local head's music: a commenter publishes it only when that music is what the remote already holds
+        let Some(offer) = remote.read(&Target::Primary)? else {
+            return Err(RemoteError("Can comment cannot start the main version: there is no music on the remote to comment on.".into()));
+        };
+        let (_, _, theirs) = read_offer(&offer)?;
+        if h.state_of(rev)? != theirs {
+            return Err(RemoteError("Can comment cannot change the music: this record carries music the remote does not hold.".into()));
+        }
+    }
     publish(h, remote, &Target::Primary, rev)?;
     h.mark_synced(rev);
     Ok(())
