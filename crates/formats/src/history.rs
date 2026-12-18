@@ -279,7 +279,9 @@ pub struct History {
 }
 
 const BAD: &str = "La cronologia nel file è danneggiata.";
-const FILE: &str = "current.json";
+/// The file of a revision's tree that holds its state.
+pub const STATE_FILE: &str = "current.json";
+const FILE: &str = STATE_FILE;
 const TECHNICAL_FILE: &str = "technical.json";
 /// A technical record is a few comments or decisions, not a score.
 pub const MAX_TECHNICAL_BYTES: usize = 1024 * 1024;
@@ -364,6 +366,30 @@ impl History {
         let links = gitpack::commit_links(objects.get(id).ok_or(BAD)?)?;
         let blob = gitpack::tree_entries(objects.get(&links.tree).ok_or(BAD)?)?.into_iter().find(|(n, _)| n == FILE).ok_or(BAD)?.1;
         String::from_utf8(objects.get(&blob).ok_or(BAD)?.data.clone()).map_err(|_| BAD.into())
+    }
+
+    /// A pack with the commit `id`, its tree and blobs, and every ancestor that is still in the local pack (the shallow boundary stops it).
+    /// It is what a remote is given when a revision is published.
+    pub fn pack_of(&self, id: &str) -> Result<Vec<u8>> {
+        let e = self.meta.entries.iter().find(|e| e.id == id).ok_or("Revisione sconosciuta.")?;
+        if !e.local {
+            return Err("Il contenuto di questa revisione è solo sul server.".into());
+        }
+        let objects = self.objects()?;
+        let mut out = Objects::new();
+        let mut next = vec![id.to_owned()];
+        while let Some(commit_id) = next.pop() {
+            let Some(commit) = objects.get(&commit_id) else { continue };
+            let links = gitpack::commit_links(commit)?;
+            let tree = objects.get(&links.tree).ok_or(BAD)?;
+            for (_, blob) in gitpack::tree_entries(tree)? {
+                out.insert(blob.clone(), objects.get(&blob).ok_or(BAD)?.clone());
+            }
+            out.insert(links.tree.clone(), tree.clone());
+            out.insert(commit_id, commit.clone());
+            next.extend(links.parents);
+        }
+        gitpack::encode_pack(&out)
     }
 
     /// Adds a revision holding `state`. A state equal to the head's adds nothing and gives `None`.

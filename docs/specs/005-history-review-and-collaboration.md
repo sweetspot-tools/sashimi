@@ -367,3 +367,17 @@ keep. The application keeps its own revision id in the entry, so a comment ancho
 (clean close, replacing the document, naming a version) leaves the music, the identity and the lock of the file as they were. With unsaved
 edits a close writes the history as it was, so work the user chose to discard never enters it. Save As and Save a Copy write the whole
 history into the new file, which has its own identity. Revisions whose content lives only on a remote are not shown yet.
+
+## The remote in the prototype
+
+The remote is an interface and not a transport: it holds a primary reference and named proposal references, and a real server, a Git host or a
+shared folder plugs in behind it later, with credentials from the operating system's store. Fetching only reads. It checks what arrives (a
+bounded pack, a commit whose tree holds a state), says whether the remote primary is the local head, behind it, ahead of it or divergent, and
+never changes the open composition: that changes only after the user has reviewed what came. Publishing never believes the remote: it reads the
+reference back, and a revision counts as synchronized only when the reference points to exactly that revision. Before the remote is asked, the
+role is checked by meaning: can view reads only, can comment may publish only the record of a comment, never music, an editor publishes to the
+main version only in Direct collaboration and otherwise offers a proposal under a plain name. Proposals are never the main version and never
+make anything synchronized. Reject is for a proposal that is not yet in the main version. For a change that is already in, the interface says
+so and offers Keep my version: it shows my version laid over the main state as a new inverse change, keeps the main state as a safety record,
+then adds my version as a new revision after the user confirms. Nothing is removed and nothing is rewritten, and publishing it is a separate
+step.
