@@ -6,6 +6,7 @@ import type { Pos } from "./transport";
 import { DRUM_KIT, Q, Song, Track, barTicks, beatTicks } from "./model";
 import { humanize as humanizePlan } from "./humanize";
 import { type Accent, clicksForBar, precountBars, precountTicks } from "./metronome";
+import { type Destination, LEAD_S, secondsToAudible } from "./latency";
 import { DYN, type PlayPlan, boundPlan, compilePlay, harmonicShift, occLen, pickOccurrence, secondsAt, stateAt } from "./perfplan";
 
 /** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
@@ -52,6 +53,8 @@ export class Player {
    * Chiamata quando l'ultima battuta del loop è stata messa in programma e si ricomincia dalla prima. Dà i secondi di silenzio da
    * lasciare prima del giro dopo; un cambio di `speed` qui vale dal giro dopo.
    */
+  /** Le uscite in uso e la loro latenza: il cursore aspetta la più lenta. Vuoto vuol dire nessuna correzione. */
+  destinations: Destination[] = [];
   onLoop: () => number = () => 0;
   onPosition: (bar: number, tick: number, seconds: number) => void = () => {};
   onStop: () => void = () => {};
@@ -351,7 +354,7 @@ export class Player {
       if (run !== this.run) return;
       this.setAudio("ready");
       this.zero = c.zero;
-      this.t0 = this.now + c.delay + 0.015 + c.trip / 1000;
+      this.t0 = this.now + c.delay + LEAD_S + c.trip / 1000;
     } catch (e) { if (run === this.run) { this.halt(); this.fail(e); this.onStop(); } return; }
     if (this.precount > 0) {
       const spt = this.seq[this.next].spq / this.speed / Q;
@@ -369,7 +372,7 @@ export class Player {
           best = Math.min(best, c.trip); this.zero = c.zero;
         }, e => { if (run === this.run) { this.stop(); this.fail(e); } });
       }
-      const now = this.now;
+      const now = this.now - secondsToAudible(this.destinations); // il cursore segue quello che si sente: l'uscita più lenta decide
       while (this.sched.length > 1 && this.sched[1].at <= now) this.sched.shift();
       const s = this.sched[0];
       if (s && now >= s.at) {

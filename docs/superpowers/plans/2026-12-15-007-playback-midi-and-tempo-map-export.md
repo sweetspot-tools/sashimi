@@ -60,7 +60,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Repeat and ending unrolling | done, tested | `app/src/core/playback.ts:toOccurrences`, `app/src/core/flow.ts:expandFlow`, `app/src/core/playback.test.ts` |
 | Internal sound without setup | partial: built-in plucked/drum synth only, no sample engine, no SF2/SF3, no catalog | `crates/audio/src/synth.rs:render`, `crates/audio/src/lib.rs:Engine` |
 | Semantic performance plan | partial: `perfplan.ts` compiles occurrences, tempo, meters, keys, marks and notes; the player still schedules notes from `Song` | `app/src/perfplan.ts:compilePlay`, `app/src/audio.ts:scheduleBar` |
-| Sound banks, fallback, profiles, routing, latency | partial: three-layer resolution contract in `sound.ts`; profiles, routing, latency open (Task 19) | `app/src/sound.ts:resolveSound,isDownloadable` |
+| Sound banks, fallback, profiles, routing, latency | partial: three-layer resolution contract in `sound.ts`; latency compensation and machine-local latency profiles in `latency.ts` (Task 19); routing and calibration UI open | `app/src/sound.ts:resolveSound,isDownloadable`, `app/src/latency.ts:compensate,secondsToAudible` |
 | Humanization | done for playback and for export (explicit `humanizePct`, reported) | `app/src/humanize.ts`, `exportmidi.ts:ExportOptions.humanizePct`, `audio.ts:Player.humanize`, command `humanize` |
 | Balance (master absent, per-track volume/pan/mute/solo, metronome toggle) | partial: no master volume, no metronome level, no preset choice | `app/src/audio.ts:Player.mix`, `model.ts:Track.volume/pan/mute/solo` |
 | Transport: play/stop, Ctrl+Space from start, Esc stop | partial: pause and resume exist (Plan 006); no selection start, no Shift+Space, stop does not return to launch | `app/src/commands.ts` ids `play`, `pause`, `playStart`; `audio.ts:Player.paused` |
@@ -639,7 +639,7 @@ practice.test.ts 23, audio.loophook.test.ts 6, practicemode.test.ts 20, commands
 ### Task 19: Destination latency compensation
 **Files:** Create `app/src/latency.ts`, `app/src/latency.test.ts`
 **Interfaces:** Produces `Destination { id: string; latencyMs: number; calibrated: boolean }` and `compensate(dests: Destination[], at: number): Map<string, number>` (per destination send time so audible results align to the slowest; faster destinations are delayed), `secondsToAudible(dests: Destination[]): number` used by the cursor and metronome so they share one reference. Profiles are stored in local application data only.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("delays faster destinations to align with the slowest", () => {
   const m = compensate([{ id: "int", latencyMs: 10, calibrated: true }, { id: "usb", latencyMs: 40, calibrated: true }], 1.0);
@@ -649,10 +649,11 @@ it("the metronome and cursor use the slowest latency as the reference", () => ex
 it("an uncalibrated destination is still scheduled", () => expect(compensate([{ id: "a", latencyMs: 20, calibrated: false }], 2).get("a")).toBeCloseTo(2, 6));
 it("no destinations yields an empty map", () => expect(compensate([], 1).size).toBe(0));
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- latency` -> missing module.
-- [ ] **Step 3: Implement `compensate` and `secondsToAudible` in `app/src/latency.ts`**; the single-destination path replaces the fixed `0.015` offset in `Player.play` (`audio.ts`) with the value from this module; visible "not calibrated" text in the Track panel is a follow-up of the routing UI, outside this plan.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/latency.ts app/src/latency.test.ts app/src/audio.ts`; `feat: latency compensation across destinations`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- latency` -> missing module.
+- [x] **Step 3: Implement `compensate` and `secondsToAudible` in `app/src/latency.ts`**; the single-destination path replaces the fixed `0.015` offset in `Player.play` (`audio.ts`) with the value from this module; visible "not calibrated" text in the Track panel is a follow-up of the routing UI, outside this plan.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/latency.ts app/src/latency.test.ts app/src/audio.ts`; `feat: latency compensation across destinations`
+latency.test.ts 17, audio.latency.test.ts 3, mutants killed
 
 ### Task 20: Authoring the new bar fields
 **Files:** Modify `app/src/commands.ts`, `app/src/automation.ts`, `app/src/locales/en.json`, `app/src/locales/it.json`; Create `app/src/barfields.ts`, `app/src/barfields.test.ts`
