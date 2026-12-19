@@ -136,6 +136,36 @@ pub fn write_atomic(
     Ok(fingerprint(bytes))
 }
 
+/// A Standard MIDI File that is whole: header, as many tracks as it declares, each closed by end-of-track, nothing after.
+/// Used as the `verify` of a MIDI export, so a truncated or wrong buffer never replaces a good file.
+pub fn check_midi(bytes: &[u8]) -> Result<(), String> {
+    let word = |at: usize| bytes.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
+    let long = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    if bytes.get(..4) != Some(b"MThd") || long(4) != Some(6) {
+        return Err("non è un file MIDI".into());
+    }
+    let (format, tracks, division) = (word(8).ok_or("intestazione troncata")?, word(10).ok_or("intestazione troncata")?, word(12).ok_or("intestazione troncata")?);
+    if format > 2 || tracks == 0 || division == 0 {
+        return Err("intestazione MIDI non valida".into());
+    }
+    let mut at = 14;
+    for n in 0..tracks {
+        if bytes.get(at..at + 4) != Some(b"MTrk") {
+            return Err(format!("manca la traccia {}", n + 1));
+        }
+        let len = long(at + 4).ok_or("traccia troncata")?;
+        let body = bytes.get(at + 8..at + 8 + len).ok_or_else(|| format!("la traccia {} è troncata", n + 1))?;
+        if !body.ends_with(&[0xff, 0x2f, 0x00]) {
+            return Err(format!("la traccia {} non finisce con la fine traccia", n + 1));
+        }
+        at += 8 + len;
+    }
+    if at != bytes.len() {
+        return Err("byte in più dopo l'ultima traccia".into());
+    }
+    Ok(())
+}
+
 pub fn to_hex(fp: &Fingerprint) -> String {
     fp.iter().map(|b| format!("{b:02x}")).collect()
 }

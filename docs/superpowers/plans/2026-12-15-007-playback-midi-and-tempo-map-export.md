@@ -72,7 +72,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Temporal-fill symbols | not started | no symbol in `app/src/render.ts` |
 | Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps and unit play and compile, authoring in Task 20 | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
 | Pickup, markers (apart from section names) | not started | `model.ts:Bar` has no pickup or marker field |
-| Multitrack MIDI export, tempo-map export, report | partial: `exportmidi.ts` composes export and report; atomic file output and menu wiring open (Task 15) | `commands.ts` id `midi` has `soon: "Non ancora disponibile"` |
+| Multitrack MIDI export, tempo-map export, report | done: `exportmidi.ts` composes export and loss report, `fsio::check_midi` verifies the atomic write, commands `midi` and `tempoMap` confirm material losses | `app/src/exportmidi.ts`, `app/src/midiexport.ts`, `crates/formats/src/fsio.rs:check_midi`, `commands.ts` ids `midi`, `tempoMap` |
 | Atomic output | partial: `fsio::write_atomic` exists (verified temp file, fingerprint check); no `export_file` command | `crates/formats/src/fsio.rs:write_atomic`, `crates/formats/src/pdf.rs` |
 | Sync validity of independent structures | not started, blocked on the group model of Spec 001 | no symbol |
 
@@ -536,7 +536,7 @@ it("two exports of the same song are byte-identical", () => expect(exportMidi(de
 **Files:** Create `crates/formats/src/fsio.rs`; Modify `crates/formats/src/lib.rs`, `app/src-tauri/src/lib.rs`, `app/src/commands.ts`, `app/src/dialogs.ts`, `app/src/main.ts`; Test in `crates/formats/src/fsio.rs`
 **Interfaces:** Produces Rust `pub fn write_atomic(path: &Path, bytes: &[u8], verify: impl Fn(&[u8]) -> bool) -> Result<(), String>` (write temp in the same directory, `sync_all`, read back and verify, rename), Tauri command `export_file(path: PathBuf, bytes: Vec<u8>) -> Result<(), String>` (verifies the `MThd` header), commands `midi` (replaces the `soon` stub) and `tempoMap` in `app/src/commands.ts`, and a report dialog `confirmExport(report: ExportReport): Promise<boolean>` in `app/src/dialogs.ts` (modal only when `report.materialCount > 0`, otherwise a summary line).
 If the plan for Spec 003 already provides `write_atomic`, reuse it and delete this file; the `library_save` pattern (`app/src-tauri/src/lib.rs`, commit ca054a5) is the model.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```rust
 #[test] fn replaces_atomically_and_keeps_old_file_on_failed_verify() {
     let d = std::env::temp_dir().join(format!("sashimi-fsio-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap();
@@ -548,10 +548,11 @@ If the plan for Spec 003 already provides `write_atomic`, reuse it and delete th
     assert_eq!(std::fs::read(&p).unwrap(), b"MThd-new");
 }
 ```
-- [ ] **Step 2: Run test to verify it fails**: `cargo test` in `crates/formats` -> `cannot find function write_atomic`.
-- [ ] **Step 3: Implement `write_atomic` in `crates/formats/src/fsio.rs`**, the `export_file` command in `app/src-tauri/src/lib.rs` (registered in the `invoke_handler`), and the two commands with a save dialog; on any error show a non-modal message through `st.hint` and leave the old file. Playwright step: with the app in the browser (no Tauri), `midi` shows "Disponibile solo nell'app" instead of silently doing nothing.
-- [ ] **Step 4: Run test to verify it passes**: `cargo test` in `crates/formats`; `pnpm --dir app exec tsc --noEmit`; `pnpm --dir app exec vite build`.
-- [ ] **Step 5: Commit** `git add crates/formats/src/fsio.rs crates/formats/src/lib.rs app/src-tauri/src/lib.rs app/src/commands.ts app/src/dialogs.ts app/src/main.ts`; `feat: atomic midi and tempo-map file output`
+- [x] **Step 2: Run test to verify it fails**: `cargo test` in `crates/formats` -> `cannot find function write_atomic`.
+- [x] **Step 3: Implement `write_atomic` in `crates/formats/src/fsio.rs`**, the `export_file` command in `app/src-tauri/src/lib.rs` (registered in the `invoke_handler`), and the two commands with a save dialog; on any error show a non-modal message through `st.hint` and leave the old file. Playwright step: with the app in the browser (no Tauri), `midi` shows "Disponibile solo nell'app" instead of silently doing nothing.
+- [x] **Step 4: Run test to verify it passes**: `cargo test` in `crates/formats`; `pnpm --dir app exec tsc --noEmit`; `pnpm --dir app exec vite build`.
+- [x] **Step 5: Commit** `git add crates/formats/src/fsio.rs crates/formats/src/lib.rs app/src-tauri/src/lib.rs app/src/commands.ts app/src/dialogs.ts app/src/main.ts`; `feat: atomic midi and tempo-map file output`
+**Evidence:** `crates/formats/tests/check_midi.rs` 5 tests, `app/src/midiexport.test.ts` 18, `commands.midiexport.test.ts` 12, `dialogs.confirmexport.test.ts` 4, `e2e/midiexport.mjs`; RED by missing `check_midi`.
 
 ### Task 16: Temporal-fill symbols
 **Files:** Create `app/src/fill.ts`, `app/src/fill.test.ts`; Modify `app/src/render.ts`, `app/src/commands.ts`, `app/src/style.css`

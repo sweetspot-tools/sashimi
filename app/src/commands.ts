@@ -7,7 +7,10 @@ import { t } from "./i18n";
 import { editAtWritten, performanceRows } from "./performance";
 import { applyUiScale } from "./uiscale";
 import { nearby } from "./nearby";
-import { confirmDialog, form, openSearch, showShortcuts } from "./dialogs";
+import { confirmDialog, confirmExport, form, openSearch, showShortcuts } from "./dialogs";
+import { nativeMidiIo, runExport } from "./midiexport";
+import { exportSource } from "./experiments/exportSource";
+import { isTauri } from "@tauri-apps/api/core";
 import { player } from "./player";
 import { cursorKey, resolveLaunch, transport } from "./transport";
 import { trackDialog } from "./track";
@@ -215,6 +218,20 @@ add("Modifica",
   { id: "insBeat", label: "Inserisci movimento", key: "Insert", run: S.insertBeat },
   { id: "delBeat", label: "Elimina movimento", key: "Ctrl+Delete", run: S.deleteBeats, off: () => !S.beat() },
 );
+const exportDeps = () => ({ io: isTauri() ? nativeMidiIo : null, confirm: confirmExport, say: (text: string) => { st.hint = text; S.refresh(); }, unavailable: (text: string) => { st.hint = text; S.refresh(); } });
+/** Il tratto e l'umanizzazione si scelgono ogni volta: l'umanizzazione parte da zero perché nel file entra solo se la si chiede. */
+function midiDialog() {
+  const song = exportSource(), last = song.bars.length, whole = (n: number) => Math.max(1, Math.min(last, Math.round(Number.isFinite(n) ? n : 1)));
+  form(t("export.title"), [
+    { id: "from", label: t("export.from"), type: "number", min: 1, max: last, value: "1" },
+    { id: "to", label: t("export.to"), type: "number", min: 1, max: last, value: String(last) },
+    { id: "pct", label: t("export.humanizeField"), type: "number", min: 0, max: 100, value: "0" },
+  ], v => {
+    const from = whole(+v.from), to = whole(+v.to), lo = Math.min(from, to), hi = Math.max(from, to), pct = Math.max(0, Math.min(100, Number.isFinite(+v.pct) ? +v.pct : 0));
+    const active = ex.exp.groups.filter(g => g.active !== "original").length;
+    void runExport("midi", song, { ...(lo === 1 && hi === last ? {} : { range: { fromBar: lo - 1, toBar: hi - 1 } }), ...(pct > 0 ? { humanizePct: pct } : {}), excludedExperiments: active }, exportDeps());
+  }, t("export.title"));
+}
 add("File",
   { id: "new", label: "Nuovo…", key: "Ctrl+n", run: () => void newScoreDialog(), words: "preset modello" },
   { id: "saveTemplate", label: "Salva come preset…", run: () => void saveTemplateDialog(), words: "modello template partitura vuota" },
@@ -224,7 +241,8 @@ add("File",
   { id: "saveCopy", label: "Salva una copia…", run: () => void runSave("saveCopy"), words: "duplica file senza cambiare il documento aperto" },
   { id: "pdf", label: "Esporta PDF…", off: () => st.mode === "performance", run: () => openPrintPreview(), words: "stampa pagine carta anteprima" },
   { id: "printPreview", label: "Anteprima di stampa…", off: () => st.mode === "performance", run: () => openPrintPreview(), words: "stampa pagine carta foglio impaginazione pdf" },
-  { id: "midi", label: "Esporta MIDI…", soon: "Non ancora disponibile" },
+  { id: "midi", label: "Esporta MIDI…", desc: "Un file MIDI di tipo 1: una traccia dei tempi e una per ogni traccia, con ritornelli e finali scritti per intero. Le perdite sostanziali si confermano prima di scrivere", words: "midi mid esporta file smf tracce", run: () => midiDialog() },
+  { id: "tempoMap", label: "Esporta mappa dei tempi…", desc: "Un file MIDI con i soli tempi, metri, tonalità e segnaposto del brano srotolato, senza note", words: "midi mid tempo metro tonalità segnaposto mappa direttore", run: () => void runExport("tempoMap", exportSource(), {}, exportDeps()) },
   { id: "closeTab", label: "Chiudi scheda", key: "Ctrl+w", run: () => requestClose(openTabs().active), words: "composizione documento chiudi" },
   { id: "nextTab", label: "Scheda successiva", key: "Ctrl+PageDown", run: () => stepTab(1), off: () => openTabs().tabs.length < 2, words: "composizione documento cambia" },
   { id: "prevTab", label: "Scheda precedente", key: "Ctrl+PageUp", run: () => stepTab(-1), off: () => openTabs().tabs.length < 2, words: "composizione documento cambia" },

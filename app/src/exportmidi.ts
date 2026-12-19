@@ -78,3 +78,12 @@ export function exportMidi(song: Song, opts: ExportOptions = {}): { bytes: Uint8
   const { plan, tracks, report } = build(song, opts), end: MidiEvent = { at: toPpq(plan.leadTicks + plan.durationTicks), type: "end" };
   return { bytes: encodeSmf([[...conductorEvents(plan), end], ...tracks.map(t => [...t, end])]), report };
 }
+
+/** Quali voci del rapporto riguardano il solo tempo del brano: tutto il resto parla di note che il file di tempi non ha. */
+const CONDUCTOR_CODES = new Set(["marker.range.end.lost", "pickup.offset", "repeats.expanded"]);
+
+/** Il rapporto della mappa dei tempi: la traccia del direttore e basta, sul brano intero. */
+export function analyzeTempoMap(song: Song): ExportReport {
+  const items = build(song, {}).report.items.filter(i => CONDUCTOR_CODES.has(i.code) || i.code.startsWith("FLOW_"));
+  return { items, materialCount: items.filter(i => i.material).length };
+}

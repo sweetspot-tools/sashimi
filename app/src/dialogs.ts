@@ -1,5 +1,6 @@
 import { type Command, commands, enabled, keyLabel, keyName, rebindKey, resetKeys, tip } from "./commands";
 import { t } from "./i18n";
+import type { ExportReport } from "./exportmidi";
 
 export interface Field { id: string; label: string; value: string; type?: "text" | "number"; min?: number; max?: number; options?: [string, string][] }
 const dlg = () => document.getElementById("dialog") as HTMLDialogElement;
@@ -52,6 +53,13 @@ export function choiceDialog<T extends string>(title: string, body: string, acti
     d.onclose = () => { back(); resolve(value); };
     d.showModal();
   });
+}
+/** Le perdite sostanziali dell'esportazione, da confermare. Senza perdite sostanziali non si apre nulla e si prosegue. */
+export async function confirmExport(report: ExportReport): Promise<boolean> {
+  if (report.materialCount === 0) return true;
+  const rows = report.items.map(i => `<li${i.material ? ' class="material"' : ""}>${h(i.text)}</li>`).join("");
+  const go = await choiceDialog<"go" | "cancel">(t("export.confirm.title"), `<p>${h(t("export.confirm.lead"))}</p><ul>${rows}</ul>`, [["cancel", t("export.confirm.cancel")], ["go", t("export.confirm.go"), true]], "cancel");
+  return go === "go";
 }
 export function confirmDialog(title: string, text: string, ok: string, yes: () => void) {
   box(title, text, `<button type="button">Annulla</button><button type="button" class="primary" data-yes>${h(ok)}</button>`).querySelector("[data-yes]")!.addEventListener("click", yes);

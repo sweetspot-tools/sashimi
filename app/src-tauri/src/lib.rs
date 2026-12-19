@@ -175,6 +175,22 @@ fn export_pdf(path: String, svg_pages: Vec<String>, fonts: Option<Vec<Vec<u8>>>)
     pdf::write_pdf(Path::new(&path), &svg_pages, &fonts.unwrap_or_default())
 }
 
+/// Shows the system "save as" chooser for a MIDI file; `None` when it is cancelled.
+#[tauri::command(async)]
+fn choose_midi_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
+    let picked = app.dialog().file().set_title("Esporta MIDI").set_file_name(&suggested).add_filter("MIDI", &["mid"]).blocking_save_file();
+    match picked {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+/// Writes a Standard MIDI File. The bytes are checked once more after they reach the disk; a bad write leaves the old file as it was.
+#[tauri::command(async)]
+fn export_file(path: PathBuf, bytes: Vec<u8>) -> Result<(), String> {
+    fsio::write_atomic(&path, &bytes, None, &fsio::check_midi).map(|_| ()).map_err(write_failed)
+}
+
 // Single-writer lock of the open `.score` and detection of foreign writes.
 
 #[derive(Default)]
@@ -448,7 +464,7 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
