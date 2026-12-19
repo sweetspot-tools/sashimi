@@ -304,7 +304,7 @@ export function encodeSmf(tracks: MidiEvent[][], ppq?: number): Uint8Array;   //
 export function sampleRamp(seg: TempoSeg, maxErrorSeconds: number): { at: number; usPerQuarter: number }[]; // first and last point are exact
 export function parseSmf(bytes: Uint8Array): { format: number; ppq: number; tracks: MidiEvent[][] }; // test helper
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("writes MThd format 1 with 960 ppq", () => {
   const b = encodeSmf([[{ at: 0, type: "end" }]]);
@@ -332,10 +332,11 @@ it("ramp inside a repeated bar is sampled on both passes", () => {
 });
 it("marker text is preserved byte for byte", () => expect(parseSmf(encodeSmf([[{ at: 0, type: "marker", text: "Ritornello" }, { at: 0, type: "end" }]])).tracks[0][0]).toMatchObject({ text: "Ritornello" }));
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- smf` -> missing module.
-- [ ] **Step 3: Implement `encodeSmf`, `sampleRamp`, `parseSmf`, `tempoMapEvents` in `app/src/smf.ts`**; the timing-error bound is a builder decision: 2 ms accumulated against the closed-form `secondsAt`; sorting is stable by `at` with `end` last; conductor track (tempo, meter, key, markers) is track 0.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/smf.ts app/src/smf.test.ts`; `feat: standard midi file writer with bounded tempo ramp sampling`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- smf` -> missing module.
+- [x] **Step 3: Implement `encodeSmf`, `sampleRamp`, `parseSmf`, `tempoMapEvents` in `app/src/smf.ts`**; the timing-error bound is a builder decision: 2 ms accumulated against the closed-form `secondsAt`; sorting is stable by `at` with `end` last; conductor track (tempo, meter, key, markers) is track 0.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/smf.ts app/src/smf.test.ts`; `feat: standard midi file writer with bounded tempo ramp sampling`
+**Evidence:** `app/src/smf.ts` (encodeSmf, parseSmf, sampleRamp, maxTimingError, tempoMapEvents); 2086 tests green, all mutants killed except the equivalents in the ledger.
 
 ### Task 10: Tempo-map-only export
 **Files:** Create `app/src/tempomap.ts`, `app/src/tempomap.test.ts`
