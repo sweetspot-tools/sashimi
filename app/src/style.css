@@ -1378,7 +1378,7 @@ small {
   position: relative;
   display: grid;
   grid-template-columns: 340px repeat(var(--n), 24px) 1fr;
-  grid-template-rows: var(--sec) 17px;
+  grid-template-rows: var(--sec) 17px var(--lane, 20px);
   grid-auto-rows: 24px;
   min-width: max-content;
 }
@@ -1613,7 +1613,7 @@ small {
 #ovnow {
   position: absolute;
   left: 340px;
-  top: calc(var(--sec) + 17px);
+  top: calc(var(--sec) + 17px + var(--lane, 20px));
   width: 20px;
   height: 20px;
   margin: 2px;
@@ -3142,4 +3142,38 @@ dialog.printpreview .pp-note {
 
 dialog.printpreview .pp-note.bad {
   color: var(--warn);
+}
+
+/* Corsia del tempo nella mappa */
+.ovlanehead2 {
+  gap: 8px;
+  font-size: 11px;
+}
+
+.ovlt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ovlsum {
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.ovtempo {
+  min-width: 0;
+  margin: 2px 1px;
+  padding: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 11px;
+  border-radius: 4px;
+  background: var(--on);
+  color: var(--ink);
+}
+
+.ovtempo:hover {
+  background: var(--hover);
 }

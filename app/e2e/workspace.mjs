@@ -362,6 +362,32 @@ try {
   await page.waitForSelector("dialog.printpreview", { state: "detached", timeout: 2000 }).catch(() => problems.push("anteprima: Esc non la chiude"));
   await page.evaluate(() => { const { S } = window.sashimi; for (let i = 0; i < 20; i++) S.undo(); });
   if ((await page.evaluate(() => window.sashimi.st.song.print ?? null)) !== null) problems.push("anteprima: annullando le scelte il documento non torna senza impostazioni di stampa");
+  // corsia del tempo: chiusa mostra il riassunto, aperta i tratti; scrivere un valore passa dalla cronologia; si ricorda
+  await page.evaluate(() => { const { st, S, prefs } = window.sashimi; prefs.overviewOpen = true; prefs.lanesOpen = []; st.cur.track = 0; st.cur.bar = 0; S.refresh(true); });
+  await page.waitForSelector('[data-tlane="tempo"]');
+  const tl = () => page.evaluate(() => ({
+    expanded: document.querySelector('[data-tlane="tempo"]').getAttribute("aria-expanded"), segs: [...document.querySelectorAll(".ovtempo")].map(x => x.textContent), sum: document.querySelector(".ovlsum")?.textContent ?? null,
+    saved: JSON.parse(localStorage.getItem("sashimi.prefs")).lanesOpen, tempos: window.sashimi.st.song.bars.map(b => b.tempo ?? null),
+  }));
+  const tClosed = await tl();
+  if (tClosed.expanded !== "false" || tClosed.segs.length !== 0 || !/^♩ = \d+(–\d+)?$/.test(tClosed.sum ?? "")) problems.push(`corsia del tempo chiusa: ${JSON.stringify(tClosed)}`);
+  await page.click('[data-tlane="tempo"]');
+  const tOpen = await tl();
+  if (tOpen.expanded !== "true" || tOpen.segs.length < 2 || tOpen.sum !== null || tOpen.saved.join() !== "tempo") problems.push(`corsia del tempo aperta: ${JSON.stringify(tOpen)}`);
+  const geo = await page.evaluate(() => { const lane = document.querySelector(".ovtempo").getBoundingClientRect(), cell = document.querySelector('.cells[data-t="0"]').getBoundingClientRect(), now = document.querySelector("#ovnow").getBoundingClientRect(); return { gap: cell.top - lane.bottom, nowOff: Math.abs(now.top - (cell.top + 2)) }; });
+  if (geo.gap < 0 || geo.nowOff > 1.5) problems.push(`corsia del tempo: le righe delle tracce non sono sotto di lei o il cursore è fuori posto ${JSON.stringify(geo)}`);
+  const undoT = await page.evaluate(() => window.sashimi.st.undo.length);
+  await page.locator(".ovtempo").first().click();
+  await page.fill('dialog input[name="bpm"]', "90");
+  await page.press('dialog input[name="bpm"]', "Enter");
+  const tSet = await tl();
+  if (tSet.tempos[0] !== 90 || tSet.segs[0] !== "♩ = 90" || (await page.evaluate(() => window.sashimi.st.undo.length)) !== undoT + 1) problems.push(`corsia del tempo: scrivere il valore ${JSON.stringify(tSet)}`);
+  await page.evaluate(() => window.sashimi.S.undo());
+  if ((await tl()).tempos[0] === 90) problems.push("corsia del tempo: annullare non toglie il valore");
+  await page.focus('[data-tlane="tempo"]');
+  await page.keyboard.press("Enter");
+  const tShut = await tl();
+  if (tShut.expanded !== "false" || tShut.saved.length !== 0 || !tShut.sum) problems.push(`corsia del tempo: richiudere da tastiera ${JSON.stringify(tShut)}`);
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

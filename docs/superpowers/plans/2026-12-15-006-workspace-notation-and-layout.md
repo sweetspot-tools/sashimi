@@ -46,7 +46,7 @@
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
 | Independent structure, written/performance multitrack | done as a prototype | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); performance multitrack done (Task 18: `performance.ts`, `viewPerformance`, `editAtWritten`, read-only guard in `state.ts:edit/swap`); written lanes and exploded overview prototype done (Task 19: `lanes.ts`, `overview.ts:lanesHtml`, `prefs.collapsedGroups`, findings in `notes/prototype-exploded-overview.md`); the group data itself still waits for the core (Spec 001); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
-| Automation lanes | not started | tempo lives in `Bar.tempo` only |
+| Automation lanes | done for tempo, closed by default | `automation.ts` (`tempoSegments`, `laneSummary`, `setTempo`), `overview.ts:tempoLaneHtml`, `Prefs.lanesOpen`, click handler in `main.ts`; stepped tempo only, no curve; not shown in the exploded lane map |
 | Print/PDF | done | Task 20 settings and pagination; Task 21 `preview.ts` (modal preview, `printform.ts`, `printpages.ts`), `export_pdf` and `choose_pdf_path` in `lib.rs`, `pdf.rs` on svg2pdf and pdf-writer; command `pdf` and `printPreview` open it; the simulated page view is removed |
 
 ---
@@ -498,13 +498,14 @@ export interface Segment { fromBar: number; toBar: number; bpm: number }
 export const tempoSegments: (bars: { tempo?: number }[], fallback?: number) => Segment[];
 export const laneSummary: (segs: Segment[]) => string;      // compact text shown when the lane is closed
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("starts at 120 when the first bar has no tempo", () => expect(tempoSegments([{}, {}, { tempo: 90 }, {}])).toEqual([{ fromBar: 0, toBar: 1, bpm: 120 }, { fromBar: 2, toBar: 3, bpm: 90 }]));
 it("summary of one segment is a single value", () => expect(laneSummary([{ fromBar: 0, toBar: 3, bpm: 120 }])).toBe("♩ = 120"));
 it("lanes are closed by default", () => expect(DEFAULT_PREFS.lanesOpen).toEqual([]));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test automation`: module not found.
-- [ ] **Step 3: Implement**; expanding the lane edits `Bar.tempo` through `S.edit`, closing leaves the summary. Track-level MIDI lanes wait for the playback spec; general mixing automation stays out of scope. Note: the prototype has no tempo curve, so this task stops at stepped tempo.
-- [ ] **Step 4: Run test to verify it passes**.
-- [ ] **Step 5: Commit** `feat: collapsed tempo lane in the overview`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test automation`: module not found.
+- [x] **Step 3: Implement**; expanding the lane edits `Bar.tempo` through `S.edit`, closing leaves the summary. Track-level MIDI lanes wait for the playback spec; general mixing automation stays out of scope. Note: the prototype has no tempo curve, so this task stops at stepped tempo.
+- [x] **Step 4: Run test to verify it passes**.
+- [x] **Step 5: Commit** `feat: collapsed tempo lane in the overview`
+Done: vitest 1691, tsc clean, vite build, all 7 e2e green; 24 mutations killed.

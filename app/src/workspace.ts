@@ -18,6 +18,8 @@ export interface Prefs {
   side: "right" | "left";
   /** Gruppi di struttura chiusi nella mappa delle tracce: restano nella partitura, la mappa mostra solo la loro estensione. */
   collapsedGroups: string[];
+  /** Le corsie di automazione aperte nella mappa (per ora solo `tempo`); chiusa è la scelta di partenza. */
+  lanesOpen: string[];
   /** Concede le strutture indipendenti: spento (di partenza), i comandi per attivarle e staccare tracce non ci sono. */
   allowIndependent: boolean;
   /** Dopo aver scritto un tasto il cursore resta ("stay") o passa al movimento seguente ("next"). */
@@ -42,12 +44,12 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
+  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], lanesOpen: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
 };
 
 const NAME_MAX = 1000;
 const SHOWS: readonly Show[] = ["both", "staff", "tab"];
-const MAX_TRACK_SHOW = 1000, MAX_KEYS = 500, MAX_KEY_LENGTH = 40, MAX_GROUP_ID = 100, MAX_COLLAPSED = 500;
+const MAX_TRACK_SHOW = 1000, MAX_KEYS = 500, MAX_KEY_LENGTH = 40, MAX_GROUP_ID = 100, MAX_COLLAPSED = 500, MAX_LANES = 20, MAX_LANE_ID = 40;
 export const TAB_IDS = ["notation", "track", "composition", "review"] as const;
 /** Le schede si chiamavano diversamente: ciò che è salvato con il nome di prima passa a quello di adesso. */
 const RENAMED_TABS: Record<string, string> = { song: "composition" };
@@ -90,7 +92,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     sidebarOpen: flag(r.sidebarOpen, d.sidebarOpen), sidebar: between(r.sidebar, 180, 600, d.sidebar), zoom: between(r.zoom, 50, 200, d.zoom),
     view: oneOf(r.view, ["track", "score"], d.view), theme: oneOf(r.theme, ["auto", "light", "dark"], d.theme),
     panel: oneOf(r.panel, ["none", "instrument", "keyboard", "roll"], d.panel), overview: between(r.overview, 80, 1000, d.overview), overviewOpen: flag(r.overviewOpen, d.overviewOpen),
-    uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), allowIndependent: flag(r.allowIndependent, d.allowIndependent), collapsedGroups: [...new Set(strings(r.collapsedGroups).filter(x => x.length > 0 && x.length <= MAX_GROUP_ID))].slice(0, MAX_COLLAPSED), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
+    uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), allowIndependent: flag(r.allowIndependent, d.allowIndependent), collapsedGroups: [...new Set(strings(r.collapsedGroups).filter(x => x.length > 0 && x.length <= MAX_GROUP_ID))].slice(0, MAX_COLLAPSED), lanesOpen: [...new Set(strings(r.lanesOpen).filter(x => x.length > 0 && x.length <= MAX_LANE_ID))].slice(0, MAX_LANES), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
     tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),

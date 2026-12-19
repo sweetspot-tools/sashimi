@@ -16,7 +16,8 @@ import { outputLabel, statusKinds } from "./status";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { performanceRows, performanceSong } from "./performance";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
-import { confirmDialog, h, message, setSearchIcon } from "./dialogs";
+import { confirmDialog, form, h, message, setSearchIcon } from "./dialogs";
+import { MAX_BPM, MIN_BPM, setTempo, tempoSegments, toggleOpen } from "./automation";
 import { openCompare } from "./history/compareView";
 import { receivePackage, reviewChange, reviewClick, reviewHtml, sendPackage } from "./history/reviewPanel";
 import { beginHistory } from "./history/lifecycle";
@@ -567,7 +568,7 @@ function drawTracks() {
   drawOverview(root, S.snap, startOf, () => {
     root.querySelectorAll<HTMLInputElement>("input[type=range]").forEach(paint);
     if (bubbleOn && !bubbleOn.isConnected) hideBubble();
-  }, prefs.collapsedGroups);
+  }, prefs.collapsedGroups, prefs.lanesOpen);
 }
 $("overview").addEventListener("input", live);
 /** Chiude o apre la corsia di un gruppo nella mappa; si ricorda tra una sessione e l'altra. */
@@ -578,6 +579,20 @@ $("overview").addEventListener("click", e => {
   prefs.collapsedGroups = prefs.collapsedGroups.includes(id) ? prefs.collapsedGroups.filter(x => x !== id) : [...prefs.collapsedGroups, id];
   S.savePrefs(); S.refresh(true);
   $("overview").querySelector<HTMLElement>(`[data-lane="${CSS.escape(id)}"]`)?.focus();
+});
+/** La corsia del tempo: il titolo la apre o la chiude (si ricorda), un tratto aperto si tocca per scrivere un altro valore da quella battuta. */
+$("overview").addEventListener("click", e => {
+  const el = e.target as Element, toggle = el.closest<HTMLElement>("[data-tlane]"), seg = el.closest<HTMLElement>("[data-tempo]");
+  if (toggle) {
+    prefs.lanesOpen = toggleOpen(prefs.lanesOpen, toggle.dataset.tlane!);
+    S.savePrefs(); S.refresh(true);
+    $("overview").querySelector<HTMLElement>(`[data-tlane="${CSS.escape(toggle.dataset.tlane!)}"]`)?.focus();
+  }
+  if (seg) {
+    const from = +seg.dataset.tempo!, now = tempoSegments(st.song.bars).find(s => s.fromBar === from)?.bpm ?? 120;
+    form(t("lane.tempo"), [{ id: "bpm", label: t("lane.tempoField").replace("{bar}", String(from + 1)), type: "number", min: MIN_BPM, max: MAX_BPM, value: String(now) }],
+      v => S.edit(t("lane.tempo"), () => void setTempo(st.song.bars, from, Number(v.bpm))));
+  }
 });
 $("overview").addEventListener("click", e => {
   const t = e.target as Element, ms = t.closest<HTMLElement>("[data-k]"), tn = t.closest<HTMLElement>("[data-tr]"), cell = t.closest<HTMLElement>("[data-bar],.cells");

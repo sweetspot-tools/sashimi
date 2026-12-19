@@ -6,6 +6,7 @@ import { hue, sections } from "./sections";
 import { instrumentOf } from "./track";
 import { type Lane, alignLanes, anchorXs, laneSpan, laneWidth } from "./lanes";
 import { t } from "./i18n";
+import { laneSummary, segmentText, tempoSegments } from "./automation";
 
 export const CELL = 24;
 const filled = new WeakMap<object, boolean>();
@@ -51,10 +52,21 @@ export function lanesHtml(song: Song, lanes: Lane[], groups: Group[], anchors: S
   return `<div id="ovlanes" style="width:${width}px">${marks}${body}</div>`;
 }
 
+/**
+ * La corsia del tempo, sotto i numeri delle battute: chiusa mostra solo il riassunto accanto al nome, aperta i tratti a tempo costante
+ * (uno scatto ogni volta che il tempo cambia), ognuno da toccare per scrivere un altro valore.
+ */
+function tempoLaneHtml(segs: ReturnType<typeof tempoSegments>, open: boolean): string {
+  const name = t("lane.tempo"), label = open ? t("lane.close") : t("lane.open");
+  const head = `<div class="ovhead ovlanehead2" style="grid-row:3"><button type="button" class="ovlt" data-tlane="tempo" aria-expanded="${open}" title="${h(label)}" aria-label="${h(`${name}: ${label}`)}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${h(name)}</button>${open ? "" : `<span class="ovlsum">${h(laneSummary(segs))}</span>`}</div>`;
+  if (!open) return head;
+  return head + segs.map(s => `<button type="button" class="ovtempo" data-tempo="${s.fromBar}" style="grid-row:3;grid-column:${s.fromBar + 2}/${s.toBar + 3}" title="${h(t("lane.segment").replace("{from}", String(s.fromBar + 1)).replace("{to}", String(s.toBar + 1)))}">${h(segmentText(s))}</button>`).join("");
+}
+
 /** Quando il riquadro cambia aspetto (griglia o striscia) la griglia va ricostruita al ritorno. */
 export function resetOverview() { frame = ""; drawn = []; now = loopKey = ""; }
 
-export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: number) => string, onRebuild: () => void, collapsed: string[] = []) {
+export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: number) => string, onRebuild: () => void, collapsed: string[] = [], lanesOpen: string[] = []) {
   if (song.groups?.length) {
     // con gruppi indipendenti la mappa si dispone a corsie
     const lanes = alignLanes(song.groups, song.anchors ?? []).map(l => ({ ...l, collapsed: collapsed.includes(l.group) })), html = lanesHtml(song, lanes, song.groups, song.anchors ?? []);
@@ -62,11 +74,12 @@ export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: numbe
     return;
   }
   const n = song.bars.length, secs = sections(song).filter(x => x.name).map(x => ({ name: x.name!, i: x.from, at: startOf(x.from), hue: hue(x), nth: x.nth, count: x.count }));
-  const key = JSON.stringify([n, secs, song.tracks.map(t => [t.name, t.color, t.kind, t.instrument, t.strings.length, t.visible, t.mute, t.solo])]);
+  const segs = tempoSegments(song.bars), tempoOpen = lanesOpen.includes("tempo");
+  const key = JSON.stringify([n, secs, tempoOpen, segs, song.tracks.map(t => [t.name, t.color, t.kind, t.instrument, t.strings.length, t.visible, t.mute, t.solo])]);
   if (key !== frame) {
     frame = key; drawn = []; now = loopKey = "";
-    root.innerHTML = `<div id="ovgrid" style="--n:${n};--sec:${secs.length ? 18 : 4}px"><div class="ovhead ovcorner">Tracce<button type="button" data-cmd="newTrack">+ Aggiungi traccia</button></div><span class="ovbg" style="grid-row:1"></span><span class="ovbg" style="grid-row:2"></span>${secs.map((x, k) => `<button type="button" class="ovsec" data-bar="${x.i}" style="--h:${x.hue};grid-column:${x.i + 2}/${secs[k + 1] ? secs[k + 1].i + 2 : -1}" title="${h(x.name)}, da battuta ${x.i + 1}${x.at && `, a ${x.at}`}${x.count > 1 ? `. Collegata: occorrenza ${x.nth} di ${x.count}` : ""}"><span><em><b>${h(x.name)}</b>${x.count > 1 ? `<i class="times">${x.nth}/${x.count}</i>` : ""}</em><small>${x.at}</small></span></button>`).join("")}${song.bars.map((_, i) => `<button type="button" class="ovh0" data-h="${i}" data-bar="${i}" style="grid-column:${i + 2}" title="Battuta ${i + 1}"><span>${i % 4 === 0 || n < 33 ? i + 1 : ""}</span></button>`).join("")}
-  ${song.tracks.map((t, ti) => `<div class="ovhead" data-track="${ti}" style="--c:${t.color};grid-row:${ti + 3}"><button type="button" class="tn" data-tr="${ti}" title="${h(t.name)} — ${h(instrumentOf(t).label)}${fretted(t) ? `, ${t.strings.length} corde` : ""}. Clic sulla traccia attiva per modificarla"><i></i>${h(t.name)}</button><button type="button" class="ms gear" data-set="${ti}" title="Strumento e corde" aria-label="Strumento e corde di ${h(t.name)}">${lucide(TRACK.settings)}</button><button type="button" class="ms" data-k="visible" data-t="${ti}" aria-pressed="${t.visible}" title="Mostra nella partitura completa" aria-label="Mostra ${h(t.name)}">${lucide(TRACK.visible)}</button><button type="button" class="ms" data-k="mute" data-t="${ti}" aria-pressed="${t.mute}" title="Muto" aria-label="Muto ${h(t.name)}">${lucide(t.mute ? TRACK.muted : TRACK.mute)}</button><button type="button" class="ms" data-k="solo" data-t="${ti}" aria-pressed="${t.solo}" title="Solo" aria-label="Solo ${h(t.name)}">${lucide(TRACK.solo)}</button><input type="range" data-live="volume" data-t="${ti}" min="0" max="100" value="${t.volume}" aria-label="Volume ${h(t.name)}"><input type="range" class="pan" data-live="pan" data-t="${ti}" min="-100" max="100" value="${t.pan}" aria-label="Panorama ${h(t.name)}"></div><div class="cells" data-t="${ti}" style="--c:${t.color};grid-row:${ti + 3}"><svg width="${n * CELL}" height="${CELL}"><path class="e"/><path class="f"/></svg></div>`).join("")}<i id="ovnow"></i><i id="ovplay" hidden></i></div>`;
+    root.innerHTML = `<div id="ovgrid" style="--n:${n};--sec:${secs.length ? 18 : 4}px;--lane:${tempoOpen ? 26 : 20}px"><div class="ovhead ovcorner">Tracce<button type="button" data-cmd="newTrack">+ Aggiungi traccia</button></div><span class="ovbg" style="grid-row:1"></span><span class="ovbg" style="grid-row:2"></span>${tempoLaneHtml(segs, tempoOpen)}${secs.map((x, k) => `<button type="button" class="ovsec" data-bar="${x.i}" style="--h:${x.hue};grid-column:${x.i + 2}/${secs[k + 1] ? secs[k + 1].i + 2 : -1}" title="${h(x.name)}, da battuta ${x.i + 1}${x.at && `, a ${x.at}`}${x.count > 1 ? `. Collegata: occorrenza ${x.nth} di ${x.count}` : ""}"><span><em><b>${h(x.name)}</b>${x.count > 1 ? `<i class="times">${x.nth}/${x.count}</i>` : ""}</em><small>${x.at}</small></span></button>`).join("")}${song.bars.map((_, i) => `<button type="button" class="ovh0" data-h="${i}" data-bar="${i}" style="grid-column:${i + 2}" title="Battuta ${i + 1}"><span>${i % 4 === 0 || n < 33 ? i + 1 : ""}</span></button>`).join("")}
+  ${song.tracks.map((t, ti) => `<div class="ovhead" data-track="${ti}" style="--c:${t.color};grid-row:${ti + 4}"><button type="button" class="tn" data-tr="${ti}" title="${h(t.name)} — ${h(instrumentOf(t).label)}${fretted(t) ? `, ${t.strings.length} corde` : ""}. Clic sulla traccia attiva per modificarla"><i></i>${h(t.name)}</button><button type="button" class="ms gear" data-set="${ti}" title="Strumento e corde" aria-label="Strumento e corde di ${h(t.name)}">${lucide(TRACK.settings)}</button><button type="button" class="ms" data-k="visible" data-t="${ti}" aria-pressed="${t.visible}" title="Mostra nella partitura completa" aria-label="Mostra ${h(t.name)}">${lucide(TRACK.visible)}</button><button type="button" class="ms" data-k="mute" data-t="${ti}" aria-pressed="${t.mute}" title="Muto" aria-label="Muto ${h(t.name)}">${lucide(t.mute ? TRACK.muted : TRACK.mute)}</button><button type="button" class="ms" data-k="solo" data-t="${ti}" aria-pressed="${t.solo}" title="Solo" aria-label="Solo ${h(t.name)}">${lucide(TRACK.solo)}</button><input type="range" data-live="volume" data-t="${ti}" min="0" max="100" value="${t.volume}" aria-label="Volume ${h(t.name)}"><input type="range" class="pan" data-live="pan" data-t="${ti}" min="-100" max="100" value="${t.pan}" aria-label="Panorama ${h(t.name)}"></div><div class="cells" data-t="${ti}" style="--c:${t.color};grid-row:${ti + 4}"><svg width="${n * CELL}" height="${CELL}"><path class="e"/><path class="f"/></svg></div>`).join("")}<i id="ovnow"></i><i id="ovplay" hidden></i></div>`;
     onRebuild();
   }
   const rows = root.querySelectorAll<SVGSVGElement>(".cells svg");
