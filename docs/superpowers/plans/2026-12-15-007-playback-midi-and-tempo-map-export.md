@@ -60,7 +60,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Repeat and ending unrolling | done, tested | `app/src/core/playback.ts:toOccurrences`, `app/src/core/flow.ts:expandFlow`, `app/src/core/playback.test.ts` |
 | Internal sound without setup | partial: built-in plucked/drum synth only, no sample engine, no SF2/SF3, no catalog | `crates/audio/src/synth.rs:render`, `crates/audio/src/lib.rs:Engine` |
 | Semantic performance plan | partial: `perfplan.ts` compiles occurrences, tempo, meters, keys, marks and notes; the player still schedules notes from `Song` | `app/src/perfplan.ts:compilePlay`, `app/src/audio.ts:scheduleBar` |
-| Sound banks, fallback, profiles, routing, latency | not started | no symbol in `app/src` or `crates/audio` |
+| Sound banks, fallback, profiles, routing, latency | partial: three-layer resolution contract in `sound.ts`; profiles, routing, latency open (Task 19) | `app/src/sound.ts:resolveSound,isDownloadable` |
 | Humanization | done for playback and for export (explicit `humanizePct`, reported) | `app/src/humanize.ts`, `exportmidi.ts:ExportOptions.humanizePct`, `audio.ts:Player.humanize`, command `humanize` |
 | Balance (master absent, per-track volume/pan/mute/solo, metronome toggle) | partial: no master volume, no metronome level, no preset choice | `app/src/audio.ts:Player.mix`, `model.ts:Track.volume/pan/mute/solo` |
 | Transport: play/stop, Ctrl+Space from start, Esc stop | partial: pause and resume exist (Plan 006); no selection start, no Shift+Space, stop does not return to launch | `app/src/commands.ts` ids `play`, `pause`, `playStart`; `audio.ts:Player.paused` |
@@ -587,7 +587,7 @@ it("converting to rests makes the voice full", () => {
 ### Task 17: Sound resolution and missing-bank fallback logic
 **Files:** Create `app/src/sound.ts`, `app/src/sound.test.ts`
 **Interfaces:** Produces `SoundIntent { bank: string; preset: string; category: string }` (stored per track in the document later), `LocalSounds { installed: Set<string>; personal: Record<string, SoundIntent>; catalog: Set<string> }`, `resolveSound(intent: SoundIntent | undefined, track: Track, local: LocalSounds): { use: SoundIntent; layer: "composition" | "personal" | "gm"; missing?: { bank: string; downloadable: boolean } }`, `isDownloadable(bank: string, catalog: Set<string>): boolean`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("composition assignment wins when the bank is installed", () => expect(resolveSound(i("A","p1"), t(), L({ installed: ["A"] })).layer).toBe("composition"));
 it("a missing bank falls back to the personal mapping, then to GM", () => {
@@ -601,10 +601,11 @@ it("only curated catalog ids are downloadable, never a url", () => {
 });
 it("a track with no intent resolves to the GM emergency program for its kind", () => expect(resolveSound(undefined, bassTrack(), L({})).use.preset).toBe("gm:33"));
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- sound` -> missing module.
-- [ ] **Step 3: Implement `resolveSound` and `isDownloadable` in `app/src/sound.ts`** (pure; no engine, no network). Engine integration of a sample-based synthesizer and SF2/SF3 loading waits for the license and packaging validation named in the spec; this task only fixes the resolution contract and its security rule.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/sound.ts app/src/sound.test.ts`; `feat: three-layer sound resolution with safe fallback`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- sound` -> missing module.
+- [x] **Step 3: Implement `resolveSound` and `isDownloadable` in `app/src/sound.ts`** (pure; no engine, no network). Engine integration of a sample-based synthesizer and SF2/SF3 loading waits for the license and packaging validation named in the spec; this task only fixes the resolution contract and its security rule.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/sound.ts app/src/sound.test.ts`; `feat: three-layer sound resolution with safe fallback`
+**Evidence:** `app/src/sound.test.ts` 24 tests, RED by missing module, 24 mutants checked.
 
 ### Task 18: Practice mode state machine
 **Files:** Create `app/src/practice.ts`, `app/src/practice.test.ts`
