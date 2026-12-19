@@ -384,7 +384,7 @@ export interface ChannelSlot { port: number; ch: number }           // ch 0..15,
 export interface Allocation { primary: ChannelSlot[]; borrow(track: number, at: number, until: number): ChannelSlot | null; release(slot: ChannelSlot, at: number): void; losses: Diagnostic[] }
 export function allocate(tracks: Track[], opts: { maxPorts: number }): Allocation;
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("gives drums channel 10 (index 9) and skips it for pitched tracks", () => {
   const a = allocate([newTrack("electric","G",1,"#000"), newTrack("drums","D",1,"#000")], { maxPorts: 1 });
@@ -407,10 +407,11 @@ it("exhausted pool reports a loss instead of bending the shared channel", () => 
   expect(a.losses.some(l => l.code === "midi.channels.exhausted" && l.material)).toBe(true);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- midialloc` -> missing module.
-- [ ] **Step 3: Implement `allocate` in `app/src/midialloc.ts`** (greedy interval pool, 15 pitched channels per port, drum channel reserved per port; heuristic is a builder decision).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/midialloc.ts app/src/midialloc.test.ts`; `feat: bounded midi 1.0 channel and port allocator`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- midialloc` -> missing module.
+- [x] **Step 3: Implement `allocate` in `app/src/midialloc.ts`** (greedy interval pool, 15 pitched channels per port, drum channel reserved per port; heuristic is a builder decision).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/midialloc.ts app/src/midialloc.test.ts`; `feat: bounded midi 1.0 channel and port allocator`
+**Evidence:** `app/src/midialloc.ts` (allocate), `smf.ts` port event; 2100+ tests green, mutants killed.
 
 ### Task 12: Track rendering to MIDI with technique mapping
 **Files:** Create `app/src/midirender.ts`, `app/src/midirender.test.ts`

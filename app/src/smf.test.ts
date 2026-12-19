@@ -36,7 +36,7 @@ describe("encodeSmf", () => {
     const events: MidiEvent[] = [
       { at: 0, type: "trackName", text: "Chitarra" }, { at: 0, type: "tempo", usPerQuarter: 555556 }, { at: 0, type: "meter", num: 7, den: 8 },
       { at: 0, type: "key", sf: -3 }, { at: 0, type: "key", sf: 5 }, { at: 0, type: "program", ch: 3, value: 29 }, { at: 0, type: "cc", ch: 3, cc: 7, value: 100 },
-      { at: 5, type: "bend", ch: 3, value: 12345 }, { at: 10, type: "on", ch: 15, key: 127, vel: 1 }, { at: 20, type: "off", ch: 15, key: 127 }, { at: 30, type: "marker", text: "Strofa" }, end(30),
+      { at: 0, type: "port", value: 2 }, { at: 5, type: "bend", ch: 3, value: 12345 }, { at: 10, type: "on", ch: 15, key: 127, vel: 1 }, { at: 20, type: "off", ch: 15, key: 127 }, { at: 30, type: "marker", text: "Strofa" }, end(30),
     ];
     expect(round(events)).toEqual(events);
   });
@@ -97,6 +97,14 @@ describe("encodeSmf", () => {
     expect(() => encodeSmf([[end(0)]], 0x8000)).toThrow(RangeError);
     expect(() => encodeSmf([[end(0)]], 0)).toThrow(RangeError);
     expect(() => encodeSmf([[{ at: 0, type: "meter", num: 0, den: 4 }]])).toThrow(RangeError);
+  });
+  it("a port number outside 0..127 is refused", () => {
+    expect(() => encodeSmf([[{ at: 0, type: "port", value: 128 }]])).toThrow(RangeError);
+    expect(() => encodeSmf([[{ at: 0, type: "port", value: -1 }]])).toThrow(RangeError);
+    expect(round([{ at: 0, type: "port", value: 127 }, end(0)])[0]).toMatchObject({ value: 127 });
+  });
+  it("a port event stays ahead of the notes of its tick", () => {
+    expect(round([{ at: 0, type: "on", ch: 0, key: 60, vel: 90 }, { at: 0, type: "port", value: 1 }, end(0)]).map(e => e.type)).toEqual(["port", "on", "end"]);
   });
   it("is deterministic", () => {
     const e: MidiEvent[] = [{ at: 0, type: "program", ch: 0, value: 1 }, { at: 0, type: "on", ch: 0, key: 60, vel: 90 }, end(100)];

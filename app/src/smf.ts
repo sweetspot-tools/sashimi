@@ -6,7 +6,7 @@ import { Q } from "./model";
 
 export type MidiEvent = { at: number } & (
   | { type: "tempo"; usPerQuarter: number } | { type: "meter"; num: number; den: number } | { type: "key"; sf: number }
-  | { type: "marker"; text: string } | { type: "trackName"; text: string } | { type: "program"; ch: number; value: number }
+  | { type: "marker"; text: string } | { type: "trackName"; text: string } | { type: "port"; value: number } | { type: "program"; ch: number; value: number }
   | { type: "cc"; ch: number; cc: number; value: number } | { type: "bend"; ch: number; value: number }
   | { type: "on"; ch: number; key: number; vel: number } | { type: "off"; ch: number; key: number } | { type: "end" });
 
@@ -39,6 +39,7 @@ function bytesOf(e: MidiEvent): number[] {
       return meta(0x58, [e.num, range("meter denominator", p, 0, 7), 24, 8]);
     }
     case "key": return meta(0x59, [range("key", e.sf, -7, 7) & 0xff, 0]);
+    case "port": return meta(0x21, [range("port", e.value, 0, 127)]);
     case "marker": return meta(0x06, utf8(e.text));
     case "trackName": return meta(0x03, utf8(e.text));
     case "program": return [0xc0 | range("channel", e.ch, 0, 15), range("program", e.value, 0, 127)];
@@ -97,6 +98,7 @@ export function parseSmf(bytes: Uint8Array): { format: number; ppq: number; trac
         if (type === 0x51) events.push({ at, type: "tempo", usPerQuarter: (data[0] << 16) | (data[1] << 8) | data[2] });
         else if (type === 0x58) events.push({ at, type: "meter", num: data[0], den: 2 ** data[1] });
         else if (type === 0x59) events.push({ at, type: "key", sf: (data[0] << 24) >> 24 });
+        else if (type === 0x21) events.push({ at, type: "port", value: data[0] });
         else if (type === 0x06) events.push({ at, type: "marker", text: new TextDecoder().decode(data) });
         else if (type === 0x03) events.push({ at, type: "trackName", text: new TextDecoder().decode(data) });
         else if (type === 0x2f) events.push({ at, type: "end" });
