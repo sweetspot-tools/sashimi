@@ -59,7 +59,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | --- | --- | --- |
 | Repeat and ending unrolling | done, tested | `app/src/core/playback.ts:toOccurrences`, `app/src/core/flow.ts:expandFlow`, `app/src/core/playback.test.ts` |
 | Internal sound without setup | partial: built-in plucked/drum synth only, no sample engine, no SF2/SF3, no catalog | `crates/audio/src/synth.rs:render`, `crates/audio/src/lib.rs:Engine` |
-| Semantic performance plan | not started: playback reads `Song` directly in `Player.scheduleBar`; no rational positions, no events | `app/src/audio.ts:scheduleBar` |
+| Semantic performance plan | partial: `perfplan.ts` compiles occurrences, tempo, meters, keys, marks and notes; the player still schedules notes from `Song` | `app/src/perfplan.ts:compilePlay`, `app/src/audio.ts:scheduleBar` |
 | Sound banks, fallback, profiles, routing, latency | not started | no symbol in `app/src` or `crates/audio` |
 | Humanization | not started | no symbol |
 | Balance (master absent, per-track volume/pan/mute/solo, metronome toggle) | partial: no master volume, no metronome level, no preset choice | `app/src/audio.ts:Player.mix`, `model.ts:Track.volume/pan/mute/solo` |
@@ -70,7 +70,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Practice mode, MIDI input monitoring, panic command | not started | no symbol (Escape calls `Player.stop`) |
 | Overfull skipped, underfull silent | done | `audio.ts:scheduleBar` (`t < cap`) |
 | Temporal-fill symbols | not started | no symbol in `app/src/render.ts` |
-| Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps, metronomic unit not started | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
+| Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps and unit play and compile, authoring in Task 20 | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
 | Pickup, markers (apart from section names) | not started | `model.ts:Bar` has no pickup or marker field |
 | Multitrack MIDI export, tempo-map export, report | not started (menu entry is a stub) | `commands.ts` id `midi` has `soon: "Non ancora disponibile"` |
 | Atomic output | partial: `fsio::write_atomic` exists (verified temp file, fingerprint check); no `export_file` command | `crates/formats/src/fsio.rs:write_atomic`, `crates/formats/src/pdf.rs` |
@@ -140,7 +140,7 @@ export function compilePlay(song: Song): PlayPlan;
 export function secondsAt(plan: PlayPlan, tick: number): number; // integrates ramps in closed form
 ```
 Occurrence start and `len` are integers so positions stay exact; ticks `Q = 20160` are the prototype's rational positions (every beat length in `beatTicks` is integral except 11- and 13-tuplets, which `voiceTicks` already rounds).
-- [ ] **Step 1: Write the failing test** (`demoSong()` has 16 bars, repeat on bars 4-7 twice, tempo 108 then 116 at bar 8)
+- [x] **Step 1: Write the failing test** (`demoSong()` has 16 bars, repeat on bars 4-7 twice, tempo 108 then 116 at bar 8)
 ```ts
 it("unrolls the demo song to 20 occurrences in written order", () => {
   const p = compilePlay(demoSong());
@@ -181,10 +181,11 @@ it("a range marker produces a single start mark", () => {
   expect(compilePlay(s).marks.filter(m => m.name === "Hook")).toHaveLength(1);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `Failed to resolve import "./perfplan"`.
-- [ ] **Step 3: Implement `compilePlay` and `secondsAt` in `app/src/perfplan.ts`**: move the pass-tracking loop from `audio.ts:performance_` (same pass/ending semantics), effective tempo carried forward from the last `tempo`, `bar.tempoRamp` produces a `TempoSeg` with `rampTo` over the bar, notes carry `vel` from `DYN` and tied notes are merged into the first note's `len` (same rule as `scheduleBar`), `leadTicks = pickup ? barTicks(bar0) - barContentTicks(bar0) : 0` applied once. `audio.ts` imports `compilePlay` and maps `PlanOccurrence` to its seconds-based `Occurrence`; delete `performance_`.
-- [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- perfplan`; `pnpm --dir app exec tsc --noEmit`.
-- [ ] **Step 5: Commit** `git add app/src/perfplan.ts app/src/perfplan.test.ts app/src/audio.ts`; `feat: compile a destination-neutral performance plan`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `Failed to resolve import "./perfplan"`.
+- [x] **Step 3: Implement `compilePlay` and `secondsAt` in `app/src/perfplan.ts`**: move the pass-tracking loop from `audio.ts:performance_` (same pass/ending semantics), effective tempo carried forward from the last `tempo`, `bar.tempoRamp` produces a `TempoSeg` with `rampTo` over the bar, notes carry `vel` from `DYN` and tied notes are merged into the first note's `len` (same rule as `scheduleBar`), `leadTicks = pickup ? barTicks(bar0) - barContentTicks(bar0) : 0` applied once. `audio.ts` imports `compilePlay` and maps `PlanOccurrence` to its seconds-based `Occurrence`; delete `performance_`.
+- [x] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- perfplan`; `pnpm --dir app exec tsc --noEmit`.
+- [x] **Step 5: Commit** `git add app/src/perfplan.ts app/src/perfplan.test.ts app/src/audio.ts`; `feat: compile a destination-neutral performance plan`
+**Evidence:** `app/src/perfplan.ts:compilePlay,timeline,secondsAt,occLen`, `app/src/core/playback.ts:toOccurrences,tickSeconds`, `app/src/audio.ts:scheduleBar`, tests `perfplan.test.ts`, `audio.ramp.test.ts`, `core/playback.test.ts`
 
 ### Task 5: Bounded plan for mid-start, selection and range export
 **Files:** Modify `app/src/perfplan.ts`, `app/src/perfplan.test.ts`

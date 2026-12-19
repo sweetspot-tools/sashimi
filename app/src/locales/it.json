@@ -123,6 +123,7 @@
     "doctab.list": "Composizioni aperte",
     "doctab.close": "Chiudi {title}",
     "doctab.busy": "Aspetta la fine del salvataggio prima di cambiare composizione",
+    "plan.overfull": "La battuta {bar} contiene più del suo metro: le note in eccesso non suonano",
     "tab.hint": "C'è qualcosa da vedere qui",
     "tab.track": "Traccia",
     "tab.composition": "Composizione",

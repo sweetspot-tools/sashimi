@@ -3,7 +3,7 @@ import { Q, barTicks, demoSong, newTrack, type Song } from "../model";
 import { compile } from "./compile";
 import { build } from "./fixtures";
 import type { Id } from "./ids";
-import { playbackRange, toOccurrences } from "./playback";
+import { playbackRange, tickSeconds, toOccurrences } from "./playback";
 import { rat } from "./rational";
 
 const A = "g:A" as Id, B = "g:B" as Id;
@@ -110,5 +110,33 @@ describe("toOccurrences", () => {
   it("does not need any note: a song without tracks expands the same", () => {
     const s = demoSong(), bare = { ...s, tracks: [newTrack("electric", "", s.bars.length, "#000")] };
     expect(toOccurrences(bare).map(o => o.bar)).toEqual(legacy(s).map(o => o.bar));
+  });
+});
+
+describe("toOccurrences with ramps and pickups", () => {
+  it("a ramp bar lasts as long as the closed form and carries both tempos", () => {
+    const s = demoSong(); s.bars[0].tempo = 120; s.bars[1].tempoRamp = 240;
+    const [, o, next] = toOccurrences(s);
+    expect(o).toMatchObject({ bar: 1, spq: 0.5, bpmEnd: 240, rampTicks: 4 * Q });
+    expect(o.dur).toBeCloseTo(2 * Math.log(2), 9);
+    expect(next.start).toBeCloseTo(2 + 2 * Math.log(2), 9);
+    expect(next.spq).toBeCloseTo(0.25, 9);
+  });
+  it("a ramp in a pickup bar runs over its content length", () => {
+    const s = demoSong(); s.bars[0].tempo = 120; s.bars[0].tempoRamp = 240; s.bars[0].pickup = true; s.tracks.forEach(t => { t.bars[0] = [[{ d: 4, notes: [] }]]; });
+    const [o] = toOccurrences(s);
+    expect(o.rampTicks).toBe(Q);
+    expect(o.dur).toBeCloseTo(0.5 * Math.log(2), 9);
+  });
+  it("tickSeconds is linear in a steady bar and on the curve in a ramp", () => {
+    const o = { bar: 0, start: 0, dur: 2, spq: 0.5, pass: 1 };
+    expect(tickSeconds(o, 2 * Q)).toBeCloseTo(1, 9);
+    expect(tickSeconds({ ...o, bpmEnd: 240, rampTicks: 4 * Q }, 2 * Q)).toBeCloseTo(2 * Math.log(1.5), 9);
+  });
+  it("a pickup bar lasts as long as its content and the next bar starts right after", () => {
+    const s = demoSong(); s.bars[0].pickup = true; s.tracks.forEach(t => { t.bars[0] = [[{ d: 4, notes: [] }]]; });
+    const [a, b] = toOccurrences(s);
+    expect(a.dur).toBeCloseTo(60 / 108, 9);
+    expect(b.start).toBeCloseTo(a.dur, 9);
   });
 });

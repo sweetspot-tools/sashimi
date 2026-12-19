@@ -1,12 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { toOccurrences } from "./core/playback";
+import { type BarOccurrence, tickSeconds, toOccurrences } from "./core/playback";
 import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type BarIds } from "./experiments/anchor";
 import type { OutputState } from "./status";
-import { DRUM_KIT, Note, Q, Song, Track, barTicks, beatTicks } from "./model";
+import { DRUM_KIT, Q, Song, Track, beatTicks } from "./model";
+import { DYN, harmonicShift, occLen } from "./perfplan";
 
 /** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
 const MAX_TIE_BARS = 16;
-export interface Occurrence { bar: number; start: number; dur: number; spq: number; pass: number }
+export type Occurrence = BarOccurrence;
 
 /** Come suonerebbe il brano con l'alternativa scelta, e in quali battute (del brano che suona) sta l'ambito dell'esperimento. */
 export interface SwitchPlan { target: Song; scope: { fromBar: number; toBar: number } }
@@ -14,11 +15,6 @@ interface Pending { groupId: string; altId: string; anchor: Anchor; scope: Switc
 
 /** Espande ritornelli e finali in una sequenza lineare di battute con tempi assoluti. */
 export const performance_ = (song: Song): Occurrence[] => toOccurrences(song);
-
-/** Semitoni sopra la nota tastata: i naturali seguono i nodi della corda, gli altri l'ottava. */
-const harmonicShift = (n: Note) => (!n.harmonic ? 0 : n.harmonic !== "natural" ? 12 : (({ 3: 31, 4: 28, 5: 24, 7: 19, 9: 28, 12: 12, 16: 28, 19: 19, 24: 24 } as Record<number, number>)[n.f] ?? n.f + 12) - n.f);
-
-const DYN: Record<string, number> = { ppp: 0.25, pp: 0.35, p: 0.5, mp: 0.65, mf: 0.8, f: 1, ff: 1.2, fff: 1.35 };
 
 interface Voice { kind: string; midi: number; muted: boolean }
 /** Una nota da suonare: tempi in secondi sull'orologio del motore; `at` nullo vuol dire subito. */
@@ -108,7 +104,10 @@ export class Player {
   private click(at: number, strong: boolean) { this.queue.push({ kind: "click", midi: strong ? 1 : 0, muted: false, at, len: null, gain: 1, track: null, bends: [], vibrato: 0 }); }
 
   private scheduleBar(o: Occurrence, at: number, fromTick: number) {
-    const song = this.song(), spt = o.spq / this.speed / Q, cap = barTicks(song.bars[o.bar]), base = at - fromTick * spt;
+    const song = this.song(), spt = o.spq / this.speed / Q, cap = occLen(song, o.bar);
+    // dentro una rampa il tempo cambia lungo la battuta: oltre la sua fine un legato continua al tempo d'arrivo
+    const sec = (x: number) => (o.bpmEnd === undefined ? x * spt : x <= cap ? tickSeconds(o, x) / this.speed : tickSeconds(o, cap) / this.speed + (x - cap) * (60 / o.bpmEnd / this.speed / Q));
+    const base = at - sec(fromTick);
     song.tracks.forEach((tr, ti) => {
       let vel = 0.8;
       for (let m = o.bar; m >= 0; m--) {
@@ -121,7 +120,7 @@ export class Player {
           const d = beatTicks(b);
           if (b.dyn) vel = DYN[b.dyn];
           if (t >= fromTick && t < cap) {
-            const on = base + t * spt;
+            const on = base + sec(t);
             b.notes.forEach((n, k) => {
               const g = vel * (n.accent ? 1.25 : 1) * (n.ghost ? 0.5 : 1) * 0.6;
               if (tr.kind === "drums") return void this.queue.push({ ...voiceOf(tr, n.f), at: on, len: null, gain: g * 1.3, track: ti, bends: [], vibrato: 0 });
@@ -140,7 +139,7 @@ export class Player {
               }
               if (n.letRing) ring = Math.max(ring, Math.min(cap - t, Q * 2));
               if (n.staccato) ring /= 2;
-              const midi = tr.strings[n.s] + tr.capo + n.f + harmonicShift(n), end = on + ring * spt;
+              const midi = tr.strings[n.s] + tr.capo + n.f + harmonicShift(n), end = base + sec(t + ring);
               const strum = b.notes.length > 1 ? (b.stroke === "up" ? k : b.notes.length - 1 - k) * 0.006 : 0;
               const len = end - on, bends: [number, number][] = [];
               if (n.bend) bends.push([0, 0], [Math.min(0.25, len * 0.4), n.bend * 50]);
@@ -158,10 +157,10 @@ export class Player {
     });
     if (this.metronome) {
       const step = (Q * 4) / song.bars[o.bar].ts[1];
-      for (let t = 0; t < cap; t += step) if (t >= fromTick) this.click(base + t * spt, t === 0);
+      for (let t = 0; t < cap; t += step) if (t >= fromTick) this.click(base + sec(t), t === 0);
     }
-    const rest = (cap - fromTick) * spt;
-    this.sched.push({ bar: o.bar, at: base, dur: cap * spt, ticks: cap, start: o.start });
+    const rest = sec(cap) - sec(fromTick);
+    this.sched.push({ bar: o.bar, at: base, dur: sec(cap), ticks: cap, start: o.start });
     return rest;
   }
 
@@ -232,7 +231,7 @@ export class Player {
     this.range = this.rangeOf(this.seq);
     if (this.loop && (bar < this.loop[0] || bar > this.loop[1])) { bar = this.loop[0]; tick = 0; }
     this.next = Math.max(this.range[0], this.seq.findIndex((o, i) => i >= this.range[0] && o.bar === bar));
-    if (tick >= barTicks(song.bars[bar])) tick = 0;
+    if (tick >= occLen(song, bar)) tick = 0;
     this.playing = true;
     this.paused = null;
     this.at = { bar, tick };
