@@ -293,13 +293,88 @@ describe("closing a document", () => {
     const a = tabs().tabs[0].id;
     openNew();
     show("Beta");
+    openNew();
+    show("Gamma");
+    const c = tabs().active;
+    place = { track: 2, scrollTop: 55, zoom: 140 };
+    restored = [];
+    closeDoc(a);
+    expect(titles()).toEqual(["Beta", "Gamma"]);
+    expect(tabs().active).toBe(c);
+    expect(st.song.title).toBe("Gamma");
+    expect(restored.at(-1)).toMatchObject({ track: 2, scrollTop: 55, zoom: 140 });
+  });
+
+  it("closing the first tab while the second is shown keeps the second", () => {
+    openNew();
+    show("Beta");
     const b = tabs().active;
     openNew();
     show("Gamma");
-    closeDoc(a);
-    expect(titles()).toEqual(["Beta", "Gamma"]);
+    expect(switchTo(b)).toBe(true);
+    closeDoc(tabs().tabs[0].id);
     expect(tabs().active).toBe(b);
     expect(st.song.title).toBe("Beta");
+  });
+});
+
+const nativeFile = (path: string) => { st.file = { name: path, format: "Sashimi (.score)", issues: [], source: { path, format: "score", version: "1", fingerprint: "00", identity: null, readOnly: false } }; };
+const lockCalls = () => vi.mocked(invoke).mock.calls.filter(c => c[0] === "lock_acquire").map(c => c[1]);
+
+describe("the file locks of the open documents", () => {
+  it("switching tabs takes and drops no lock: every open document keeps its own", () => {
+    nativeFile("/m/a.score");
+    const a = tabs().tabs[0].id;
+    openNew();
+    show("Beta");
+    vi.mocked(invoke).mockClear();
+    expect(switchTo(a)).toBe(true);
+    expect(switchTo(tabs().tabs[1].id)).toBe(true);
+    expect(lockCalls()).toEqual([]);
+  });
+
+  it("closing a document lets go of its file only", () => {
+    nativeFile("/m/a.score");
+    openNew();
+    show("Beta");
+    nativeFile("/m/b.score");
+    vi.mocked(invoke).mockClear();
+    closeDoc(tabs().active);
+    expect(lockCalls()).toEqual([{ path: null, release: "/m/b.score" }]);
+  });
+
+  it("closing a document with no native file touches no lock", () => {
+    openNew();
+    show("Beta");
+    vi.mocked(invoke).mockClear();
+    closeDoc(tabs().active);
+    expect(lockCalls()).toEqual([]);
+  });
+});
+
+describe("the recovery of a document that goes to the background", () => {
+  const captures = () => vi.mocked(invoke).mock.calls.filter(c => c[0] === "recovery_capture").map(c => (c[1] as { key: string }).key);
+  it("captures a document with unsaved work when it is parked, under its own key", () => {
+    fret(5);
+    const key = docKey();
+    vi.mocked(invoke).mockClear();
+    openNew();
+    expect(captures()).toEqual([key]);
+  });
+  it("does so when switching away too", () => {
+    const a = tabs().tabs[0].id;
+    openNew();
+    show("Beta");
+    fret(6);
+    const keyB = docKey();
+    vi.mocked(invoke).mockClear();
+    expect(switchTo(a)).toBe(true);
+    expect(captures()).toEqual([keyB]);
+  });
+  it("leaves a clean document alone", () => {
+    vi.mocked(invoke).mockClear();
+    openNew();
+    expect(captures()).toEqual([]);
   });
 });
 

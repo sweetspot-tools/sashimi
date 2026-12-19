@@ -45,7 +45,8 @@ export interface SaveIo {
   /** Porta ciò che è cambiato sul disco tra le modifiche ricevute, da rivedere. */
   mergeDisk?(path: string): Promise<void>;
   /** Prende il blocco di un file nuovo; `true` se è già in uso altrove. */
-  lock?(path: string | null): Promise<boolean>;
+  /** Prende il blocco di `path` e lascia quello di `release`; gli altri documenti aperti tengono i loro. */
+  lock?(path: string | null, release?: string | null): Promise<boolean>;
 }
 const tauriIo: SaveIo = {
   choosePath: suggested => invoke<string | null>("choose_save_path", { suggested }),
@@ -66,15 +67,26 @@ let reloadFromDisk: ((path: string) => void) | null = null;
 export const onReload = (f: (path: string) => void) => { reloadFromDisk = f; };
 
 /** Prende il blocco del file nativo aperto. Se è già aperto altrove questa sessione è in sola lettura. */
-async function lockFile(path: string | null): Promise<boolean> {
-  const r = await invoke<{ readOnly: boolean; holderPid: number }>("lock_acquire", { path });
+async function lockFile(path: string | null, release: string | null = null): Promise<boolean> {
+  const r = await invoke<{ readOnly: boolean; holderPid: number }>("lock_acquire", { path, release });
   return r.readOnly;
 }
-export async function holdLock(source: SourceProfile | null, sys: Pick<SaveIo, "lock"> = tauriIo): Promise<void> {
+const lockPath = (source: SourceProfile | null | undefined): string | null => (source?.format === "score" ? source.path : null);
+/**
+ * Ogni documento aperto tiene il blocco del suo file, anche in una scheda dietro: qui si prende quello di `source` e, se serve, si lascia quello di `release`
+ * (il file di prima, quando il documento cambia file). Un file non nativo non ha blocco e non tocca quello degli altri.
+ */
+export async function holdLock(source: SourceProfile | null, sys: Pick<SaveIo, "lock"> = tauriIo, release: string | null = null): Promise<void> {
   session.lockedReadOnly = false;
-  if (!sys.lock) return;
-  // un file che non è nativo non ha blocco: si lascia quello del documento di prima
-  try { session.lockedReadOnly = await sys.lock(source?.format === "score" ? source.path : null); } catch (e) { console.warn("blocco", e); }
+  const path = lockPath(source);
+  if (!sys.lock || (!path && !release)) return;
+  try { session.lockedReadOnly = await sys.lock(path, release); } catch (e) { console.warn("blocco", e); }
+}
+/** Il documento si chiude: il suo file torna libero. */
+export async function releaseLock(source: SourceProfile | null, sys: Pick<SaveIo, "lock"> = tauriIo): Promise<void> {
+  const path = lockPath(source);
+  if (!sys.lock || !path) return;
+  try { await sys.lock(null, path); } catch (e) { console.warn("blocco", e); }
 }
 
 /** Il file di origine è cambiato fuori? Si controlla alla ripresa del focus e prima di ogni salvataggio. Una volta rilevato resta finché non si sceglie. */
@@ -176,7 +188,7 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
     S.markSaved(seen, false); // gli esperimenti non stanno ancora nel file: restano da salvare
     session.externalChanged = false; // il cambiamento esterno riguardava il file di prima: questo è appena scritto
     session.recoveryLevel = false; // il nuovo file è un documento a pieno titolo: quello che c'era di rovinato è già vuoto
-    if (written.path !== file?.path) await holdLock(written, sys);
+    if (written.path !== file?.path) await holdLock(written, sys, lockPath(file));
     // gli stati di recupero seguono il documento: un salvataggio verificato li libera alla chiusura; un nuovo file chiude il vecchio documento
     await recovery.saved(before);
     if (docKey() !== before) await recovery.closed(before);

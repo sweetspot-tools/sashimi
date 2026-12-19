@@ -32,7 +32,6 @@ import { initOpen, load } from "./open";
 import { resetTabs, setHooks, syncTab, tabs as docTabs } from "./docs";
 import { bindTabs, tabsHtml } from "./doctabs";
 import { activateTab, moveTabTo, onSwapped, requestClose } from "./tabactions";
-import { holdLock } from "./savefile";
 import * as docs from "./docs";
 import { customizing, fold, initCustomize, paletteHtml as customPalette, resetTools, setIcons, toggleCustomize, toolMenu } from "./customize";
 import { drawPanel, followPanel, rollAtPoint } from "./panel";
@@ -42,7 +41,6 @@ import { performance_ } from "./audio";
 import { applySwitch, switchPlan } from "./experiments/playback";
 import { drawScopeCue, initExperimentUi, updateSquare } from "./experiments/ui";
 import { getLocalePref, setLocale, t, type LocalePref } from "./i18n";
-import { isTauri } from "@tauri-apps/api/core";
 import { Play, Search, Settings, Square, createElement, type IconNode } from "lucide";
 import { LUCIDE, lucide } from "./icons";
 import { mascotSrc } from "./mascot";
@@ -796,7 +794,6 @@ setHooks({
     if (prefs.zoom !== p.zoom) { prefs.zoom = p.zoom; S.savePrefs(); }
     scrollBack = p.scrollTop;
     lastScroll = here();
-    if (isTauri()) void holdLock(st.file?.source ?? null);
   },
 });
 onSwapped(() => {

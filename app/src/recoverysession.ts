@@ -37,13 +37,14 @@ export function docKey(): string {
 
 /** Un controllo: da chiamare a intervalli. Un errore di recupero non deve mai disturbare chi scrive. */
 export async function tick(now: number, io: RecoveryIo = defaultIo()): Promise<void> {
-  if (!st.dirty) { tracker.changedSince = null; return; }
-  noteChange(tracker, now);
-  if (!shouldCapture(tracker.changedSince, tracker.lastCapture, now)) return;
+  const mine = tracker; // se durante l'attesa si cambia scheda, la cattura va accreditata al documento che l'ha fatta
+  if (!st.dirty) { mine.changedSince = null; return; }
+  noteChange(mine, now);
+  if (!shouldCapture(mine.changedSince, mine.lastCapture, now)) return;
   try {
     const source = exportSource(); // il recupero riporta l'Originale: un'alternativa attiva non diventa mai il documento
     await io.capture(docKey(), serializeScore(source), source.opaque ?? []);
-    captured(tracker, now);
+    captured(mine, now);
   } catch (e) { console.warn("recupero automatico non riuscito", e); }
 }
 
@@ -51,11 +52,13 @@ export const recovery = {
   reset() { tracker = newTracker(); },
   /** Cattura subito lo stato attuale, senza aspettare l'intervallo. */
   async captureNow(io: RecoveryIo = defaultIo()): Promise<boolean> {
-    try { const source = exportSource(); await io.capture(docKey(), serializeScore(source), source.opaque ?? []); captured(tracker, Date.now()); return true; } catch (e) { console.warn(e); return false; }
+    const mine = tracker;
+    try { const source = exportSource(); await io.capture(docKey(), serializeScore(source), source.opaque ?? []); captured(mine, Date.now()); return true; } catch (e) { console.warn(e); return false; }
   },
   /** Scrive subito un testo dato, per esempio lo stato di prima di un'applicazione. Rende se è stato scritto; un errore non lancia. */
   async captureText(text: string, opaque: OpaqueBlock[], io: RecoveryIo = defaultIo()): Promise<boolean> {
-    try { await io.capture(docKey(), text, opaque); captured(tracker, Date.now()); return true; } catch (e) { console.warn(e); return false; }
+    const mine = tracker;
+    try { await io.capture(docKey(), text, opaque); captured(mine, Date.now()); return true; } catch (e) { console.warn(e); return false; }
   },
   /** Un salvataggio verificato: gli stati restano finché il documento non si chiude. */
   async saved(key: string, io: RecoveryIo = defaultIo()) { tracker.changedSince = null; try { await io.saved(key); } catch (e) { console.warn(e); } },

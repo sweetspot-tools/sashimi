@@ -178,7 +178,7 @@ fn export_pdf(path: String, svg_pages: Vec<String>, fonts: Option<Vec<Vec<u8>>>)
 // Single-writer lock of the open `.score` and detection of foreign writes.
 
 #[derive(Default)]
-struct Held(std::sync::Mutex<Option<lock::Lock>>);
+struct Held(std::sync::Mutex<std::collections::HashMap<PathBuf, lock::Lock>>);
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -187,16 +187,19 @@ struct LockState {
     holder_pid: u32,
 }
 
-/// Takes the lock of `path`; `None` only lets go of the one held. The previous lock is released first, so reopening the same file works.
+/// Every open document keeps the lock of its own file. Takes the lock of `path` (already ours: nothing to do), after letting go of `release`.
+/// Neither given lets go of all of them, as the window closes.
 #[tauri::command(async)]
-fn lock_acquire(app: tauri::AppHandle, held: tauri::State<Held>, path: Option<PathBuf>) -> Result<LockState, String> {
-    let mut slot = held.0.lock().map_err(|_| "Il blocco dei file non è disponibile.".to_string())?;
-    *slot = None;
+fn lock_acquire(app: tauri::AppHandle, held: tauri::State<Held>, path: Option<PathBuf>, release: Option<PathBuf>) -> Result<LockState, String> {
+    let mut slots = held.0.lock().map_err(|_| "Il blocco dei file non è disponibile.".to_string())?;
+    if path.is_none() && release.is_none() { slots.clear(); }
+    if let Some(r) = &release { slots.remove(r); }
     let Some(path) = path else { return Ok(LockState { read_only: false, holder_pid: 0 }) };
+    if slots.contains_key(&path) { return Ok(LockState { read_only: false, holder_pid: std::process::id() }); }
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("locks");
     match lock::acquire(&path, &dir).map_err(|e| format!("Blocco del file: {e}"))? {
         lock::Access::ReadWrite(l) => {
-            *slot = Some(l);
+            slots.insert(path, l);
             Ok(LockState { read_only: false, holder_pid: std::process::id() })
         }
         lock::Access::ReadOnly { holder_pid } => Ok(LockState { read_only: true, holder_pid }),

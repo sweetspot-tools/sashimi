@@ -82,3 +82,18 @@ describe("lanesOpen preference", () => {
   it("anything but a list gives the default", () => expect(normalizePrefs({ lanesOpen: "tempo" }).lanesOpen).toEqual([]));
   it("a list that is too long is cut", () => expect(normalizePrefs({ lanesOpen: Array.from({ length: 100 }, (_, i) => `l${i}`) }).lanesOpen.length).toBeLessThanOrEqual(20));
 });
+
+describe("setTempo on a segment that restates its tempo", () => {
+  it("changes the whole segment, not only its first bar", () => {
+    const bars: { tempo?: number }[] = [{ tempo: 120 }, {}, { tempo: 120 }, { tempo: 140 }];
+    expect(setTempo(bars, 0, 100)).toBe(true);
+    expect(tempoSegments(bars)).toEqual([{ fromBar: 0, toBar: 2, bpm: 100 }, { fromBar: 3, toBar: 3, bpm: 140 }]);
+    expect(bars[2].tempo).toBeUndefined();
+    expect(bars[3].tempo).toBe(140);
+  });
+  it("does not touch the bars after the segment", () => {
+    const bars: { tempo?: number }[] = [{ tempo: 90 }, { tempo: 90 }, { tempo: 120 }, { tempo: 90 }];
+    setTempo(bars, 0, 100);
+    expect(bars.map(b => b.tempo)).toEqual([100, undefined, 120, 90]);
+  });
+});

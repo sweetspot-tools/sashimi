@@ -38,7 +38,10 @@ export function setTempo(bars: { tempo?: number }[], bar: number, bpm: number): 
   if (!Number.isInteger(bar) || bar < 0 || bar >= bars.length || !Number.isFinite(bpm)) return false;
   const next = Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(bpm)));
   if (bars[bar].tempo === next) return false;
+  const seg = tempoSegments(bars).find(x => x.fromBar <= bar && bar <= x.toBar);
   bars[bar].tempo = next;
+  // le battute del tratto che ripetevano il tempo di prima lo ripeterebbero ancora: si tolgono, perché il tratto cambi tutto insieme
+  for (let i = bar + 1; seg && i <= seg.toBar; i++) delete bars[i].tempo;
   return true;
 }
 

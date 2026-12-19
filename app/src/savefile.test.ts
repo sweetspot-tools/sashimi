@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
 import { attachOpaque } from "./opaque";
-import { SaveIo, resetSession, runSave, session } from "./savefile";
+import { SaveIo, holdLock, resetSession, runSave, session } from "./savefile";
 import { SourceProfile } from "./score";
 import * as S from "./state";
 import { st } from "./state";
@@ -214,6 +214,13 @@ describe("runSave", () => {
     expect(locked).toEqual(["/m/new.score"]);
     expect(session.lockedReadOnly).toBe(false);
   });
+  it("saving under a new name lets go of the file of before", async () => {
+    open(native); edit();
+    const calls: [string | null, string | null | undefined][] = [];
+    const [io] = fakeIo({ lock: async (p, r) => { calls.push([p, r]); return false; } });
+    await runSave("saveAs", io);
+    expect(calls).toEqual([["/m/new.score", "/m/b.score"]]);
+  });
   it("Save As after an outside change frees the session: the new file saves normally", async () => {
     open(native); edit();
     session.externalChanged = true;
@@ -305,5 +312,25 @@ describe("runSave and the history of the file", () => {
     const [io] = fakeIo({ save: async () => { throw "disco pieno"; } });
     await runSave("save", io);
     expect(dh.log.list()).toHaveLength(2);
+  });
+});
+
+describe("holdLock", () => {
+  it("does not call the lock for a file that is not native: the locks of the other documents stay", async () => {
+    const calls: unknown[][] = [];
+    await holdLock(external, { lock: async (...a) => { calls.push(a); return false; } });
+    expect(calls).toEqual([]);
+    expect(session.lockedReadOnly).toBe(false);
+  });
+  it("lets go of the file of before and takes the new one", async () => {
+    const calls: unknown[][] = [];
+    await holdLock(native, { lock: async (...a) => { calls.push(a); return true; } }, "/m/old.score");
+    expect(calls).toEqual([["/m/b.score", "/m/old.score"]]);
+    expect(session.lockedReadOnly).toBe(true);
+  });
+  it("lets go of the file of before when the new one is not native", async () => {
+    const calls: unknown[][] = [];
+    await holdLock(external, { lock: async (...a) => { calls.push(a); return false; } }, "/m/old.score");
+    expect(calls).toEqual([[null, "/m/old.score"]]);
   });
 });

@@ -6,7 +6,7 @@ import { closeAndKeep, type HistoryIo } from "./history/keep";
 import { docHistory } from "./history/session";
 import { player } from "./player";
 import { docKey, recovery } from "./recoverysession";
-import { saving as savingNow, session } from "./savefile";
+import { releaseLock, saving as savingNow, session } from "./savefile";
 import { prefs, st } from "./state";
 import { t } from "./i18n";
 
@@ -55,6 +55,12 @@ export function anyDirty(): boolean {
   return ws.tabs.some(t => t.dirty);
 }
 
+/** Il documento davanti va da parte. Se ha lavoro non salvato se ne cattura uno stato adesso: da dietro il recupero a intervalli non lo vedrebbe più. */
+function park(id: string): void {
+  if (st.dirty) void recovery.captureNow();
+  parked.set(id, takeContext(id));
+}
+
 const arrive = (id: string): void => {
   const t = ws.tabs.find(x => x.id === id);
   if (t) hooks.restore({ track: t.track, scrollTop: t.scrollTop, zoom: t.zoom });
@@ -66,7 +72,7 @@ export function openNew(): string {
   hooks.stop();
   const leaving = hooks.place(), from = ws.active;
   syncTab();
-  parked.set(from, takeContext(from));
+  park(from);
   const id = nextId();
   putContext(blankContext(id));
   ws = openTab(remember(ws, from, leaving), fresh(id));
@@ -80,7 +86,7 @@ export function switchTo(id: string): boolean {
   hooks.stop();
   const leaving = hooks.place(), from = ws.active;
   syncTab();
-  parked.set(from, takeContext(from));
+  park(from);
   parked.delete(id);
   putContext(target);
   ws = activate(ws, id, leaving);
@@ -94,8 +100,10 @@ export function switchTo(id: string): boolean {
  */
 export function closeDoc(id: string, keep?: HistoryIo): boolean {
   if (hooks.saving()) return false;
-  if (id !== ws.active && !switchTo(id)) return false;
+  const back = id !== ws.active ? ws.active : null; // chiudere una scheda dietro non cambia quella che si guarda
+  if (back && !switchTo(id)) return false;
   hooks.stop();
+  void releaseLock(st.file?.source ?? null);
   void recovery.closed(docKey());
   void closeAndKeep(keep);
   const next = closeTab(ws, id, true).w;
@@ -106,11 +114,12 @@ export function closeDoc(id: string, keep?: HistoryIo): boolean {
     arrive(nid);
     return true;
   }
-  const target = parked.get(next.active)!;
-  parked.delete(next.active);
+  const want = back && next.tabs.some(x => x.id === back) ? back : next.active;
+  const target = parked.get(want)!;
+  parked.delete(want);
   putContext(target);
-  ws = next;
-  arrive(next.active);
+  ws = want === next.active ? next : { ...next, active: want };
+  arrive(want);
   return true;
 }
 
