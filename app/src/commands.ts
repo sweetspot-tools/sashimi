@@ -4,6 +4,7 @@ import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
 import { afterStop, applyProfile, bindKey, beatAt, clampScale, effectiveKey, propertiesTab, reindexTrack, returnToShared as returnPlan, setShow, structureCommands, supportsOf } from "./workspace";
 import { t } from "./i18n";
+import { editAtWritten, performanceRows } from "./performance";
 import { applyUiScale } from "./uiscale";
 import { nearby } from "./nearby";
 import { confirmDialog, form, openSearch, showShortcuts } from "./dialogs";
@@ -297,6 +298,14 @@ const uiScaleTo = (v: number) => {
   void applyUiScale(next).then(r => { if (r.ok) { prefs.uiScale = next; S.savePrefs(); } else st.hint = r.error; S.refresh(true); });
 };
 add("Visualizza",
+  { id: "viewPerformance", label: "Multitraccia di esecuzione", desc: "Ritornelli e finali espansi nell'ordine in cui suonano. Si guarda soltanto, non si modifica", words: "esecuzione espansa ritornelli giri passaggi sola lettura", on: () => st.mode === "performance", run: () => { st.mode = st.mode === "performance" ? "written" : "performance"; st.perfCell = null; st.hint = ""; S.refresh(true); } },
+  { id: "editAtWritten", label: "Modifica nella posizione scritta", desc: "Torna alla vista scritta, alla battuta della cella scelta, e dice il giro", words: "esecuzione scritta battuta giro ritornello", off: () => st.mode !== "performance" || st.perfCell === null, run: () => {
+    const r = editAtWritten(performanceRows(st.song)[st.perfCell!]);
+    st.mode = "written"; st.perfCell = null; st.anchor = null; Object.assign(st.cur, r.cursor);
+    S.clamp(); S.follow();
+    st.hint = t("perf.written").replace("{bar}", String(r.bar + 1)).replace("{pass}", String(r.pass));
+    S.refresh(true);
+  } },
   { id: "uiScaleUp", label: "Interfaccia più grande", desc: "Ingrandisce pulsanti e testi, non la partitura", words: "scala dimensione interfaccia", off: () => prefs.uiScale >= 2, run: () => uiScaleTo(prefs.uiScale + 0.1) },
   { id: "uiScaleDown", label: "Interfaccia più piccola", desc: "Rimpicciolisce pulsanti e testi, non la partitura", words: "scala dimensione interfaccia", off: () => prefs.uiScale <= 0.8, run: () => uiScaleTo(prefs.uiScale - 0.1) },
   { id: "uiScaleReset", label: "Interfaccia a dimensione normale", words: "scala dimensione interfaccia", off: () => prefs.uiScale === 1, run: () => uiScaleTo(1) },

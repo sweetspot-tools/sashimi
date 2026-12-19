@@ -6,7 +6,7 @@ import { DRUM_KIT, Note, Q, Song, Track, barTicks, beatTicks } from "./model";
 
 /** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
 const MAX_TIE_BARS = 16;
-export interface Occurrence { bar: number; start: number; dur: number; spq: number }
+export interface Occurrence { bar: number; start: number; dur: number; spq: number; pass: number }
 
 /** Come suonerebbe il brano con l'alternativa scelta, e in quali battute (del brano che suona) sta l'ambito dell'esperimento. */
 export interface SwitchPlan { target: Song; scope: { fromBar: number; toBar: number } }

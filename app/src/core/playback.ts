@@ -24,7 +24,7 @@ export function playbackRange(plan: PerformancePlan, mode: "combined" | { solo: 
 }
 
 /** Stessa forma di `audio.ts:Occurrence`: battuta scritta, inizio e durata in secondi, secondi per semiminima. */
-export interface BarOccurrence { bar: number; start: number; dur: number; spq: number }
+export interface BarOccurrence { bar: number; start: number; dur: number; spq: number; /** Il giro del ritornello in cui suona, da 1. */ pass: number }
 
 /**
  * Battute nell'ordine in cui suonano. Il prototipo ha una sola griglia di battute: un ritornello può
@@ -38,10 +38,10 @@ export function toOccurrences(song: Song): BarOccurrence[] {
     ...(b.repeatStart ? { repeatStart: true } : {}), ...(b.repeatEnd ? { repeatEnd: b.repeatEnd } : {}), ...(b.ending ? { ending: [...b.ending] } : {}),
   }));
   let t = 0;
-  return expandFlow(measures).order.map(({ index: bar }) => {
+  return expandFlow(measures).order.map(({ index: bar, pass }) => {
     let bpm = 120;
     for (let j = bar; j >= 0; j--) if (song.bars[j].tempo) { bpm = song.bars[j].tempo!; break; }
-    const spq = 60 / bpm, dur = (barTicks(song.bars[bar]) / Q) * spq, o = { bar, start: t, dur, spq };
+    const spq = 60 / bpm, dur = (barTicks(song.bars[bar]) / Q) * spq, o = { bar, start: t, dur, spq, pass };
     t += dur;
     return o;
   });

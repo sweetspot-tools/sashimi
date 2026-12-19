@@ -13,6 +13,7 @@ import { ex } from "./experiments/store";
 import { trackPaneHtml } from "./trackpane";
 import { outputLabel, statusKinds } from "./status";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
+import { performanceRows, performanceSong } from "./performance";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
 import { confirmDialog, h, message, setSearchIcon } from "./dialogs";
 import { openCompare } from "./history/compareView";
@@ -267,7 +268,7 @@ function drawScore() {
   app.dataset.layout = prefs.layout;
   const w = Math.max(420, wide ? scroller.clientWidth / z : Math.min(prefs.view === "score" ? 1500 : 1180, (scroller.clientWidth - 48) / z));
   voiceFocus.v = prefs.dimVoices ? st.cur.voice : null;
-  view.update(S.snap, list.length ? list : [st.cur.track], Math.floor(w / 8) * 8, z, wide, st.perSystem); // a passi: trascinando la barra non si reimpagina a ogni pixel
+  view.update(st.mode === "performance" ? performanceSong(S.snap) : S.snap, list.length ? list : [st.cur.track], Math.floor(w / 8) * 8, z, wide, st.perSystem); // a passi: trascinando la barra non si reimpagina a ogni pixel
 }
 const TAB = 11;
 const boxBottom = (b: Box) => (b.tabTop !== null ? b.tabTop + (st.song.tracks[b.track].strings.length - 1) * TAB : b.staffTop! + 32);
@@ -283,7 +284,17 @@ function cursorAt(b: Box) {
   return { x: at?.x ?? b.x0 + 20, top: (b.staffTop ?? b.tabTop!) - 8, bottom: boxBottom(b) + 8 };
 }
 S.onAsk(confirmDialog);
+/** Nel multitraccia di esecuzione si evidenzia la battuta suonata scelta, su tutte le tracce visibili: il cursore di scrittura non c'è. */
+function tintPerformance(c: CanvasRenderingContext2D) {
+  if (st.perfCell === null) return;
+  c.fillStyle = "#8e6be038";
+  for (const id of ids()) {
+    const b = view.box(id, st.perfCell);
+    if (b) { const y = (b.staffTop ?? b.tabTop!) - 8; c.fillRect(b.x0, y, b.x1 - b.x0, boxBottom(b) + 8 - y); }
+  }
+}
 view.tint = c => {
+  if (st.mode === "performance") return tintPerformance(c);
   const b = view.box(st.cur.track, st.cur.bar);
   if (!b) return;
   const { top, bottom } = cursorAt(b);
@@ -328,6 +339,7 @@ function drawCluster(c: CanvasRenderingContext2D, b: Box) {
   c.restore();
 }
 view.over = c => {
+  if (st.mode === "performance") { cluster = []; return; }
   updateSquare();
   drawScopeCue(c, (track, bar) => { const q = view.box(track, bar); return q && { x0: q.x0, x1: q.x1, y: boxBottom(q) + 12 }; }, view.visibleBars());
   const b = view.box(st.cur.track, st.cur.bar);
@@ -398,6 +410,14 @@ function contextAt(e: MouseEvent, el: Element) {
   };
   const section = (m: number) => { const r = S.sectionAt(m); S.selectBars(...r); openContext(`Sezione ${st.song.bars[r[0]].section ?? ""}`, MENU.section(), x, y); };
 
+  if (st.mode === "performance") {
+    // ogni battuta suonata ha un solo gesto: tornare al punto scritto
+    const at = el.closest("#score-scroll") && view.hit(x, y);
+    if (!at) return;
+    st.perfCell = at.box.bar; S.refresh();
+    const cell = performanceRows(st.song)[at.box.bar];
+    return openContext(t("perf.pass").replace("{bar}", String(cell.bar + 1)).replace("{pass}", String(cell.pass)), [{ label: t("perf.edit"), run: () => cmd("editAtWritten").run!() }], x, y);
+  }
   if (el.closest("#score-scroll")) {
     if (e.button !== 2) { // tasto Menu della tastiera
       const b = view.box(st.cur.track, st.cur.bar);
@@ -434,8 +454,18 @@ scroller.addEventListener("click", e => {
   const rows: Item[] = k.ind.detail.map(label => ({ label, run: () => {}, off: true }));
   openContext(`${t("ind.open")} ${st.cur.bar + 1}`, [...rows, "-", "ts", "tempo", "key", "-", "repStart", "repEnd", "ending", "double", "section"], e.clientX, e.clientY);
 });
+/** Nel multitraccia di esecuzione un clic sceglie la battuta suonata e dice il suo giro; il doppio clic torna al punto scritto. */
+function pickPerformance(e: MouseEvent) {
+  const at = view.hit(e.clientX, e.clientY);
+  st.perfCell = at ? at.box.bar : null;
+  const cell = st.perfCell === null ? null : performanceRows(st.song)[st.perfCell];
+  st.hint = cell ? t("perf.pass").replace("{bar}", String(cell.bar + 1)).replace("{pass}", String(cell.pass)) : "";
+  S.refresh();
+}
+scroller.addEventListener("dblclick", e => { if (st.mode === "performance" && (e.target === scroller || e.target === scoreEl)) { pickPerformance(e); if (st.perfCell !== null) cmd("editAtWritten").run!(); } });
 scroller.addEventListener("pointerdown", e => {
   if (e.target !== scroller && e.target !== scoreEl) return;
+  if (st.mode === "performance") { if (!e.button && !(e.target === scroller && e.offsetX > scroller.clientWidth)) pickPerformance(e); return; }
   chip = e.button ? undefined : chipAt(e.clientX, e.clientY);
   if (chip) { e.preventDefault(); return; }
   if (e.target === scroller && e.offsetX > scroller.clientWidth) return; // barra di scorrimento

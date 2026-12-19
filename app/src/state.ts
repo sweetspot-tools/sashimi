@@ -14,6 +14,8 @@ import { revalidate } from "./opaque";
 import type { Category } from "./loss";
 import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
 import { type Prefs, normalizePrefs } from "./workspace";
+import { type ViewMode, isReadOnly } from "./performance";
+import { t } from "./i18n";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][] }
@@ -55,6 +57,10 @@ export const st = {
   play: null as { bar: number; tick: number } | null,
   /** Quante battute fisse per sistema; 0 è automatico. Temporaneo: non si salva e si azzera quando si apre un altro documento. */
   perSystem: 0,
+  /** Come si guarda il brano: com'è scritto, o espanso come suona. Nel secondo caso il contenuto non si modifica. Temporaneo. */
+  mode: "written" as ViewMode,
+  /** La battuta suonata scelta nel multitraccia di esecuzione (indice della cella), se ce n'è una. */
+  perfCell: null as number | null,
 };
 
 let listener: (docChanged: boolean) => void = () => { }, sound: (() => void) | null = null;
@@ -125,6 +131,7 @@ let rejected: string | null = null;
 let expanding = false;
 export function edit(label: string, fn: () => void): void {
   rejected = null;
+  if (isReadOnly(st.mode)) { st.hint = t("perf.readOnly"); return refresh(); }
   if (st.only) { const mode = st.only; st.only = null; return editOnlyHere(label, fn, mode); }
   const before = sync(), cur = { ...st.cur }, anchor = st.anchor && { ...st.anchor }, structural = st.structural && { ...st.structural }, was = { original: ex.original, exp: ex.exp, history: ex.history };
   const there = new Set<object>();
@@ -219,6 +226,7 @@ export function runExperiment(label: string, fn: (o: Song, e: Experiments) => { 
   return true;
 }
 function swap(from: typeof st.undo, to: typeof st.undo) {
+  if (isReadOnly(st.mode)) { st.hint = t("perf.readOnly"); return refresh(); }
   const e = from.pop();
   if (!e) return;
   const now = sync();

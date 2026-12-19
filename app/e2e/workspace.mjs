@@ -271,6 +271,36 @@ try {
   if (!(await page.evaluate(() => window.sashimi.prefs.allowIndependent))) problems.push("la casella delle impostazioni non accende il consenso");
   await page.keyboard.press("Escape");
   await page.evaluate(() => { window.sashimi.prefs.allowIndependent = false; });
+  // multitraccia di esecuzione: ritornelli espansi, sola lettura, e il ritorno al punto scritto dice il giro
+  await page.evaluate(() => { const { st, S, cmd } = window.sashimi; S.goTo(0, 0); window.sashimi.prefs.view = "track"; document.getElementById("score-scroll").scrollTop = 0; for (const b of st.song.bars) { delete b.ending; delete b.repeatStart; delete b.repeatEnd; } st.song.bars[0].repeatStart = true; st.song.bars[1].repeatEnd = 2; S.refresh(true); window.sashimi.written = st.song.bars.length; });
+  const written = await page.evaluate(() => window.sashimi.written);
+  await page.evaluate(() => window.sashimi.cmd("viewPerformance").run());
+  const expanded = await page.evaluate(() => window.sashimi.view.song.bars.length);
+  if (expanded !== written + 2) problems.push(`esecuzione: ${expanded} battute disegnate invece di ${written + 2}`);
+  const undoBefore = await page.evaluate(() => window.sashimi.st.undo.length);
+  await page.evaluate(() => document.getElementById("score-scroll").focus());
+  await page.keyboard.press("5");
+  const refused = await page.evaluate(() => ({ undo: window.sashimi.st.undo.length, hint: document.getElementById("statusline").textContent }));
+  if (refused.undo !== undoBefore || !/read-only/.test(refused.hint)) problems.push(`esecuzione: un tasto ha scritto o non ha avvisato ${JSON.stringify(refused)}`);
+  const cellAt = i => page.evaluate(n => { const { view } = window.sashimi, b = view.box(0, n), p = view.screen(b.x0 + 12, (b.staffTop ?? b.tabTop) + 6); return p; }, i);
+  let at = await cellAt(2);
+  await page.mouse.click(at.x, at.y);
+  const picked = await page.evaluate(() => ({ cell: window.sashimi.st.perfCell, hint: document.getElementById("statusline").textContent, bar: window.sashimi.st.cur.bar }));
+  if (picked.cell !== 2 || !/bar 1, pass 2/.test(picked.hint)) problems.push(`esecuzione: la battuta scelta ${JSON.stringify(picked)}`);
+  await page.mouse.dblclick(at.x, at.y);
+  const back = await page.evaluate(() => ({ mode: window.sashimi.st.mode, bar: window.sashimi.st.cur.bar, hint: document.getElementById("statusline").textContent }));
+  if (back.mode !== "written" || back.bar !== 0 || !/pass 2/.test(back.hint)) problems.push(`esecuzione: il doppio clic non torna al punto scritto ${JSON.stringify(back)}`);
+  await page.evaluate(() => window.sashimi.cmd("viewPerformance").run());
+  at = await cellAt(3);
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  const items = await page.evaluate(() => [...document.querySelectorAll(".menu.ctx button")].map(b => b.textContent));
+  if (items.length !== 1 || !/Edit at written position/.test(items[0])) problems.push(`esecuzione: il menu ${JSON.stringify(items)}`);
+  await page.click(".menu.ctx button");
+  const viaMenu = await page.evaluate(() => ({ mode: window.sashimi.st.mode, bar: window.sashimi.st.cur.bar, hint: document.getElementById("statusline").textContent }));
+  if (viaMenu.mode !== "written" || viaMenu.bar !== 1 || !/pass 2/.test(viaMenu.hint)) problems.push(`esecuzione: la voce del menu ${JSON.stringify(viaMenu)}`);
+  await page.keyboard.press("5");
+  if ((await page.evaluate(() => window.sashimi.st.undo.length)) !== undoBefore + 1) problems.push("tornati allo scritto la tastiera non scrive");
+  await page.evaluate(() => { const { st, S } = window.sashimi; delete st.song.bars[0].repeatStart; delete st.song.bars[1].repeatEnd; S.refresh(true); });
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

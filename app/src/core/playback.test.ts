@@ -61,9 +61,18 @@ describe("playback range", () => {
   });
 });
 
+/** La partenza dei giri è una cosa nuova: il vecchio lettore non la conosceva, il resto deve coincidere. */
+const withoutPass = (list: ReturnType<typeof toOccurrences>) => list.map(({ pass: _pass, ...rest }) => rest);
 describe("toOccurrences", () => {
+  it("names the pass each bar plays in", () => {
+    const s = demoSong();
+    for (const b of s.bars) { delete b.repeatStart; delete b.repeatEnd; delete b.ending; }
+    s.bars[0].repeatStart = true; s.bars[1].repeatEnd = 3;
+    expect(toOccurrences(s).slice(0, 6).map(o => `${o.bar}.${o.pass}`)).toEqual(["0.1", "1.1", "0.2", "1.2", "0.3", "1.3"]);
+    expect(toOccurrences(s)[6].pass).toBe(1);
+  });
   it("equals the previous player expansion for the demo song", () => {
-    expect(toOccurrences(demoSong())).toEqual(legacy(demoSong()));
+    expect(withoutPass(toOccurrences(demoSong()))).toEqual(legacy(demoSong()));
   });
 
   it("tempo from Bar.tempo is preserved: bar 8 of the demo starts at 116 bpm", () => {
@@ -74,7 +83,7 @@ describe("toOccurrences", () => {
   it("repeats, endings and a tempo inside a repeated passage match the previous expansion", () => {
     const s = demoSong();
     s.bars[2].repeatStart = true; s.bars[4].repeatEnd = 3; s.bars[3].tempo = 90;
-    expect(toOccurrences(s)).toEqual(legacy(s));
+    expect(withoutPass(toOccurrences(s))).toEqual(legacy(s));
   });
 
   it("a repeat that starts in one section and ends in the next plays like the previous expansion", () => {
@@ -82,13 +91,13 @@ describe("toOccurrences", () => {
     s.bars[0].repeatStart = true; s.bars[2].section = "Ponte"; s.bars[3].repeatEnd = 2;
     const bars = toOccurrences(s).map(o => o.bar);
     expect(bars.slice(0, 8)).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
-    expect(toOccurrences(s)).toEqual(legacy(s));
+    expect(withoutPass(toOccurrences(s))).toEqual(legacy(s));
   });
 
   it("a second ending that opens a new section is still played", () => {
     const s = demoSong();
     s.bars[0].repeatStart = true; s.bars[1].repeatEnd = 2; s.bars[1].ending = [1]; s.bars[2].ending = [2]; s.bars[2].section = "Finale";
-    expect(toOccurrences(s)).toEqual(legacy(s));
+    expect(withoutPass(toOccurrences(s))).toEqual(legacy(s));
     expect(toOccurrences(s).map(o => o.bar).slice(0, 5)).toEqual([0, 1, 0, 2, 3]);
   });
 

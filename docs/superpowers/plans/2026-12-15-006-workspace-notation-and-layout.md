@@ -45,7 +45,7 @@
 | Contextual indicators, status line beat | done | `indicators.ts:indicatorsAt`, drawn by `main.ts:drawCluster` at the focused bar; `status.ts:statusParts` (Task 13) |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
-| Independent structure, written/performance multitrack | partial | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); groups, written/performance views open (Tasks 18, 19); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
+| Independent structure, written/performance multitrack | partial | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); performance multitrack done (Task 18: `performance.ts`, `viewPerformance`, `editAtWritten`, read-only guard in `state.ts:edit/swap`); groups and written multitrack open (Task 19); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
 | Automation lanes | not started | tempo lives in `Bar.tempo` only |
 | Print/PDF | not started | command `pdf` has `soon` in `commands.ts` |
 
@@ -411,7 +411,7 @@ export const performanceRows: (song: Song) => PerfCell[];                    // 
 export const editAtWritten: (cell: PerfCell) => { bar: number; pass: number; cursor: { bar: number; beat: 0 } };
 export const isReadOnly: (mode: "written" | "performance") => boolean;
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("expands a two-time repeat and numbers the passes", () => {
   const s = song(4); s.bars[0].repeatStart = true; s.bars[1].repeatEnd = 2;
@@ -422,10 +422,11 @@ it("a pass-2 cell leads back to the written bar and names the pass", () => {
 });
 it("performance mode is read-only", () => expect(isReadOnly("performance")).toBe(true));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test performance`: module not found.
-- [ ] **Step 3: Implement**; `edit()` in `state.ts` returns early with a hint when the active mode is performance; double click or the context entry "Modifica nella posizione scritta" switches to written and shows the pass in the status line.
-- [ ] **Step 4: Run test to verify it passes** and Playwright: toggle, try typing a fret, assert the hint and no undo entry.
-- [ ] **Step 5: Commit** `feat: read-only performance view with edit at written position`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test performance`: module not found.
+- [x] **Step 3: Implement**; `edit()` in `state.ts` returns early with a hint when the active mode is performance; double click or the context entry "Modifica nella posizione scritta" switches to written and shows the pass in the status line.
+- [x] **Step 4: Run test to verify it passes** and Playwright: toggle, try typing a fret, assert the hint and no undo entry.
+- [x] **Step 5: Commit** `feat: read-only performance view with edit at written position`
+vitest 1537/1537, tsc clean, vite build, 7 e2e ok, mutation checks killed (1 equivalent)
 
 ### Task 19: Written multitrack lanes and exploded overview (prototype)
 **Dependency:** Task 17 and the group model. The spec requires prototype evidence before final design, so the deliverable is an alignment function, a lane renderer behind a flag, and a findings note.
