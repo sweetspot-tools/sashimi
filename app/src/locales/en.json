@@ -155,6 +155,8 @@
     "export.to": "To bar",
     "export.humanizeField": "Humanization percent (0 = none)",
     "export.conductorOnly": "The file holds the tempo map only: no notes",
+    "fill.tip": "Silence during playback: this voice has no notes here",
+    "fill.convert": "Turn the playback silence into rests",
     "tab.hint": "Something here needs attention",
     "tab.track": "Track",
     "tab.composition": "Composition",

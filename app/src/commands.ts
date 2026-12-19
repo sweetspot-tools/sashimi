@@ -2,6 +2,7 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
+import { convertFillToRests, fillOf } from "./fill";
 import { afterStop, applyProfile, bindKey, beatAt, clampScale, effectiveKey, propertiesTab, reindexTrack, returnToShared as returnPlan, setShow, structureCommands, supportsOf } from "./workspace";
 import { t } from "./i18n";
 import { editAtWritten, performanceRows } from "./performance";
@@ -215,6 +216,7 @@ add("Modifica",
   { id: "selExpand", label: "Allarga la selezione", key: "Ctrl+Shift+ArrowUp", run: S.expandSelection, words: "estendi livello nota movimento battuta sezione traccia" },
   { id: "selReduce", label: "Riduci la selezione", key: "Ctrl+Shift+ArrowDown", run: S.reduceSelection, off: () => !st.anchor },
   { id: "selStructural", label: "Seleziona battuta strutturale", run: () => S.selectStructural(), words: "misura blocco struttura elimina inserisci" },
+  { id: "fillToRests", label: "Silenzio in pause", desc: "Trasforma il silenzio che manca alle voci usate, nella battuta o nelle battute selezionate della traccia, in pause scritte", words: "riempimento silenzio pause battuta incompleta completa voce", run: fillToRests, off: () => !fillBars().some(([, bar, voice]) => fillOf(st.song, st.cur.track, bar, voice)) },
   { id: "insBeat", label: "Inserisci movimento", key: "Insert", run: S.insertBeat },
   { id: "delBeat", label: "Elimina movimento", key: "Ctrl+Delete", run: S.deleteBeats, off: () => !S.beat() },
 );
@@ -231,6 +233,17 @@ function midiDialog() {
     const active = ex.exp.groups.filter(g => g.active !== "original").length;
     void runExport("midi", song, { ...(lo === 1 && hi === last ? {} : { range: { fromBar: lo - 1, toBar: hi - 1 } }), ...(pct > 0 ? { humanizePct: pct } : {}), excludedExperiments: active }, exportDeps());
   }, t("export.title"));
+}
+/** Le voci della traccia corrente, nella battuta o nelle battute selezionate, come `[traccia, battuta, voce]`. */
+function fillBars(): [number, number, number][] {
+  const a = Math.min(st.cur.bar, st.anchor?.bar ?? st.cur.bar), z = Math.max(st.cur.bar, st.anchor?.bar ?? st.cur.bar), out: [number, number, number][] = [];
+  for (let bar = a; bar <= z; bar++) (st.song.tracks[st.cur.track]?.bars[bar] ?? []).forEach((_, voice) => out.push([st.cur.track, bar, voice]));
+  return out;
+}
+function fillToRests() {
+  const todo = fillBars().filter(([tr, bar, voice]) => fillOf(st.song, tr, bar, voice));
+  if (!todo.length) return;
+  S.edit("Silenzio in pause", () => { for (const [tr, bar, voice] of todo) convertFillToRests(st.song, tr, bar, voice); });
 }
 add("File",
   { id: "new", label: "Nuovo…", key: "Ctrl+n", run: () => void newScoreDialog(), words: "preset modello" },

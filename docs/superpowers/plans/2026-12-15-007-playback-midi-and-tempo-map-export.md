@@ -69,7 +69,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Metronome and precount | done: grouped accents, numeric precount per song, independent level; sound choice stays the built-in click | `app/src/metronome.ts`, `audio.ts:Player.precount,clickGain` |
 | Practice mode, MIDI input monitoring, panic command | not started | no symbol (Escape calls `Player.stop`) |
 | Overfull skipped, underfull silent | done | `audio.ts:scheduleBar` (`t < cap`) |
-| Temporal-fill symbols | not started | no symbol in `app/src/render.ts` |
+| Temporal-fill symbols | done: dashed outlines on screen, left out of print, tooltip, command to convert into rests | `app/src/fill.ts`, `render.ts:drawStrip`, `view.ts`, command `fillToRests` |
 | Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps and unit play and compile, authoring in Task 20 | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
 | Pickup, markers (apart from section names) | not started | `model.ts:Bar` has no pickup or marker field |
 | Multitrack MIDI export, tempo-map export, report | done: `exportmidi.ts` composes export and loss report, `fsio::check_midi` verifies the atomic write, commands `midi` and `tempoMap` confirm material losses | `app/src/exportmidi.ts`, `app/src/midiexport.ts`, `crates/formats/src/fsio.rs:check_midi`, `commands.ts` ids `midi`, `tempoMap` |
@@ -557,7 +557,7 @@ If the plan for Spec 003 already provides `write_atomic`, reuse it and delete th
 ### Task 16: Temporal-fill symbols
 **Files:** Create `app/src/fill.ts`, `app/src/fill.test.ts`; Modify `app/src/render.ts`, `app/src/commands.ts`, `app/src/style.css`
 **Interfaces:** Produces `fillOf(song: Song, track: number, bar: number, voice: number): { at: number; len: number } | null` (missing ticks of a used voice up to the bar length, `null` for an unused voice or a full bar) and command `fillToRests` (explicit conversion into real rests via `S.edit`).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("an underfull used voice reports the missing tail", () => {
   const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 2, notes: [{ s: 0, f: 0 }] }]];
@@ -578,10 +578,11 @@ it("converting to rests makes the voice full", () => {
   expect(fillOf(s, 0, 0, 0)).toBeNull();
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- fill` -> missing module.
-- [ ] **Step 3: Implement `fillOf` and `convertFillToRests` in `app/src/fill.ts`**; `render.ts` draws reduced-opacity outlined symbols with a `<title>` tooltip "Silenzio in riproduzione" and skips them in the print path; they are not selectable (no hit target). Playwright step: open a score with a half-filled voice, assert the fill glyph count equals 1 and clicking it does not change `st.cur`.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/fill.ts app/src/fill.test.ts app/src/render.ts app/src/commands.ts app/src/style.css`; `feat: non-musical temporal-fill symbols for underfull voices`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- fill` -> missing module.
+- [x] **Step 3: Implement `fillOf` and `convertFillToRests` in `app/src/fill.ts`**; `render.ts` draws reduced-opacity outlined symbols with a `<title>` tooltip "Silenzio in riproduzione" and skips them in the print path; they are not selectable (no hit target). Playwright step: open a score with a half-filled voice, assert the fill glyph count equals 1 and clicking it does not change `st.cur`.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/fill.ts app/src/fill.test.ts app/src/render.ts app/src/commands.ts app/src/style.css`; `feat: non-musical temporal-fill symbols for underfull voices`
+**Evidence:** `app/src/fill.test.ts` 21, `fill.render.test.ts` 10, `commands.fill.test.ts` 10, `e2e/fill.mjs`; RED by missing module.
 
 ### Task 17: Sound resolution and missing-bank fallback logic
 **Files:** Create `app/src/sound.ts`, `app/src/sound.test.ts`

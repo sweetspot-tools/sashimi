@@ -1,6 +1,7 @@
 import { DIM_LINE, DIM_TEXT, Ink, LineName, TextName } from "./ink";
 import { Bar, Beat, Show, Song, Track, barTicks, beatTicks, pitchName, voiceTicks, Q } from "./model";
 import { fixedSystems } from "./workspace";
+import { fillIn } from "./fill";
 
 // Glifi SMuFL del font Bravura
 export const G = {
@@ -60,6 +61,8 @@ export interface BarBox {
   x0: number; x1: number; top: number; bottom: number;
   staffTop: number | null; tabTop: number | null; beats: BeatBox[];
   warning?: string;
+  /** I silenzi di riempimento delle voci usate ma incomplete: non si selezionano, servono al suggerimento. */
+  fills: { x0: number; x1: number; top: number; bottom: number }[];
 }
 /** Identità numerica di un oggetto immutabile: due battute con lo stesso numero sono uguali. */
 let uids = 0;
@@ -624,12 +627,24 @@ export function drawStrip(tr: Track, cols: Cols, from: number, isTop: boolean): 
       if (bar.repeatStart) { thick += `M${r1(c.x0 + 2)} ${a}V${z}`; thin += `M${r1(c.x0 + 6.5)} ${a}V${z}`; dots(c.x0 + 11); }
     }
     const cap = barTicks(bar), wrong = cells[i].filter(v => v.length && voiceTicks(v) !== cap);
+    // il silenzio che manca a ogni voce usata: un contorno tratteggiato e sbiadito, mai una pausa; la voce con la battuta più lunga di sé nel levare fa da misura
+    const fills: BarBox["fills"] = [], span = bar.pickup ? Math.max(0, ...cells[i].map(v => voiceTicks(v))) : cap, used = cells[i].filter(v => v.length).length;
+    cells[i].forEach((_, v) => {
+      const gap = fillIn(cells[i], v, span);
+      if (!gap) return;
+      const x0 = (c.xs.get(gap.at) ?? c.x0 + c.lead) + 5, x1 = c.x1 - 7;
+      if (x1 - x0 < 6) return;
+      const mid = staffTop !== null ? staffTop + STAFF / 2 : tabTop! + tabH / 2;
+      const y = mid + (used > 1 ? (v % 2 ? 7 : -7) : 0), top = r1(y - 4), bottom = r1(y + 4), r = 3;
+      out.path("gap", `M${r1(x0 + r)} ${top}H${r1(x1 - r)}a${r} ${r} 0 0 1 ${r} ${r}V${r1(bottom - r)}a${r} ${r} 0 0 1 ${-r} ${r}H${r1(x0 + r)}a${r} ${r} 0 0 1 ${-r} ${-r}V${r1(top + r)}a${r} ${r} 0 0 1 ${r} ${-r}z`);
+      fills.push({ x0: r1(x0), x1: r1(x1), top, bottom });
+    });
     if (wrong.length) {
       const more = wrong.some(v => voiceTicks(v) > cap);
       out.rect(more ? "over" : "under", r1(c.x0 + 1), r1(gTop - 1), r1(c.x1 - c.x0 - 2), r1(gBot - gTop + 2));
       warnings[i] = more ? "Battuta con troppe note" : "Battuta incompleta";
     }
-    boxes.push({ x0: c.x0, x1: c.x1, top: 0, bottom: Y, staffTop, tabTop, beats: boxBeats[i], warning: warnings[i] });
+    boxes.push({ x0: c.x0, x1: c.x1, top: 0, bottom: Y, staffTop, tabTop, beats: boxBeats[i], warning: warnings[i], fills });
   });
   out.path("thin", `${thin}M${L} ${r1(gTop)}V${r1(gBot)}`);
   if (thick) out.path("thick", thick);

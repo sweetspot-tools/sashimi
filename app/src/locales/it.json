@@ -155,6 +155,8 @@
     "export.to": "Alla battuta",
     "export.humanizeField": "Umanizzazione in percentuale (0 = nessuna)",
     "export.conductorOnly": "Il file contiene solo la mappa dei tempi: nessuna nota",
+    "fill.tip": "Silenzio in riproduzione: la voce qui non ha note",
+    "fill.convert": "Trasforma il silenzio in riproduzione in pause",
     "tab.hint": "C'è qualcosa da vedere qui",
     "tab.track": "Traccia",
     "tab.composition": "Composizione",

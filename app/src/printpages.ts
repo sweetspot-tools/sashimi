@@ -23,8 +23,8 @@ const POINT = 0.75;
 /** Spazio fra un sistema e il successivo, in unità di disegno. */
 const GAP = 22;
 const r2 = (n: number) => Math.round(n * 100) / 100;
-/** Ciò che serve a chi scrive e non va sulla carta: l'avviso di battuta sbagliata e il lucchetto delle sezioni collegate. */
-const WRITER_ONLY = ["over", "under", "chain"] as const;
+/** Ciò che serve a chi scrive e non va sulla carta: l'avviso di battuta sbagliata, il silenzio di riempimento e il lucchetto delle sezioni collegate. */
+const WRITER_ONLY = ["over", "under", "gap", "chain"] as const;
 
 /** Il blocco in testa: titolo e autore secondo le scelte, in unità di disegno. */
 function head(song: Song, s: PrintSettings, width: number): { ink: Ink; height: number } {

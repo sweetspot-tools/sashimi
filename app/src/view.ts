@@ -3,6 +3,7 @@
 import { Song } from "./model";
 import { BarBox, Cols, Hot, Strip, breakSystems, drawMarks, drawStrip, estimate, forget, header } from "./render";
 import { Ink, paper } from "./ink";
+import { t } from "./i18n";
 
 const GAP = 22;
 interface System { from: number; cols: Cols; top: number; height: number; strips: Strip[] | null; tops: number[] }
@@ -41,7 +42,8 @@ export class ScoreView {
     scroller.addEventListener("pointermove", e => {
       const q = e.buttons ? null : this.zone(e.clientX, e.clientY), p = this.hover;
       if (q?.x !== p?.x || q?.y !== p?.y || q?.cmd !== p?.cmd) { this.hover = q; scroller.style.cursor = q ? "pointer" : ""; this.draw(); }
-      const tip = q?.tip ?? this.hit(e.clientX, e.clientY)?.box.warning ?? "";
+      const at = q ? null : this.hit(e.clientX, e.clientY), onFill = at?.box.fills.some(f => at.x >= f.x0 && at.x <= f.x1 && at.y >= f.top && at.y <= f.bottom);
+      const tip = q?.tip ?? (onFill ? t("fill.tip") : at?.box.warning) ?? "";
       if (scroller.title !== tip) scroller.title = tip;
     });
     scroller.addEventListener("pointerleave", () => { if (this.hover) { this.hover = null; this.draw(); } });
@@ -213,7 +215,7 @@ export class ScoreView {
     const i = this.index(bar), s = this.systems[i];
     if (this.build(s)) this.place();
     const b = s.strips![k].boxes[bar - s.from], y = s.top + s.tops[k];
-    return b && { ...b, track, bar, system: i, top: b.top + y, bottom: b.bottom + y, staffTop: b.staffTop === null ? null : b.staffTop + y, tabTop: b.tabTop === null ? null : b.tabTop + y };
+    return b && { ...b, track, bar, system: i, top: b.top + y, bottom: b.bottom + y, staffTop: b.staffTop === null ? null : b.staffTop + y, tabTop: b.tabTop === null ? null : b.tabTop + y, fills: b.fills.map(f => ({ ...f, top: f.top + y, bottom: f.bottom + y })) };
   }
   /** Estremi verticali di un sistema e riquadro della battuta nella prima e nell'ultima traccia. */
   span(bar: number): [Box, Box] | undefined {
