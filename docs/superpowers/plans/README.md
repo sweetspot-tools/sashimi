@@ -38,7 +38,7 @@ Counts come from the checkboxes. Regenerate them after each task.
 | [004 Experiments](2026-12-15-004-experiments.md) | docs/specs/004-experiments.md | 16 | 16 | 0 | 0 |
 | [005 History, Review, and Asynchronous Collaboration](2026-12-15-005-history-review-and-collaboration.md) | docs/specs/005-history-review-and-collaboration.md | 18 | 18 | 0 | 0 |
 | [006 Workspace, Notation Presentation and Layout](2026-12-15-006-workspace-notation-and-layout.md) | docs/specs/006-workspace-notation-and-layout.md | 22 | 22 | 0 | 0 |
-| [007 Playback, MIDI, and Tempo-Map Export](2026-12-15-007-playback-midi-and-tempo-map-export.md) | docs/specs/007-playback-midi-and-tempo-map-export.md | 20 | 6 | 0 | 14 |
+| [007 Playback, MIDI, and Tempo-Map Export](2026-12-15-007-playback-midi-and-tempo-map-export.md) | docs/specs/007-playback-midi-and-tempo-map-export.md | 20 | 7 | 0 | 13 |
 | [008 Format Adapters and Round-Trip Compatibility](2026-12-15-008-format-adapters-and-round-trip-compatibility.md) | docs/specs/008-format-adapters-and-round-trip-compatibility.md | 23 | 3 | 0 | 20 |
 | [009 Library and Virtual Projects](2026-12-15-009-library-and-virtual-projects.md) | docs/specs/009-library-and-virtual-projects.md | 21 | 0 | 1 | 20 |
 | [010 Harmonic Guidance](2026-12-15-010-harmonic-guidance.md) | docs/specs/010-harmonic-guidance.md | 15 | 1 | 0 | 14 |

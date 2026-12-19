@@ -25,6 +25,7 @@ import { buildPackage } from "./history/package";
 import { RevisionLog } from "./history/revisions";
 import { docHistory } from "./history/session";
 import { player } from "./player";
+import { cursorKey, transport } from "./transport";
 import { trackDialog } from "./track";
 import { Box, ScoreView } from "./view";
 import { CELL, drawOverview, markOverview, playOverview, resetOverview, stripHtml } from "./overview";
@@ -386,7 +387,7 @@ player.onPause = () => S.refresh(); // la posizione resta in st.play: la testina
 const drawOutput = () => { $("outstate").dataset.bad = String(player.output.audio === "error" || player.output.midi === "error" || player.output.external === "lost"); put("outstate", h(outputLabel(player.output))); };
 player.onOutput = drawOutput;
 display.of = t => showOf(prefs, t.id, supportsOf(t), t.show); // che cosa si vede di una traccia è una scelta personale
-player.onStop = () => { st.cur = afterStop(st.cur, st.play, false); st.play = null; playBar = -1; S.refresh(); }; // fermare non sposta il cursore di scrittura: lo sposta solo "Porta il cursore dove suona la musica"
+player.onStop = () => { transport.stop(cursorKey(st.cur)); st.cur = afterStop(st.cur, st.play, false); st.play = null; playBar = -1; S.refresh(); }; // fermare non sposta il cursore di scrittura: lo sposta solo "Porta il cursore dove suona la musica"
 player.plan = switchPlan;
 player.onSwitch = (groupId, altId) => { const ok = applySwitch(groupId, altId); if (!ok) S.refresh(); return ok; };
 

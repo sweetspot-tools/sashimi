@@ -9,6 +9,7 @@ import { applyUiScale } from "./uiscale";
 import { nearby } from "./nearby";
 import { confirmDialog, form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
+import { cursorKey, resolveLaunch, transport } from "./transport";
 import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
@@ -51,7 +52,7 @@ export const resetKeys = () => { prefs.keys = {}; S.savePrefs(); applyKeys(); };
 /** Il nome di un tasto premuto, come lo scrivono i comandi: `Ctrl+Shift+m`. */
 export function keyName(e: KeyboardEvent) {
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, letter = /^[a-z]$/.test(k);
-  return (ctrl ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (letter || e.key.length > 1) ? "Shift+" : "") + k;
+  return (ctrl ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (letter || e.key.length > 1 || e.key === " ") ? "Shift+" : "") + k;
 }
 export const enabled = (c: Command) => !!c.run && !c.off?.();
 
@@ -295,6 +296,14 @@ add("Visualizza",
   { id: "zoomReset", label: "Zoom 100%", key: "Ctrl+0", run: pref(() => (prefs.zoom = 100)) },
 );
 const tickAt = () => S.voice().slice(0, st.cur.beat).reduce((a, b) => a + (80640 / b.d) * (b.dots === 1 ? 1.5 : b.dots === 2 ? 1.75 : 1) * (b.tup ? b.tup[1] / b.tup[0] : 1), 0);
+
+/** Parte come dice il trasporto: dalla selezione se c'è, dal punto di partenza altrimenti. Non sposta il cursore né mette tracce in solo. */
+function launch(mode: "continue" | "selectionOnly", pass?: number) {
+  const sx = st.anchor ? S.typedSelection() : null;
+  const l = resolveLaunch(sx ? { start: sx.from, end: sx.to } : null, transport.playCursor(cursorKey(st.cur), { bar: st.cur.bar, tick: tickAt() }), mode);
+  transport.begin(l);
+  void player.play(l.from.bar, l.from.tick, { until: l.to, ...(pass === undefined ? {} : { pass }) }).then(() => S.refresh());
+}
 const flag = (k: "metronome" | "countIn") => () => { player[k] = !player[k]; S.refresh(); };
 const beatAtTick = (bar: number, tick: number) => beatAt(st.song.tracks[st.cur.track]?.bars[bar]?.[st.cur.voice] ?? [], tick);
 /** Cambia la scala dell'interfaccia; se la finestra non la accetta resta com'era e lo dice. */
@@ -331,7 +340,9 @@ add("Visualizza",
     } },
 )
 add("Suono",
-  { id: "play", label: "Riproduci / Ferma", text: "▶", key: " ", run: () => { if (player.playing) player.stop(); else if (player.paused) void player.resume().then(() => S.refresh()); else void player.play(st.cur.bar, tickAt()).then(() => S.refresh()); }, on: () => player.playing },
+  { id: "play", label: "Riproduci / Ferma", text: "▶", key: " ", run: () => { if (player.playing) player.stop(); else if (player.paused) void player.resume().then(() => S.refresh()); else launch("continue"); }, on: () => player.playing },
+  { id: "playSelection", label: "Riproduci solo la selezione", desc: "Suona l'intervallo selezionato e si ferma alla sua fine", words: "selezione intervallo solo battute", key: "Shift+ ", run: () => { if (player.playing) player.stop(); else if (player.paused) void player.resume().then(() => S.refresh()); else launch("selectionOnly"); }, on: () => player.playing },
+  { id: "panic", label: "Silenzio immediato", desc: "Ferma tutto e spegne ogni nota rimasta accesa", words: "panico note bloccate stuck", key: "Ctrl+Shift+Escape", run: () => { player.panic(); S.refresh(); } },
   { id: "pause", label: "Pausa / Riprendi", desc: "Ferma la musica dove si trova; riprendere riparte da lì", words: "sospendi continua", off: () => !player.playing && !player.paused, on: () => !!player.paused,
     run: () => { if (player.playing) player.pause(); else void player.resume().then(() => S.refresh()); } },
   { id: "cursorToPlayback", label: "Porta il cursore dove suona la musica", desc: "Sposta il cursore sul punto che stai ascoltando", off: () => !st.play, words: "posizione riproduzione segui cursore", run: () => {
@@ -339,8 +350,8 @@ add("Suono",
       if (next === st.cur) return;
       Object.assign(st.cur, next); st.anchor = null; S.follow(); S.refresh(true);
     } },
-  { id: "playPass", label: "Riproduci da una passata…", desc: "Parte dalla battuta del cursore alla passata scelta di un ritornello", words: "ripetizione ritornello volta giro passata", run: () => form("Passata", [{ id: "n", label: "Numero della passata", type: "number", min: 1, max: 99, value: String(player.passNow?.pass ?? 1) }], v => void player.play(st.cur.bar, tickAt(), { pass: +v.n }).then(() => S.refresh())) },
-  { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => void player.play(0, 0).then(() => S.refresh()) },
+  { id: "playPass", label: "Riproduci da una passata…", desc: "Parte dalla battuta del cursore alla passata scelta di un ritornello", words: "ripetizione ritornello volta giro passata", run: () => form("Passata", [{ id: "n", label: "Numero della passata", type: "number", min: 1, max: 99, value: String(player.passNow?.pass ?? 1) }], v => launch("continue", +v.n)) },
+  { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => { transport.begin({ from: { bar: 0, tick: 0 }, to: null }); void player.play(0, 0, { until: null }).then(() => S.refresh()); } },
   { id: "toStart", label: "Vai all'inizio", text: "⏮", key: "Ctrl+Home", run: () => S.moveBar(-1e6) },
   { id: "prevBar", label: "Battuta precedente", text: "◀", key: "Ctrl+ArrowLeft", run: () => S.moveBar(-1) },
   { id: "nextBar", label: "Battuta successiva", text: "▶", key: "Ctrl+ArrowRight", run: () => S.moveBar(1) },

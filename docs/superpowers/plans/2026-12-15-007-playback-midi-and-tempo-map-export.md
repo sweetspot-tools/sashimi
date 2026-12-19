@@ -231,7 +231,7 @@ export function resolveLaunch(sel: { start: Pos; end: Pos } | null, playCursor: 
 export class Transport { launch: Launch | null; position: number; pause(): number; resume(): void; stop(): Launch["from"]; }
 ```
 New commands: `playSelection` key `Shift+ ` (selection only), `pause`, `panic`. Existing `play` key `" "` uses `resolveLaunch(..., "continue")`; `Escape` and stop return the playback cursor to `launch.from` and never touch `st.cur`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("space with a selection starts at its beginning and continues", () =>
   expect(resolveLaunch({ start: { bar: 2, tick: 0 }, end: { bar: 3, tick: 0 } }, { bar: 9, tick: 0 }, "continue"))
@@ -246,10 +246,11 @@ it("pause resumes from the paused position and stop returns to launch", () => {
   expect(t.pause()).toBe(123.4); expect(t.stop()).toEqual({ bar: 2, tick: 0 });
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- transport` -> missing module.
-- [ ] **Step 3: Implement `resolveLaunch` and `Transport` in `app/src/transport.ts`**; `Player.play(bar, tick, until?)` gains the optional end `Launch["to"]` and stops there; `panic` calls `engine.halt()`; add the commands to `app/src/commands.ts` (remappable through the existing `customize.ts` key table) and to the transport toolbar group in `app/src/main.ts`.
-- [ ] **Step 4: Run test to verify it passes**; Playwright script step: open `app/dist` via `pnpm --dir app exec vite preview`, select bars 3-4 with Shift+click, press `Shift+Space`, assert `#pos` shows bar 4 then returns to bar 3 and `st.cur` is unchanged.
-- [ ] **Step 5: Commit** `git add app/src/transport.ts app/src/transport.test.ts app/src/commands.ts app/src/audio.ts app/src/main.ts`; `feat: selection playback, pause, stop-to-launch and panic`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- transport` -> missing module.
+- [x] **Step 3: Implement `resolveLaunch` and `Transport` in `app/src/transport.ts`**; `Player.play(bar, tick, until?)` gains the optional end `Launch["to"]` and stops there; `panic` calls `engine.halt()`; add the commands to `app/src/commands.ts` (remappable through the existing `customize.ts` key table) and to the transport toolbar group in `app/src/main.ts`.
+- [x] **Step 4: Run test to verify it passes**; Playwright script step: open `app/dist` via `pnpm --dir app exec vite preview`, select bars 3-4 with Shift+click, press `Shift+Space`, assert `#pos` shows bar 4 then returns to bar 3 and `st.cur` is unchanged.
+- [x] **Step 5: Commit** `git add app/src/transport.ts app/src/transport.test.ts app/src/commands.ts app/src/audio.ts app/src/main.ts`; `feat: selection playback, pause, stop-to-launch and panic`
+**Evidence:** transport.ts, Player until/panic, commands playSelection and panic; 2002 tests green, keyboard e2e ok.
 
 ### Task 7: Occurrence choice for repeated written material
 **Files:** Modify `app/src/perfplan.ts`, `app/src/perfplan.test.ts`, `app/src/audio.ts`

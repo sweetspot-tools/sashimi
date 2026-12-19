@@ -8,12 +8,12 @@ import { bt, songOf } from "./fixtures";
 import { Q, setRepeat, type Song } from "./model";
 
 type Snd = { at: number; len: number | null; midi: number; gain: number; kind: string; bends: [number, number][] };
-type Inside = { scheduleBar: (o: unknown, at: number, from: number, launch?: unknown) => number; queue: Snd[]; seq: unknown[] };
+type Inside = { scheduleBar: (o: unknown, at: number, from: number, launch?: unknown, end?: number) => number; queue: Snd[]; seq: unknown[] };
 const song = (): Song => songOf([Array.from({ length: 4 }, () => [[bt(4, "1/0"), bt(4, "1/0"), bt(4, "1/0"), bt(4, "1/0")]])]);
 let shots: { at: number; from: number; sounds: Snd[]; pass: number; bar: number }[];
 const player = (s: Song) => {
   const p = new Player(() => s), i = p as unknown as Inside, real = i.scheduleBar.bind(p);
-  i.scheduleBar = (o, at, from, launch) => { const n = i.queue.length, r = real(o, at, from, launch); shots.push({ at, from, sounds: i.queue.slice(n), pass: (o as { pass: number }).pass, bar: (o as { bar: number }).bar }); return r; };
+  i.scheduleBar = (o, at, from, launch, end) => { const n = i.queue.length, r = real(o, at, from, launch, end); shots.push({ at, from, sounds: i.queue.slice(n), pass: (o as { pass: number }).pass, bar: (o as { bar: number }).bar }); return r; };
   return p;
 };
 const start = async (p: Player, bar: number, tick: number, ms = 5) => { void p.play(bar, tick); await vi.advanceTimersByTimeAsync(ms); p.stop(); };
@@ -175,5 +175,110 @@ describe("choosing the pass", () => {
     p.pause(); p.stop(); shots = [];
     void p.play(0, 0); await vi.advanceTimersByTimeAsync(5); p.stop();
     expect(first().pass).toBe(1);
+  });
+});
+
+describe("playing up to a position", () => {
+  const run = async (sec: number) => { for (let t = 0; t < sec; t += 0.05) await vi.advanceTimersByTimeAsync(50); };
+  const bars = () => [...new Set(shots.filter(x => x.at > 0).map(x => `${x.bar}.${x.pass}`))];
+  const withStop = (p: Player) => { const calls = { n: 0 }; p.onStop = () => { calls.n++; }; return calls; };
+
+  it("stops at the start of the bar it was given", async () => {
+    const p = player(song()), stops = withStop(p);
+    void p.play(0, 0, { until: { bar: 2, tick: 0 } }); await run(6); p.stop();
+    expect(bars()).toEqual(["0.1", "1.1"]);
+    expect(stops.n).toBeGreaterThan(0);
+  });
+  it("plays a bar whole when the end is at its end", async () => {
+    const p = player(song());
+    void p.play(0, 0, { until: { bar: 1, tick: 4 * Q } }); await run(6); p.stop();
+    expect(bars()).toEqual(["0.1", "1.1"]);
+  });
+  it("cuts the last bar at the end tick: later notes are not played and the bar lasts that long", async () => {
+    const p = player(song());
+    void p.play(1, 0, { until: { bar: 1, tick: 2 * Q } }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    const shot = shots.find(x => x.bar === 1)!;
+    expect(shot.sounds.filter(x => x.kind !== "click")).toHaveLength(2);
+    expect(p.paused).toBeNull();
+  });
+  it("truncates a note that crosses the end", async () => {
+    const s = song(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 3 }] }]];
+    const p = player(s);
+    void p.play(0, 0, { until: { bar: 0, tick: 2 * Q } }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect(shots.find(x => x.bar === 0)!.sounds.find(x => x.midi === base(s) + 3)!.len).toBeCloseTo(1, 9);
+  });
+  it("truncates a note tied across bars at the end", async () => {
+    const s = song();
+    s.tracks[0].bars[0] = [[bt(4), bt(4), bt(4), { d: 4, notes: [{ s: 0, f: 5 }] }]];
+    s.tracks[0].bars[1] = [[{ d: 1, notes: [{ s: 0, f: 5, tie: true }] }]];
+    const p = player(s);
+    void p.play(0, 0, { until: { bar: 1, tick: 2 * Q } }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect(shots.find(x => x.bar === 0)!.sounds.find(x => x.midi === base(s) + 5)!.len).toBeCloseTo(0.5 + 1, 9);
+  });
+  it("truncates a reattacked note at the end too", async () => {
+    const s = song(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 3 }] }]];
+    const p = player(s);
+    void p.play(0, Q, { until: { bar: 0, tick: 2 * Q } }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect(shots.find(x => x.bar === 0)!.sounds.find(x => x.midi === base(s) + 3)!.len).toBeCloseTo(0.5, 9);
+  });
+  it("finds the end after the start inside a repeat", async () => {
+    const s = song(); setRepeat(s.bars, 0, 1, 2);
+    const p = player(s);
+    void p.play(0, 0, { until: { bar: 1, tick: 0 } }); await run(4); p.stop();
+    expect(bars()).toEqual(["0.1"]);
+  });
+  it("an end past the song plays to the end of the song", async () => {
+    const p = player(song());
+    void p.play(2, 0, { until: { bar: 99, tick: 0 } }); await run(6); p.stop();
+    expect(bars()).toEqual(["2.1", "3.1"]);
+  });
+  it("an end equal to the start is ignored", async () => {
+    const p = player(song());
+    void p.play(2, 0, { until: { bar: 2, tick: 0 } }); await run(6); p.stop();
+    expect(bars()).toEqual(["2.1", "3.1"]);
+  });
+  it("a loop wins over the end", async () => {
+    const p = player(song());
+    p.loop = [0, 1];
+    void p.play(0, 0, { until: { bar: 0, tick: 2 * Q } }); await run(5); p.stop();
+    expect(bars()).toEqual(["0.1", "1.1"]);
+    expect(shots.find(x => x.bar === 0)!.sounds.filter(x => x.kind !== "click")).toHaveLength(4);
+  });
+  it("an end tick past the bar length is the end of the bar", async () => {
+    const p = player(song());
+    void p.play(0, 0, { until: { bar: 1, tick: 99 * Q } }); await run(6); p.stop();
+    expect(bars()).toEqual(["0.1", "1.1"]);
+  });
+  it("looks for the end after the start, not in an earlier pass", async () => {
+    const s = song(); setRepeat(s.bars, 0, 1, 2);
+    const p = player(s);
+    void p.play(0, 0, { pass: 2, until: { bar: 1, tick: 0 } }); await run(4); p.stop();
+    expect(bars()).toEqual(["0.2"]);
+  });
+  it("the metronome stops clicking at the end too", async () => {
+    const p = player(song());
+    p.metronome = true;
+    void p.play(1, 0, { until: { bar: 1, tick: 2 * Q } }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect(shots.find(x => x.bar === 1)!.sounds.filter(x => x.kind === "click")).toHaveLength(2);
+  });
+  it("the playback ends when the cut bar has sounded, not when the whole bar would have", async () => {
+    const p = player(song()), stops = withStop(p);
+    void p.play(1, 0, { until: { bar: 1, tick: 2 * Q } }); await run(1.6);
+    expect(stops.n).toBeGreaterThan(0);
+    p.stop();
+  });
+  it("a pause and resume keep the end", async () => {
+    const p = player(song());
+    void p.play(0, 0, { until: { bar: 2, tick: 0 } }); await run(0.5);
+    p.pause(); shots = [];
+    void p.resume(); await run(6); p.stop();
+    expect(bars()).toEqual(["0.1", "1.1"]);
+  });
+  it("a new start without an end forgets the old one", async () => {
+    const p = player(song());
+    void p.play(0, 0, { until: { bar: 1, tick: 0 } }); await run(0.5); p.stop();
+    shots = [];
+    void p.play(0, 0); await run(6); p.stop();
+    expect(bars().length).toBeGreaterThan(2);
   });
 });
