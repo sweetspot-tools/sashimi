@@ -254,17 +254,18 @@ it("pause resumes from the paused position and stop returns to launch", () => {
 ### Task 7: Occurrence choice for repeated written material
 **Files:** Modify `app/src/perfplan.ts`, `app/src/perfplan.test.ts`, `app/src/audio.ts`
 **Interfaces:** Consumes `PlayPlan`. Produces `pickOccurrence(plan: PlayPlan, bar: number, context?: { pass?: number; fromOcc?: number }): number` (index into `plan.occurrences`) and a visible pass indicator `Player.onPass: (pass: number, of: number) => void`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("starting inside a repeat picks the first occurrence", () => expect(pickOccurrence(compilePlay(demoSong()), 5)).toBe(5));
 it("with a structural context it picks the nearest occurrence", () => expect(pickOccurrence(compilePlay(demoSong()), 5, { fromOcc: 9 })).toBe(9));
 it("an explicit pass overrides both", () => expect(pickOccurrence(compilePlay(demoSong()), 5, { pass: 2 })).toBe(9));
 it("a bar that is never played yields -1", () => expect(pickOccurrence(compilePlay(songWithEnding()), 3, { pass: 1 })).toBe(-1));
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `pickOccurrence is not a function`.
-- [ ] **Step 3: Implement `pickOccurrence` in `app/src/perfplan.ts`**; `Player.play` calls it instead of `findIndex(o => o.bar === bar)` (`audio.ts`) and publishes the pass number to the LCD in `main.ts` (`#pos`), no dialog.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/perfplan.ts app/src/perfplan.test.ts app/src/audio.ts app/src/main.ts`; `feat: choose and show the performance pass`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `pickOccurrence is not a function`.
+- [x] **Step 3: Implement `pickOccurrence` in `app/src/perfplan.ts`**; `Player.play` calls it instead of `findIndex(o => o.bar === bar)` (`audio.ts`) and publishes the pass number to the LCD in `main.ts` (`#pos`), no dialog.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/perfplan.ts app/src/perfplan.test.ts app/src/audio.ts app/src/main.ts`; `feat: choose and show the performance pass`
+**Evidence:** `app/src/perfplan.ts:pickOccurrence,PlanOccurrence.of`, `app/src/audio.ts:Player.play,onPass,passNow`, `app/src/main.ts:drawClock`, `app/src/commands.ts` id `playPass`, tests `perfplan.test.ts`, `audio.launch.test.ts`
 
 ### Task 8: Metronome accents and numeric precount
 **Files:** Create `app/src/metronome.ts`, `app/src/metronome.test.ts`; Modify `app/src/audio.ts`, `app/src/commands.ts`, `app/src/state.ts` (local precount per song, not in the document)

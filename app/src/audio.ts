@@ -3,7 +3,7 @@ import { type BarOccurrence, tickSeconds, toOccurrences } from "./core/playback"
 import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type BarIds } from "./experiments/anchor";
 import type { OutputState } from "./status";
 import { DRUM_KIT, Q, Song, Track, beatTicks } from "./model";
-import { DYN, type PlayPlan, boundPlan, compilePlay, harmonicShift, occLen, secondsAt, stateAt } from "./perfplan";
+import { DYN, type PlayPlan, boundPlan, compilePlay, harmonicShift, occLen, pickOccurrence, secondsAt, stateAt } from "./perfplan";
 
 /** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
 const MAX_TIE_BARS = 16;
@@ -64,9 +64,20 @@ export class Player {
   private seq: Occurrence[] = [];
   /** Il piano da cui nasce `seq`: serve alle dinamiche in vigore a inizio battuta e a ciò che suona a metà. */
   private compiled: PlayPlan | null = null;
+  /** L'occorrenza che suona ora e l'ultima annunciata a `onPass`; l'occorrenza in cui la pausa ha fermato la riproduzione. */
+  private curOcc = -1;
+  private lastOcc = -1;
+  private pausedOcc: number | null = null;
+  /** La passata in corso e quante sono, mentre suona o in pausa dentro un ritornello. */
+  get passNow(): { pass: number; of: number } | null {
+    const q = this.compiled?.occurrences[this.curOcc];
+    return q?.of ? { pass: q.pass, of: q.of } : null;
+  }
+  /** Chiamata quando comincia una battuta di un ritornello: la passata in corso e quante sono. Per le battute che suonano una volta `of` è 1. */
+  onPass: (pass: number, of: number) => void = () => {};
   private next = 0;
   private t0 = 0;
-  private sched: { bar: number; at: number; dur: number; ticks: number; start: number }[] = [];
+  private sched: { bar: number; at: number; dur: number; ticks: number; start: number; occ: number }[] = [];
   private timer = 0;
   private range: [number, number] = [0, 0];
   private run = 0; // distingue una riproduzione dalla successiva
@@ -173,7 +184,7 @@ export class Player {
       for (let t = 0; t < cap; t += step) if (t >= fromTick) this.click(base + sec(t), t === 0);
     }
     const rest = sec(cap) - sec(fromTick);
-    this.sched.push({ bar: o.bar, at: base, dur: sec(cap), ticks: cap, start: o.start });
+    this.sched.push({ bar: o.bar, at: base, dur: sec(cap), ticks: cap, start: o.start, occ: this.seq.indexOf(o) });
     return rest;
   }
 
@@ -235,22 +246,29 @@ export class Player {
     this.next = at >= 0 ? at : this.next;
   }
 
-  async play(bar: number, tick: number) {
+  /** `pass` sceglie la passata di un ritornello da cui partire, `occ` l'occorrenza esatta (una pausa ripresa). Se la riproduzione era in corso, vince l'occorrenza più vicina a quella che suonava. */
+  async play(bar: number, tick: number, opts: { pass?: number; occ?: number } = {}) {
     const carry = this.pending && { groupId: this.pending.groupId, altId: this.pending.altId };
+    const around = this.playing && this.curOcc >= 0 ? this.curOcc : undefined;
     this.halt();
+    this.curOcc = this.lastOcc = -1;
     const run = ++this.run, song = this.song();
     this.reseq(song);
     this.seqIds = song.bars.map((b, i) => b.id ?? `#${i}`);
     this.range = this.rangeOf(this.seq);
     if (this.loop && (bar < this.loop[0] || bar > this.loop[1])) { bar = this.loop[0]; tick = 0; }
-    this.next = Math.max(this.range[0], this.seq.findIndex((o, i) => i >= this.range[0] && o.bar === bar));
+    const plan = (this.compiled ??= compilePlay(song)), exact = opts.occ !== undefined && plan.occurrences[opts.occ]?.bar === bar;
+    let pick = exact ? opts.occ! : pickOccurrence(plan, bar, { pass: opts.pass, fromOcc: around });
+    if (pick < 0 && opts.pass !== undefined) pick = pickOccurrence(plan, bar, { fromOcc: around });
+    if (pick < this.range[0]) pick = this.seq.findIndex((o, i) => i >= this.range[0] && o.bar === bar);
+    this.next = Math.max(this.range[0], pick);
     if (tick >= occLen(song, bar)) tick = 0;
     this.playing = true;
     this.paused = null;
     this.at = { bar, tick };
     this.setAudio("starting");
     let from = tick;
-    const plan = (this.compiled ??= compilePlay(song)), at0 = plan.occurrences[this.next];
+    const at0 = plan.occurrences[this.next];
     const start = at0 ? boundPlan(plan, at0.start + tick, plan.durationTicks) : null;
     let launch = start;
     const ahead = () => {
@@ -305,6 +323,8 @@ export class Player {
         if (now > s.at + s.dur + 0.1) return this.stop();
         const tick = Math.min(s.ticks - 1, ((now - s.at) / s.dur) * s.ticks);
         this.at = { bar: s.bar, tick: Math.floor(tick) };
+        this.curOcc = s.occ;
+        if (s.occ !== this.lastOcc) { this.lastOcc = s.occ; const q = this.compiled?.occurrences[s.occ]; if (q) this.onPass(q.pass, q.of ?? 1); }
         this.onPosition(s.bar, tick, s.start + (now - s.at) * this.speed);
       }
     };
@@ -324,19 +344,20 @@ export class Player {
   pause() {
     if (!this.playing) return;
     const left = this.pending, at = this.at && { ...this.at };
+    const occ = this.curOcc;
     this.halt();
     if (left) this.onSwitch(left.groupId, left.altId);
-    this.paused = at;
+    this.paused = at; this.pausedOcc = occ >= 0 ? occ : null;
     this.onPause();
   }
   async resume() {
     if (!this.paused) return;
-    await this.play(this.paused.bar, this.paused.tick);
+    await this.play(this.paused.bar, this.paused.tick, { occ: this.pausedOcc ?? undefined });
   }
   stop() {
     const left = this.pending;
     this.halt();
-    this.paused = null;
+    this.paused = null; this.curOcc = -1;
     if (left) this.onSwitch(left.groupId, left.altId); // fermo, il cambio in coda è immediato: la Spec lo fa aspettare al più fino all'arresto
     this.onStop();
   }

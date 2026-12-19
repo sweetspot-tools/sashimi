@@ -17,7 +17,7 @@ export const DYN: Record<string, number> = { ppp: 0.25, pp: 0.35, p: 0.5, mp: 0.
 export const harmonicShift = (n: Note) => (!n.harmonic ? 0 : n.harmonic !== "natural" ? 12 : (({ 3: 31, 4: 28, 5: 24, 7: 19, 9: 28, 12: 12, 16: 28, 19: 19, 24: 24 } as Record<number, number>)[n.f] ?? n.f + 12) - n.f);
 
 /** Posizioni e lunghezze sono in unità `Q` sulla linea del tempo srotolata, senza il levare iniziale (`leadTicks`). */
-export interface PlanOccurrence { bar: number; pass: number; start: number; len: number; /** Tempo in semiminime al minuto all'inizio. */ bpm: number; /** Tempo alla fine, solo in una rampa. */ rampTo?: number }
+export interface PlanOccurrence { bar: number; pass: number; start: number; len: number; /** Tempo in semiminime al minuto all'inizio. */ bpm: number; /** Tempo alla fine, solo in una rampa. */ rampTo?: number; /** Quante volte suona la battuta con i ritornelli, solo se più di una. */ of?: number }
 export interface TempoSeg { at: number; len: number; bpm: number; rampTo?: number; unit: { d: number; dots?: number } }
 export interface PlanMark { at: number; name: string; kind: "marker" | "section" }
 /** `perc` segna un colpo di percussione: suona e finisce, non si riattacca a metà. */
@@ -78,6 +78,13 @@ export function timeline(song: Song): Timeline {
     if (b.section) marks.push({ at, name: b.section, kind: "section" });
     if (b.marker) marks.push({ at, name: b.marker, kind: "marker" });
     at += len;
+  }
+  // quante passate ha una battuta: la più alta in cui suona, o il conteggio del ritornello che chiude lei
+  const passes = new Map<number, number>();
+  for (const o of occurrences) passes.set(o.bar, Math.max(passes.get(o.bar) ?? 1, o.pass));
+  for (const o of occurrences) {
+    const closing = song.bars[o.bar].repeatEnd ?? 1, of = Math.max(passes.get(o.bar)!, closing);
+    if (of > 1) o.of = of;
   }
   const first = occurrences[0], leadTicks = first && song.bars[first.bar].pickup ? Math.max(0, barTicks(song.bars[first.bar]) - first.len) : 0;
   return { occurrences, tempo, meters, keys, marks, durationTicks: at, leadTicks, diagnostics };
@@ -208,4 +215,21 @@ export function boundPlan(plan: PlayPlan, from: number, to: number): PlayPlan {
     notes, durationTicks: e - f, leadTicks: 0,
     diagnostics: plan.diagnostics.filter(d => d.bar === undefined || kept.has(d.bar)),
   };
+}
+
+/**
+ * Quale occorrenza di una battuta scritta suona: la prima, o con una passata esplicita la prima di quella passata.
+ * Dentro un contesto già stabilito (`fromOcc`) la più vicina a quel punto, a parità quella della stessa passata, poi la precedente. -1 se non suona mai così.
+ */
+export function pickOccurrence(plan: Pick<PlayPlan, "occurrences">, bar: number, context: { pass?: number; fromOcc?: number } = {}): number {
+  const from = context.fromOcc, here = from === undefined ? undefined : plan.occurrences[from]?.pass;
+  let best = -1;
+  plan.occurrences.forEach((o, i) => {
+    if (o.bar !== bar || (context.pass !== undefined && o.pass !== context.pass)) return;
+    if (best < 0) return void (best = i);
+    if (from === undefined) return;
+    const d = Math.abs(i - from), e = Math.abs(best - from);
+    if (d < e || (d === e && o.pass === here)) best = i;
+  });
+  return best;
 }

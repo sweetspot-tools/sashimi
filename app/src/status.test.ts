@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OutputState, outputLabel, statusKinds, statusParts, statusVoice } from "./status";
+import { OutputState, outputLabel, statusKinds, statusParts, statusPass, statusVoice } from "./status";
 
 const base = { track: "Chitarra", section: "", bar: 3, bars: 16, beat: 2, beats: 4, voice: 1, selection: 0 };
 const out = (o: Partial<OutputState> = {}): OutputState => ({ audio: "ready", midi: "none", external: "off", ...o });
@@ -25,6 +25,7 @@ describe("statusParts", () => {
   it("a cursor past the last beat still reads as a beat of the bar", () => {
     expect(statusParts({ ...base, beat: 5, beats: 4 })).toContain("Beat 5 of 5");
   });
+  it("statusPass names the pass and the count", () => expect(statusPass(2, 3)).toBe("Pass 2 of 3"));
   it("statusVoice names the voice part", () => {
     expect(statusParts(base)).toContain(statusVoice(1));
   });

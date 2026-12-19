@@ -339,6 +339,7 @@ add("Suono",
       if (next === st.cur) return;
       Object.assign(st.cur, next); st.anchor = null; S.follow(); S.refresh(true);
     } },
+  { id: "playPass", label: "Riproduci da una passata…", desc: "Parte dalla battuta del cursore alla passata scelta di un ritornello", words: "ripetizione ritornello volta giro passata", run: () => form("Passata", [{ id: "n", label: "Numero della passata", type: "number", min: 1, max: 99, value: String(player.passNow?.pass ?? 1) }], v => void player.play(st.cur.bar, tickAt(), { pass: +v.n }).then(() => S.refresh())) },
   { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => void player.play(0, 0).then(() => S.refresh()) },
   { id: "toStart", label: "Vai all'inizio", text: "⏮", key: "Ctrl+Home", run: () => S.moveBar(-1e6) },
   { id: "prevBar", label: "Battuta precedente", text: "◀", key: "Ctrl+ArrowLeft", run: () => S.moveBar(-1) },

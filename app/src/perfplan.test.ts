@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
 import { Q, demoSong, emptySong, setRepeat } from "./model";
-import { PPQ, boundPlan, compilePlay, secondsAt, stateAt, timeline, toPpq } from "./perfplan";
+import { type PlayPlan, PPQ, boundPlan, compilePlay, pickOccurrence, secondsAt, stateAt, timeline, toPpq } from "./perfplan";
 
 const quarter = (f: number) => ({ d: 4 as const, notes: [{ s: 0, f }] });
 
@@ -368,5 +368,49 @@ describe("stateAt", () => {
     const p = compilePlay(emptySong());
     expect(stateAt(p, -10).bpm).toBe(120);
     expect(stateAt(p, 999 * Q)).toMatchObject({ bpm: 120, ts: [4, 4], key: 0 });
+  });
+});
+
+describe("pickOccurrence", () => {
+  const withEnding = () => { const s = emptySong(); setRepeat(s.bars, 0, 2, 2); s.bars[2].ending = [1]; s.bars[3].ending = [2]; return s; };
+  it("starting inside a repeat picks the first occurrence", () => expect(pickOccurrence(compilePlay(demoSong()), 5)).toBe(5));
+  it("with a structural context it picks the nearest occurrence", () => expect(pickOccurrence(compilePlay(demoSong()), 5, { fromOcc: 9 })).toBe(9));
+  it("an explicit pass overrides both", () => {
+    expect(pickOccurrence(compilePlay(demoSong()), 5, { pass: 2 })).toBe(9);
+    expect(pickOccurrence(compilePlay(demoSong()), 5, { pass: 1, fromOcc: 11 })).toBe(5);
+  });
+  it("a tie between two equally near occurrences takes the one in the same pass as the context", () => {
+    expect(pickOccurrence(compilePlay(demoSong()), 5, { fromOcc: 7 })).toBe(5);
+    expect(pickOccurrence(compilePlay(demoSong()), 6, { fromOcc: 8 })).toBe(10);
+  });
+  it("a tie with no same-pass candidate takes the earlier occurrence", () => {
+    const occurrences = [{ bar: 0, pass: 1 }, { bar: 9, pass: 3 }, { bar: 0, pass: 2 }] as PlayPlan["occurrences"];
+    expect(pickOccurrence({ occurrences }, 0, { fromOcc: 1 })).toBe(0);
+  });
+  it("the nearest occurrence is measured both ways", () => expect(pickOccurrence(compilePlay(demoSong()), 5, { fromOcc: 8 })).toBe(9));
+  it("a bar that is never played with that pass yields -1", () => {
+    expect(pickOccurrence(compilePlay(withEnding()), 3, { pass: 1 })).toBe(-1);
+    expect(pickOccurrence(compilePlay(withEnding()), 3, { pass: 2 })).toBe(compilePlay(withEnding()).occurrences.findIndex(o => o.bar === 3));
+  });
+  it("a bar that is never played at all yields -1", () => {
+    const s = emptySong(); setRepeat(s.bars, 0, 1, 2); s.bars[1].ending = [1]; s.bars[2].ending = [1];
+    expect(pickOccurrence(compilePlay(s), 2)).toBe(-1);
+    expect(pickOccurrence(compilePlay(s), 99)).toBe(-1);
+  });
+});
+
+describe("pass count", () => {
+  it("names how many passes a repeated bar has", () => {
+    const o = compilePlay(demoSong()).occurrences;
+    expect(o[5]).toMatchObject({ pass: 1, of: 2 });
+    expect(o[9]).toMatchObject({ pass: 2, of: 2 });
+  });
+  it("leaves bars that play once without a count", () => {
+    expect(compilePlay(demoSong()).occurrences[0]).not.toHaveProperty("of");
+  });
+  it("a closing bar that plays only on the first pass still knows the count", () => {
+    const s = emptySong(); setRepeat(s.bars, 0, 2, 3); s.bars[2].ending = [1, 2]; s.bars[3].ending = [3];
+    expect(compilePlay(s).occurrences.find(o => o.bar === 2)).toMatchObject({ of: 3 });
+    expect(compilePlay(s).occurrences.find(o => o.bar === 3)).toMatchObject({ pass: 3, of: 3 });
   });
 });

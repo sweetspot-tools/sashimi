@@ -12,7 +12,7 @@ import { type Category, type Indicator, indicatorsAt } from "./indicators";
 import { groupsAt } from "./experiments/selector";
 import { ex } from "./experiments/store";
 import { trackPaneHtml } from "./trackpane";
-import { outputLabel, statusKinds } from "./status";
+import { outputLabel, statusKinds, statusPass } from "./status";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { type PerfCell, cellAt, performanceRows, performanceSong, stepCell } from "./performance";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
@@ -256,7 +256,7 @@ const drawToolbar = () => {
 };
 const drawTransport = () => {
   $("transport").innerHTML = `<div class="tgroup">${btns("toStart", "prevBar")}<button type="button" data-cmd="play" class="playbtn" id="playbtn"></button>${btns("pause", "nextBar", "toEnd")}</div>
-  <div class="lcd"><b id="pos"></b><span id="clock"></span><button type="button" data-cmd="ts" id="lts"></button><button type="button" data-cmd="tempo" id="ltempo"></button></div>
+  <div class="lcd"><b id="pos"></b><span id="pass"></span><span id="clock"></span><button type="button" data-cmd="ts" id="lts"></button><button type="button" data-cmd="tempo" id="ltempo"></button></div>
   <div class="tgroup">${btns("loop", "metro", "countIn")}</div>
   <label class="speed">${t("toolbar.speed")} <input id="speed" type="range" min="25" max="150" step="5" value="100"><output id="speedv">100%</output></label>
   <span id="outstate" class="outstate" role="status"></span><span class="grow"></span><div class="zoom"><button type="button" data-cmd="zoomOut" aria-label="${t("toolbar.zoomOut")}">${lucide(LUCIDE.zoomOut)}</button><button type="button" data-cmd="zoomReset" id="zoomv" title="Zoom 100%"></button><button type="button" data-cmd="zoomIn" aria-label="${t("toolbar.zoomIn")}">${lucide(LUCIDE.zoomIn)}</button></div>`;
@@ -381,6 +381,7 @@ function drawPlayhead() {
 }
 player.onPosition = (bar, tick, seconds) => { st.play = { bar, tick }; playSecs = seconds; drawPlayhead(); drawClock(); };
 player.onError = message => { st.hint = message; S.refresh(); };
+player.onPass = () => drawClock();
 player.onPause = () => S.refresh(); // la posizione resta in st.play: la testina si vede ferma dove la musica si è fermata
 const drawOutput = () => { $("outstate").dataset.bad = String(player.output.audio === "error" || player.output.midi === "error" || player.output.external === "lost"); put("outstate", h(outputLabel(player.output))); };
 player.onOutput = drawOutput;
@@ -706,6 +707,8 @@ function drawClock() {
   const c = st.cur, bar = st.play?.bar ?? c.bar, tick = st.play?.tick ?? S.voice().slice(0, c.beat).reduce((a, b) => a + beatTicks(b), 0), [n, d] = st.song.bars[bar].ts;
   const o = seq.find(q => q.bar === bar), end = seq[seq.length - 1], now = st.play ? playSecs : o ? o.start + (tick / 20160) * o.spq : 0;
   put("pos", `${bar + 1}.${Math.min(n, Math.floor(tick / (80640 / d)) + 1)}`);
+  const pn = player.passNow;
+  put("pass", pn ? `<span title="${h(statusPass(pn.pass, pn.of))}">↻ ${pn.pass}/${pn.of}</span>` : "");
   put("clock", `${mmss(now)} / ${mmss(end ? end.start + end.dur : 0)}`);
   put("lts", `${n}/${d}`);
   put("ltempo", `♩ = ${+tempoAt(bar).toFixed(2)}`);

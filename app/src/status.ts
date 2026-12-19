@@ -8,6 +8,7 @@ export interface StatusInput {
   string?: number; stringName?: string; fret?: number; noteName?: string; selection: number;
 }
 /** Il testo che dice quale voce è attiva: main.ts lo sostituisce con i pulsanti delle voci, che stanno nello stesso punto. */
+export const statusPass = (pass: number, of: number) => fill(t("play.pass"), { pass, of });
 export const statusVoice = (n: number) => fill(t("status.voiceN"), { n });
 export type StatusKind = "track" | "section" | "bar" | "beat" | "voice" | "string" | "note" | "selection";
 /** Come `statusParts`, ma ogni parte dice che cos'è: così main.ts sa quale sostituire con i pulsanti delle voci, anche se un nome di traccia somiglia a "Voce 1". */

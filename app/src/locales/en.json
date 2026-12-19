@@ -124,6 +124,7 @@
     "doctab.close": "Close {title}",
     "doctab.busy": "Wait for the save to finish before changing composition",
     "plan.overfull": "Bar {bar} holds more than its meter: the extra notes are not played",
+    "play.pass": "Pass {pass} of {of}",
     "tab.hint": "Something here needs attention",
     "tab.track": "Track",
     "tab.composition": "Composition",

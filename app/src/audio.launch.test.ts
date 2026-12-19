@@ -10,10 +10,10 @@ import { Q, setRepeat, type Song } from "./model";
 type Snd = { at: number; len: number | null; midi: number; gain: number; kind: string; bends: [number, number][] };
 type Inside = { scheduleBar: (o: unknown, at: number, from: number, launch?: unknown) => number; queue: Snd[]; seq: unknown[] };
 const song = (): Song => songOf([Array.from({ length: 4 }, () => [[bt(4, "1/0"), bt(4, "1/0"), bt(4, "1/0"), bt(4, "1/0")]])]);
-let shots: { at: number; from: number; sounds: Snd[] }[];
+let shots: { at: number; from: number; sounds: Snd[]; pass: number; bar: number }[];
 const player = (s: Song) => {
   const p = new Player(() => s), i = p as unknown as Inside, real = i.scheduleBar.bind(p);
-  i.scheduleBar = (o, at, from, launch) => { const n = i.queue.length, r = real(o, at, from, launch); shots.push({ at, from, sounds: i.queue.slice(n) }); return r; };
+  i.scheduleBar = (o, at, from, launch) => { const n = i.queue.length, r = real(o, at, from, launch); shots.push({ at, from, sounds: i.queue.slice(n), pass: (o as { pass: number }).pass, bar: (o as { bar: number }).bar }); return r; };
   return p;
 };
 const start = async (p: Player, bar: number, tick: number, ms = 5) => { void p.play(bar, tick); await vi.advanceTimersByTimeAsync(ms); p.stop(); };
@@ -92,5 +92,88 @@ describe("dynamics at the start of a bar", () => {
     const first = (at: number) => shots.find(x => x.at === at)!.sounds.find(x => x.midi === base(s))!.gain;
     expect(first(10)).toBeCloseTo(0.8 * 0.6, 9);
     expect(first(20)).toBeCloseTo(1.2 * 0.6, 9);
+  });
+});
+
+describe("choosing the pass", () => {
+  const repeated = () => { const s = song(); setRepeat(s.bars, 0, 1, 2); return s; };
+  const first = () => shots.find(x => x.from === 0)!;
+  const run = async (sec: number) => { for (let t = 0; t < sec; t += 0.05) await vi.advanceTimersByTimeAsync(50); };
+
+  it("starts at the first pass by default", async () => {
+    await start(player(repeated()), 1, 0);
+    expect([first().bar, first().pass]).toEqual([1, 1]);
+  });
+  it("starts at the pass asked for", async () => {
+    const p = player(repeated());
+    void p.play(1, 0, { pass: 2 }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect([first().bar, first().pass]).toEqual([1, 2]);
+  });
+  it("falls back to the first pass when the bar has no such pass", async () => {
+    const p = player(repeated());
+    void p.play(1, 0, { pass: 7 }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect([first().bar, first().pass]).toEqual([1, 1]);
+  });
+  it("while playing, a restart inside the repeat keeps the pass that is sounding", async () => {
+    const p = player(repeated());
+    void p.play(0, 0, { pass: 2 }); await run(0.5);
+    shots = [];
+    void p.play(1, 0); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect([first().bar, first().pass]).toEqual([1, 2]);
+  });
+  it("an exact occurrence that no longer belongs to the bar is ignored", async () => {
+    const p = player(repeated());
+    void p.play(1, 0, { occ: 0 }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect([first().bar, first().pass]).toEqual([1, 1]);
+  });
+  it("while playing, a pass that does not exist falls back to the nearest occurrence", async () => {
+    const p = player(repeated());
+    void p.play(0, 0, { pass: 2 }); await run(0.5);
+    shots = [];
+    void p.play(1, 0, { pass: 7 }); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect([first().bar, first().pass]).toEqual([1, 2]);
+  });
+  it("announces the pass again when the same occurrence is started again", async () => {
+    const seen: [number, number][] = [], p = player(repeated());
+    p.onPass = (pass, of) => { seen.push([pass, of]); };
+    void p.play(0, 0); await run(0.5); p.stop();
+    void p.play(0, 0); await run(0.5); p.stop();
+    expect(seen).toEqual([[1, 2], [1, 2]]);
+  });
+  it("reports the pass in progress while playing and while paused, not after a stop", async () => {
+    const p = player(repeated());
+    expect(p.passNow).toBeNull();
+    void p.play(0, 0, { pass: 2 }); await run(0.5);
+    expect(p.passNow).toEqual({ pass: 2, of: 2 });
+    p.pause();
+    expect(p.passNow).toEqual({ pass: 2, of: 2 });
+    p.stop();
+    expect(p.passNow).toBeNull();
+  });
+  it("has no pass to report outside a repeat", async () => {
+    const p = player(repeated());
+    void p.play(2, 0); await run(0.5);
+    expect(p.passNow).toBeNull();
+    p.stop();
+  });
+  it("announces the pass and the count at each bar of a repeat", async () => {
+    const seen: [number, number][] = [], p = player(repeated());
+    p.onPass = (pass, of) => { seen.push([pass, of]); };
+    void p.play(0, 0); await run(13); p.stop();
+    expect(seen.slice(0, 6)).toEqual([[1, 2], [1, 2], [2, 2], [2, 2], [1, 1], [1, 1]]);
+  });
+  it("a pause on the second pass resumes on the second pass", async () => {
+    const p = player(repeated());
+    void p.play(0, 0, { pass: 2 }); await run(0.5);
+    p.pause(); shots = [];
+    void p.resume(); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect([shots[0].bar, shots[0].pass]).toEqual([0, 2]);
+  });
+  it("stopping forgets the pass of a pause", async () => {
+    const p = player(repeated());
+    void p.play(0, 0, { pass: 2 }); await run(0.5);
+    p.pause(); p.stop(); shots = [];
+    void p.play(0, 0); await vi.advanceTimersByTimeAsync(5); p.stop();
+    expect(first().pass).toBe(1);
   });
 });
