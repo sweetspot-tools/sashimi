@@ -66,7 +66,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Transport: play/stop, Ctrl+Space from start, Esc stop | partial: pause and resume exist (Plan 006); no selection start, no Shift+Space, stop does not return to launch | `app/src/commands.ts` ids `play`, `pause`, `playStart`; `audio.ts:Player.paused` |
 | Mid-start state reconstruction and reattack | done for notes, tempo, dynamics; no controllers exist in the model | `app/src/perfplan.ts:boundPlan,stateAt`, `app/src/audio.ts:Player.play,reattack` |
 | Looping on bars (explicit F9, section, bar) | done for bar ranges; cleanup partial (native fade `Command::Halt` on stop only) | `commands.ts` ids `loop`, `loopSection`, `loopBar`; `crates/audio/src/mixer.rs:Command::Halt` |
-| Metronome and precount | partial: click per denominator, strong only on beat 1, precount is a boolean of one bar | `audio.ts:click`, `Player.countIn` |
+| Metronome and precount | done: grouped accents, numeric precount per song, independent level; sound choice stays the built-in click | `app/src/metronome.ts`, `audio.ts:Player.precount,clickGain` |
 | Practice mode, MIDI input monitoring, panic command | not started | no symbol (Escape calls `Player.stop`) |
 | Overfull skipped, underfull silent | done | `audio.ts:scheduleBar` (`t < cap`) |
 | Temporal-fill symbols | not started | no symbol in `app/src/render.ts` |
@@ -250,7 +250,7 @@ it("pause resumes from the paused position and stop returns to launch", () => {
 - [x] **Step 3: Implement `resolveLaunch` and `Transport` in `app/src/transport.ts`**; `Player.play(bar, tick, until?)` gains the optional end `Launch["to"]` and stops there; `panic` calls `engine.halt()`; add the commands to `app/src/commands.ts` (remappable through the existing `customize.ts` key table) and to the transport toolbar group in `app/src/main.ts`.
 - [x] **Step 4: Run test to verify it passes**; Playwright script step: open `app/dist` via `pnpm --dir app exec vite preview`, select bars 3-4 with Shift+click, press `Shift+Space`, assert `#pos` shows bar 4 then returns to bar 3 and `st.cur` is unchanged.
 - [x] **Step 5: Commit** `git add app/src/transport.ts app/src/transport.test.ts app/src/commands.ts app/src/audio.ts app/src/main.ts`; `feat: selection playback, pause, stop-to-launch and panic`
-**Evidence:** transport.ts, Player until/panic, commands playSelection and panic; 2002 tests green, keyboard e2e ok.
+**Evidence:** transport.ts, Player until/panic, commands playSelection and panic; 1996 tests green, keyboard e2e ok.
 
 ### Task 7: Occurrence choice for repeated written material
 **Files:** Modify `app/src/perfplan.ts`, `app/src/perfplan.test.ts`, `app/src/audio.ts`
@@ -271,7 +271,7 @@ it("a bar that is never played yields -1", () => expect(pickOccurrence(compilePl
 ### Task 8: Metronome accents and numeric precount
 **Files:** Create `app/src/metronome.ts`, `app/src/metronome.test.ts`; Modify `app/src/audio.ts`, `app/src/commands.ts`, `app/src/state.ts` (local precount per song, not in the document)
 **Interfaces:** Produces `meterGroups(ts: [number, number]): number[]` (beat counts per accent group), `clicksForBar(ts: [number, number], ticksInBar: number): { at: number; accent: "strong" | "medium" | "weak" }[]`, `precountBars(song: Song, bars: number, startBar: number): { at: number; accent: ... }[]`. `Player.countIn: boolean` becomes `Player.precount: number` (bars, 0 allowed) and `Player.clickGain: number` (independent level).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("4/4 groups as 4 simple beats", () => expect(meterGroups([4, 4])).toEqual([1, 1, 1, 1]));
 it("6/8 is compound: two groups of three", () => expect(meterGroups([6, 8])).toEqual([3, 3]));
@@ -285,10 +285,11 @@ it("a pickup precount uses the written meter, not a false measure", () => {
   expect(precountBars(s, 1, 0)).toHaveLength(4);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- metronome` -> missing module.
-- [ ] **Step 3: Implement `meterGroups`, `clicksForBar`, `precountBars` in `app/src/metronome.ts`**; replace `Player.click` strong-only-on-beat-1 and the boolean `countIn` in `audio.ts`; `commands.ts` id `countIn` opens a numeric form (existing `form` helper); the per-song override is kept in `state.ts` local state keyed by song title, never in `Song`. Sound selection for the click stays the built-in `click` voice (`crates/audio/src/synth.rs`); a medium accent uses the existing gain field of `Sound`.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/metronome.ts app/src/metronome.test.ts app/src/audio.ts app/src/commands.ts app/src/state.ts`; `feat: metrically grouped metronome and numeric precount`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- metronome` -> missing module.
+- [x] **Step 3: Implement `meterGroups`, `clicksForBar`, `precountBars` in `app/src/metronome.ts`**; replace `Player.click` strong-only-on-beat-1 and the boolean `countIn` in `audio.ts`; `commands.ts` id `countIn` opens a numeric form (existing `form` helper); the per-song override is kept in `state.ts` local state keyed by song title, never in `Song`. Sound selection for the click stays the built-in `click` voice (`crates/audio/src/synth.rs`); a medium accent uses the existing gain field of `Sound`.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/metronome.ts app/src/metronome.test.ts app/src/audio.ts app/src/commands.ts app/src/state.ts`; `feat: metrically grouped metronome and numeric precount`
+**Evidence:** `app/src/metronome.ts`, `Player.precount`, `Player.clickGain`, commands `countIn` and `clickLevel`; 2042 tests green.
 
 ### Task 9: Standard MIDI File writer and tempo-ramp sampling
 **Files:** Create `app/src/smf.ts`, `app/src/smf.test.ts`

@@ -3,7 +3,8 @@ import { type BarOccurrence, tickSeconds, toOccurrences } from "./core/playback"
 import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type BarIds } from "./experiments/anchor";
 import type { OutputState } from "./status";
 import type { Pos } from "./transport";
-import { DRUM_KIT, Q, Song, Track, beatTicks } from "./model";
+import { DRUM_KIT, Q, Song, Track, barTicks, beatTicks } from "./model";
+import { type Accent, clicksForBar, precountBars, precountTicks } from "./metronome";
 import { DYN, type PlayPlan, boundPlan, compilePlay, harmonicShift, occLen, pickOccurrence, secondsAt, stateAt } from "./perfplan";
 
 /** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
@@ -38,7 +39,10 @@ export class Player {
   playing = false;
   speed = 1;
   metronome = false;
-  countIn = false;
+  /** Quante battute di conteggio prima di partire: zero, una o più. Non entra nel brano. */
+  precount = 0;
+  /** Il livello del metronomo e del conteggio, indipendente dalle tracce: da 0 a 1. */
+  clickGain = 1;
   loop: [number, number] | null = null;
   onPosition: (bar: number, tick: number, seconds: number) => void = () => {};
   onStop: () => void = () => {};
@@ -130,7 +134,10 @@ export class Player {
     });
   }
 
-  private click(at: number, strong: boolean) { this.queue.push({ kind: "click", midi: strong ? 1 : 0, muted: false, at, len: null, gain: 1, track: null, bends: [], vibrato: 0 }); }
+  /** Forte e medio usano il suono accentato, il medio più piano; il debole usa il suono semplice. */
+  private click(at: number, accent: Accent) {
+    this.queue.push({ kind: "click", midi: accent === "weak" ? 0 : 1, muted: false, at, len: null, gain: this.clickGain * (accent === "medium" ? 0.6 : 1), track: null, bends: [], vibrato: 0 });
+  }
 
   /** `launch` è il tratto che comincia dove parte la riproduzione: le note già in corso lì si riattaccano per ciò che resta. */
   private scheduleBar(o: Occurrence, at: number, fromTick: number, launch: PlayPlan | null = null, endTicks?: number) {
@@ -185,8 +192,8 @@ export class Player {
       });
     });
     if (this.metronome) {
-      const step = (Q * 4) / song.bars[o.bar].ts[1];
-      for (let t = 0; t < lim; t += step) if (t >= fromTick) this.click(base + sec(t), t === 0);
+      const lead = song.bars[o.bar].pickup && cap < barTicks(song.bars[o.bar]) ? barTicks(song.bars[o.bar]) - cap : 0;
+      for (const c of clicksForBar(song.bars[o.bar].ts, lim, lead)) if (c.at >= fromTick) this.click(base + sec(c.at), c.accent);
     }
     const rest = sec(lim) - sec(fromTick);
     this.sched.push({ bar: o.bar, at: base, dur: sec(lim), ticks: lim, start: o.start, occ: this.seq.indexOf(o) });
@@ -307,7 +314,7 @@ export class Player {
       this.zero = performance.now() / 1000; this.t0 = 0;
       ahead();
       const voices = new Map(this.queue.map(({ kind, midi, muted }) => [`${kind}${midi}${muted}`, { kind, midi, muted }]));
-      if (this.countIn || this.metronome) for (const midi of [0, 1]) voices.set(`click${midi}`, { kind: "click", midi, muted: false });
+      if (this.precount > 0 || this.metronome) for (const midi of [0, 1]) voices.set(`click${midi}`, { kind: "click", midi, muted: false });
       this.queue = []; this.sched.length = rest; this.next = first; from = tick; launch = start;
       if (carry) this.arm(carry.groupId, carry.altId); // un cambio in coda sopravvive a una ripartenza: il punto si ricalcola dalla nuova posizione
       await engine.wake([...voices.values()]);
@@ -317,10 +324,10 @@ export class Player {
       this.zero = c.zero;
       this.t0 = this.now + c.delay + 0.015 + c.trip / 1000;
     } catch (e) { if (run === this.run) { this.halt(); this.fail(e); this.onStop(); } return; }
-    if (this.countIn) {
-      const [n, d] = song.bars[bar].ts, step = ((4 / d) * this.seq[this.next].spq) / this.speed;
-      for (let i = 0; i < n; i++) this.click(this.t0 + i * step, i === 0);
-      this.t0 += n * step;
+    if (this.precount > 0) {
+      const spt = this.seq[this.next].spq / this.speed / Q;
+      for (const c of precountBars(song, this.precount, bar)) this.click(this.t0 + c.at * spt, c.accent);
+      this.t0 += precountTicks(song, this.precount, bar) * spt;
     }
     let best = 1e9, sent = 0;
     const pump = () => {

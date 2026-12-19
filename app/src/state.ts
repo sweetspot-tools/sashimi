@@ -27,6 +27,22 @@ function storedPrefs(): unknown {
 export const prefs: Prefs = normalizePrefs(storedPrefs());
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
 
+/** Le battute di conteggio iniziale di ogni brano, per titolo: stanno su questa macchina, mai nel documento. */
+export const MAX_PRECOUNT = 8;
+const precounts: Record<string, number> = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem("sashimi.precount") ?? "{}") as Record<string, unknown>, out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw)) if (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_PRECOUNT) out[k] = v;
+    return out;
+  } catch { return {}; /* illeggibile: nessun conteggio */ }
+})();
+export const precountOf = (title: string) => precounts[title] ?? 0;
+export function setPrecount(title: string, bars: number) {
+  const n = Math.max(0, Math.min(MAX_PRECOUNT, Math.round(Number.isFinite(bars) ? bars : 0)));
+  if (n) precounts[title] = n; else delete precounts[title];
+  try { localStorage.setItem("sashimi.precount", JSON.stringify(precounts)); } catch { /* nessuna memoria locale: vale per questa sessione */ }
+}
+
 /** Le battute strutturali scelte e la selezione esatta che le mostra: se la selezione cambia, il livello strutturale decade. */
 export interface Structural { from: number; to: number; anchor: { bar: number; beat: number }; at: { bar: number; beat: number } }
 /** Un passo annullabile: il brano di prima, dov'era il cursore e quale selezione c'era. */
