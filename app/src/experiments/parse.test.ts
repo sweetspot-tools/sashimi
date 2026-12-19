@@ -128,6 +128,13 @@ describe("parseExperiments", () => {
     const ok = (patch: Record<string, unknown>) => expect(parseExperiments(withOps({ op: "barProps", bar: id, patch }), song).ok).toBe(true);
     ok({ repeatEnd: 2, ending: [1, 2], tempo: 90.5, repeatStart: true, sign: "coda", key: -3, section: "Strofa", frozen: true }); ok({ repeatEnd: null, section: null, ts: [3, 4] });
   });
+  it("validates the tempo unit, ramp, pickup and marker fields", () => {
+    const id = song.bars[0].id!, run = (patch: Record<string, unknown>) => parseExperiments(withOps({ op: "barProps", bar: id, patch }), song).ok;
+    expect(run({ tempoUnit: { d: 4, dots: 1 }, tempoRamp: 140, pickup: true, marker: "Chorus", markerEnd: 3 })).toBe(true);
+    expect(run({ tempoUnit: null, tempoRamp: null, pickup: null, marker: null, markerEnd: null })).toBe(true);
+    for (const patch of [{ tempoUnit: { d: 3 } }, { tempoUnit: { d: 4, dots: 2 } }, { tempoUnit: { d: 4, x: 1 } }, { tempoUnit: 4 }, { tempoRamp: 0 }, { tempoRamp: 1001 }, { tempoRamp: "up" },
+      { pickup: false }, { marker: "" }, { marker: 5 }, { markerEnd: -1 }, { markerEnd: 1.5 }]) expect(run(patch), JSON.stringify(patch)).toBe(false);
+  });
   it("rejects track patch values of the wrong type", () => {
     const track = song.tracks[0].id, p = (patch: Record<string, unknown>) => bad(withOps({ op: "trackProps", track, patch }));
     p({ strings: "bad" }); p({ strings: null }); p({ strings: [1, "x"] }); p({ volume: "loud" }); p({ mute: 0 }); p({ clef: "Z" }); p({ show: "x" });

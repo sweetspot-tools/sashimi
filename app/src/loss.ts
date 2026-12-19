@@ -28,6 +28,7 @@ export const BEAT_LOSS: Record<Exclude<keyof Beat, "notes">, Category> = {
 };
 export const BAR_LOSS: Record<keyof Bar, Category> = {
   id: "omitted", /* identità interna: analyzeLoss non la riporta mai */ ts: "lost", key: "omitted", section: "omitted", link: "reinterpreted", apart: "reinterpreted", frozen: "omitted", tempo: "omitted",
+  tempoUnit: "approximated", tempoRamp: "omitted", pickup: "approximated", marker: "omitted", markerEnd: "omitted",
   repeatStart: "approximated", repeatEnd: "approximated", ending: "approximated", double: "omitted", sign: "omitted",
 };
 

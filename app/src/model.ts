@@ -58,6 +58,16 @@ export interface Bar {
   apart?: string[]; // sulla prima battuta di un'occorrenza collegata: id delle tracce che per lei non seguono le altre occorrenze
   frozen?: true; // sulla prima battuta di una sezione: la sua definizione non si modifica finché non si sblocca
   tempo?: number;
+  /** L'unità metronomica di `tempo` e di `tempoRamp`: assente vuol dire la semiminima. */
+  tempoUnit?: { d: Duration; dots?: 0 | 1 };
+  /** Rampa lineare dal tempo in vigore all'inizio della battuta a questo valore alla sua fine. */
+  tempoRamp?: number;
+  /** Battuta in levare: contiene solo il suo contenuto, il metro scritto nomina la griglia. */
+  pickup?: true;
+  /** Segnaposto con nome; con `markerEnd` copre un intervallo, ma nel file esce solo il suo inizio. */
+  marker?: string;
+  /** Indice della battuta in cui finisce un segnaposto d'intervallo. */
+  markerEnd?: number;
   repeatStart?: boolean;
   repeatEnd?: number;
   ending?: number[]; // volte in cui si suona
@@ -128,6 +138,22 @@ export function setRepeat(bars: Bar[], from: number, to: number, times: number) 
   if (times > 1) { bars[from].repeatStart = true; bars[to].repeatEnd = times; }
 }
 export const barTicks = (b: Bar) => (Q * 4 * b.ts[0]) / b.ts[1];
+
+/** Battiti al minuto riferiti alla semiminima, a partire dal valore dato nell'unità indicata. */
+export function quarterBpm(bpm: number, unit?: Bar["tempoUnit"]): number {
+  if (!unit) return bpm;
+  const quarters = (4 / unit.d) * (unit.dots === 1 ? 1.5 : 1);
+  return bpm * quarters;
+}
+
+/** Durata che una battuta occupa davvero: quella nominale, o il contenuto più lungo se è in levare. */
+export function barContentTicks(song: Song, bar: number): number {
+  const b = song.bars[bar];
+  if (!b?.pickup) return b ? barTicks(b) : 0;
+  let longest = 0;
+  for (const tr of song.tracks) for (const v of tr.bars[bar] ?? []) longest = Math.max(longest, voiceTicks(v));
+  return longest;
+}
 
 const NOTE_NAMES = ["Do", "Do♯", "Re", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "La♭", "La", "Si♭", "Si"];
 export const pitchName = (m: number) => NOTE_NAMES[((m % 12) + 12) % 12];

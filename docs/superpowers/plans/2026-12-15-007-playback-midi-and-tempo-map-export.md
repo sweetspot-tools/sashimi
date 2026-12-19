@@ -105,7 +105,7 @@ Characterization tests for it arrive with Task 4, which moves the logic.
 ### Task 3: Model fields for ramps, tempo unit, pickup and markers
 **Files:** Modify `app/src/model.ts`; Create `app/src/model.test.ts`
 **Interfaces:** Produces on `Bar`: `tempoUnit?: { d: Duration; dots?: 0 | 1 }` (default quarter, applies to `tempo`), `tempoRamp?: number` (linear ramp from the effective tempo at bar start to this value at the bar end), `pickup?: true` (bar holds only its content length, nominal `ts` still names the grid), `marker?: string`, `markerEnd?: number` (index of the bar where a range marker ends). Produces `quarterBpm(bpm: number, unit?: Bar["tempoUnit"]): number`, `barContentTicks(song: Song, bar: number): number`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("normalizes a dotted-quarter unit", () => expect(quarterBpm(80, { d: 4, dots: 1 })).toBe(120));
 it("defaults to the quarter unit", () => expect(quarterBpm(96)).toBe(96));
@@ -116,10 +116,11 @@ it("pickup content is the longest voice, not the nominal bar", () => {
 });
 it("a non-pickup bar uses its nominal length", () => expect(barContentTicks(emptySong(), 1)).toBe(4 * Q));
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- model` -> `quarterBpm is not a function`.
-- [ ] **Step 3: Implement `quarterBpm` and `barContentTicks` in `app/src/model.ts`**, add the four optional `Bar` fields; spec 001 is the authority for how pickups are stored, so keep the field isolated behind `barContentTicks`.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/model.ts app/src/model.test.ts`; `feat: add tempo ramp, tempo unit, pickup and marker fields to the bar model`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- model` -> `quarterBpm is not a function`.
+- [x] **Step 3: Implement `quarterBpm` and `barContentTicks` in `app/src/model.ts`**, add the four optional `Bar` fields; spec 001 is the authority for how pickups are stored, so keep the field isolated behind `barContentTicks`.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/model.ts app/src/model.test.ts`; `feat: add tempo ramp, tempo unit, pickup and marker fields to the bar model`
+**Evidence:** `app/src/model.ts:quarterBpm,barContentTicks,Bar`, `app/src/experiments/parse.ts:BAR_FIELDS`, `app/src/loss.ts:BAR_LOSS`, `app/src/model.test.ts`
 
 ### Task 4: Performance plan compiler
 **Files:** Create `app/src/perfplan.ts`, `app/src/perfplan.test.ts`; Modify `app/src/audio.ts` (use plan occurrences instead of `performance_`)
