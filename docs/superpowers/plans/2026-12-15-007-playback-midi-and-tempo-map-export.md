@@ -70,8 +70,8 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Practice mode, MIDI input monitoring, panic command | partial | practice mode done (Task 18); MIDI input monitoring out of scope; panic from Task 6 |
 | Overfull skipped, underfull silent | done | `audio.ts:scheduleBar` (`t < cap`) |
 | Temporal-fill symbols | done: dashed outlines on screen, left out of print, tooltip, command to convert into rests | `app/src/fill.ts`, `render.ts:drawStrip`, `view.ts`, command `fillToRests` |
-| Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps and unit play and compile, authoring in Task 20 | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
-| Pickup, markers (apart from section names) | not started | `model.ts:Bar` has no pickup or marker field |
+| Tempo: instantaneous per bar | done: tempo lane (Plan 006), ramps and units play, compile, export and are authored (Task 20) | `model.ts:Bar.tempo`, `commands.ts` ids `tempo`, `tempoRamp`, `barfields.ts:setTempoRamp,setTempoUnit`, `automation.ts:tempoSegments` |
+| Pickup, markers (apart from section names) | done: fields play, export and are authored (Task 20) | `barfields.ts:setPickup,setMarker`, commands `pickup`, `marker` |
 | Multitrack MIDI export, tempo-map export, report | done: `exportmidi.ts` composes export and loss report, `fsio::check_midi` verifies the atomic write, commands `midi` and `tempoMap` confirm material losses | `app/src/exportmidi.ts`, `app/src/midiexport.ts`, `crates/formats/src/fsio.rs:check_midi`, `commands.ts` ids `midi`, `tempoMap` |
 | Atomic output | partial: `fsio::write_atomic` exists (verified temp file, fingerprint check); no `export_file` command | `crates/formats/src/fsio.rs:write_atomic`, `crates/formats/src/pdf.rs` |
 | Sync validity of independent structures | not started, blocked on the group model of Spec 001 | no symbol |
@@ -658,11 +658,12 @@ latency.test.ts 17, audio.latency.test.ts 3, mutants killed
 ### Task 20: Authoring the new bar fields
 **Files:** Modify `app/src/commands.ts`, `app/src/automation.ts`, `app/src/locales/en.json`, `app/src/locales/it.json`; Create `app/src/barfields.ts`, `app/src/barfields.test.ts`
 **Interfaces:** Consumes `Bar.tempoUnit`, `Bar.tempoRamp`, `Bar.pickup`, `Bar.marker`, `Bar.markerEnd` (Task 3), `S.edit`, `automation.ts:tempoSegments`. Produces `setTempoRamp(song, from, to, target): void` (bar `from` gets `tempoRamp = target`, validated with `MIN_BPM` and `MAX_BPM`), `setTempoUnit(song, bar, unit)`, `setPickup(song, bar, on)` (only bar 0 or the first bar of a section, never inside the middle of a repeat), `setMarker(song, bar, name, endBar?)` (empty name clears, `endBar` at or after `bar`), and commands `tempoRamp`, `pickup`, `marker`.
-- [ ] **Step 1: Write the failing test** (each setter, validation, undo through `S.edit`, tempo lane shows ramp and unit)
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement** the setters in `app/src/barfields.ts`, the three commands, a ramp arrow and unit glyph on the tempo lane segment, catalog keys in both locales
-- [ ] **Step 4: Run test to verify it passes**; e2e check in the existing keyboard script that `Shift+Space`, the tempo form and the marker command do not break navigation
-- [ ] **Step 5: Commit** `feat: author tempo ramps and units, pickup bars and markers`
+- [x] **Step 1: Write the failing test** (each setter, validation, undo through `S.edit`, tempo lane shows ramp and unit)
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement** the setters in `app/src/barfields.ts`, the three commands, a ramp arrow and unit glyph on the tempo lane segment, catalog keys in both locales
+- [x] **Step 4: Run test to verify it passes**; e2e check in the existing keyboard script that `Shift+Space`, the tempo form and the marker command do not break navigation
+- [x] **Step 5: Commit** `feat: author tempo ramps and units, pickup bars and markers`
+barfields.test.ts 49, commands.barfields.test.ts 25, automation.test.ts extended, e2e/barfields.mjs and keyboard.mjs OK, mutants killed
 
 ## Open questions and ambiguities
 

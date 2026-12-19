@@ -97,3 +97,73 @@ describe("setTempo on a segment that restates its tempo", () => {
     expect(bars.map(b => b.tempo)).toEqual([100, undefined, 120, 90]);
   });
 });
+
+type B = { tempo?: number; tempoRamp?: number; tempoUnit?: { d: 1 | 2 | 4 | 8 | 16 | 32 | 64; dots?: 0 | 1 } };
+const eighth = { d: 8 as const }, dotQ = { d: 4 as const, dots: 1 as const };
+
+describe("tempoSegments with ramps and units", () => {
+  it("a ramp bar is a segment of its own, with its target", () => {
+    const bars: B[] = [{ tempo: 100 }, { tempoRamp: 140 }, {}];
+    expect(tempoSegments(bars)).toEqual([seg(0, 0, 100), { ...seg(1, 1, 100), rampTo: 140 }, seg(2, 2, 140)]);
+  });
+  it("the bar after a ramp continues from its target and merges with the next ones that repeat it", () => {
+    expect(tempoSegments([{ tempo: 100 }, { tempoRamp: 140 }, {}, { tempo: 140 }])).toEqual([seg(0, 0, 100), { ...seg(1, 1, 100), rampTo: 140 }, seg(2, 3, 140)]);
+  });
+  it("two ramp bars in a row stay two segments, the second starts where the first ended", () => {
+    expect(tempoSegments([{ tempo: 100 }, { tempoRamp: 120 }, { tempoRamp: 140 }])).toEqual([seg(0, 0, 100), { ...seg(1, 1, 100), rampTo: 120 }, { ...seg(2, 2, 120), rampTo: 140 }]);
+  });
+  it("a ramp to the same tempo is no ramp", () => expect(tempoSegments([{ tempo: 100 }, { tempoRamp: 100 }])).toEqual([seg(0, 1, 100)]));
+  it("a small ramp is still a ramp", () => expect(tempoSegments([{ tempo: 100 }, { tempoRamp: 100.5 }])[1]).toEqual({ ...seg(1, 1, 100), rampTo: 100.5 }));
+  it("a bar that restarts at the tempo a ramp began from does not join the ramp", () => {
+    expect(tempoSegments([{ tempo: 100 }, { tempoRamp: 140 }, { tempo: 100 }])).toEqual([seg(0, 0, 100), { ...seg(1, 1, 100), rampTo: 140 }, seg(2, 2, 100)]);
+  });
+  it("a ramp that is not a positive number is no ramp", () => expect(tempoSegments([{ tempo: 100 }, { tempoRamp: 0 }, { tempoRamp: Number.NaN }])).toEqual([seg(0, 2, 100)]));
+  it("the unit is carried by the segment and inherited by the bars that follow", () => {
+    expect(tempoSegments([{ tempo: 90, tempoUnit: eighth }, {}, { tempo: 100 }])).toEqual([{ ...seg(0, 1, 90), unit: eighth }, seg(2, 2, 100)]);
+  });
+  it("a quarter written out is the same as no unit", () => expect(tempoSegments([{ tempo: 90, tempoUnit: { d: 4 } }, { tempo: 90 }])).toEqual([seg(0, 1, 90)]));
+  it("the same number in another unit is another tempo", () => {
+    expect(tempoSegments([{ tempo: 90 }, { tempo: 90, tempoUnit: eighth }])).toEqual([seg(0, 0, 90), { ...seg(1, 1, 90), unit: eighth }]);
+  });
+  it("a dotted quarter and a quarter of the same sound are still two segments, because the written number differs", () => {
+    expect(tempoSegments([{ tempo: 120 }, { tempo: 80, tempoUnit: dotQ }])).toEqual([seg(0, 0, 120), { ...seg(1, 1, 80), unit: dotQ }]);
+  });
+  it("a ramp bar with a unit reads its numbers in that unit, and the bar after keeps it", () => {
+    expect(tempoSegments([{ tempo: 60, tempoUnit: eighth }, { tempoRamp: 90, tempoUnit: eighth }, {}])).toEqual([{ ...seg(0, 0, 60), unit: eighth }, { ...seg(1, 1, 60), rampTo: 90, unit: eighth }, { ...seg(2, 2, 90), unit: eighth }]);
+  });
+  it("a bar that gets a ramp with no unit of its own reads it as quarters, like the player does", () => {
+    const s = tempoSegments([{ tempo: 120, tempoUnit: eighth }, { tempoRamp: 130 }]);
+    expect(s[1]).toEqual({ ...seg(1, 1, 60), rampTo: 130 });
+  });
+});
+
+describe("segmentText and laneSummary with ramps and units", () => {
+  it("a ramp shows where it goes", () => expect(segmentText({ ...seg(1, 1, 100), rampTo: 140 })).toBe("♩ = 100 → 140"));
+  it("a unit shows its glyph", () => {
+    expect(segmentText({ ...seg(0, 0, 90), unit: eighth })).toBe("♪ = 90");
+    expect(segmentText({ ...seg(0, 0, 80), unit: dotQ })).toBe("♩. = 80");
+    expect(segmentText({ ...seg(0, 0, 50), unit: { d: 2 } })).toBe("𝅗𝅥 = 50");
+  });
+  it("the summary counts the target of a ramp", () => expect(laneSummary([seg(0, 0, 100), { ...seg(1, 1, 100), rampTo: 140 }, seg(2, 2, 140)])).toBe("♩ = 100–140"));
+  it("the summary keeps the glyph when every segment uses the same unit", () => expect(laneSummary([{ ...seg(0, 0, 80), unit: dotQ }, { ...seg(1, 1, 100), unit: dotQ }])).toBe("♩. = 80–100"));
+  it("the summary talks in quarters when the units are mixed", () => expect(laneSummary([{ ...seg(0, 0, 80), unit: dotQ }, seg(1, 1, 100), { ...seg(2, 2, 60), unit: eighth }])).toBe("♩ = 30–120"));
+});
+
+describe("setTempo with units", () => {
+  it("the new tempo of a segment in eighths stays in eighths", () => {
+    const bars: B[] = [{ tempo: 90, tempoUnit: eighth }, {}, {}];
+    expect(setTempo(bars, 0, 100)).toBe(true);
+    expect(bars[0]).toEqual({ tempo: 100, tempoUnit: eighth });
+  });
+  it("a bar in the middle of such a segment gets the unit too, or the player would read quarters", () => {
+    const bars: B[] = [{ tempo: 90, tempoUnit: eighth }, {}, {}];
+    setTempo(bars, 1, 100);
+    expect(bars[1]).toEqual({ tempo: 100, tempoUnit: eighth });
+    expect(tempoSegments(bars)).toEqual([{ ...seg(0, 0, 90), unit: eighth }, { ...seg(1, 2, 100), unit: eighth }]);
+  });
+  it("the bars of the segment that restated the tempo lose the stale unit with it", () => {
+    const bars: B[] = [{ tempo: 90, tempoUnit: eighth }, { tempo: 90, tempoUnit: eighth }];
+    setTempo(bars, 0, 100);
+    expect(bars[1]).toEqual({});
+  });
+});

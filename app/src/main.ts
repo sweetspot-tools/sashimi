@@ -17,7 +17,7 @@ import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTick
 import { type PerfCell, cellAt, performanceRows, performanceSong, stepCell } from "./performance";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
 import { confirmDialog, form, h, message, setSearchIcon } from "./dialogs";
-import { MAX_BPM, MIN_BPM, setTempo, tempoSegments, toggleOpen } from "./automation";
+import { MAX_BPM, MIN_BPM, segmentText, setTempo, tempoSegments, toggleOpen } from "./automation";
 import { openCompare } from "./history/compareView";
 import { receivePackage, reviewChange, reviewClick, reviewHtml, sendPackage } from "./history/reviewPanel";
 import { beginHistory } from "./history/lifecycle";
@@ -149,7 +149,7 @@ function drawSidebar() {
     const secs = sections(S.snap).filter(x => x.name);
     body = `<div class="pane"><section class="card"><h3>Canzone</h3>${field(t("sidebar.title"), `<input data-f="title" value="${h(st.song.title)}">`)}${field(t("sidebar.artist"), `<input data-f="artist" value="${h(st.song.artist)}">`)}
       </section><section class="card here"><h3>Posizione</h3><p class="where">Battuta ${st.cur.bar + 1} di ${st.song.bars.length}${(sections(S.snap).find(x => st.cur.bar >= x.from && st.cur.bar <= x.to)?.name) ? ` · ${h(sections(S.snap).find(x => st.cur.bar >= x.from && st.cur.bar <= x.to)!.name!)}` : ""}</p>
-      <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key" title="${h(KEY_NAMES.find(k => k[0] === b.key)![1])}">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">♩ = ${+tempoAt(st.cur.bar).toFixed(2)}</button></div></section><section class="card"><h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: ogni modifica vale anche per le altre occorrenze; si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}"><span><b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></section>
+      <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key" title="${h(KEY_NAMES.find(k => k[0] === b.key)![1])}">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">${h(tempoText(st.cur.bar))}</button></div></section><section class="card"><h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: ogni modifica vale anche per le altre occorrenze; si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}"><span><b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></section>
       </div>`;
   }
   if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}${reviewHtml()}</div>`;
@@ -243,7 +243,8 @@ function goSection(bar: number) {
   st.cur.bar = bar;
   S.moveBar(0);
 }
-const tempoAt = (bar: number) => { for (let i = Math.min(bar, st.song.bars.length - 1); i >= 0; i--) if (st.song.bars[i].tempo) return st.song.bars[i].tempo!; return 120; };
+/** Il tempo in vigore su una battuta come si scrive in partitura: unità, valore e, se c'è, dove arriva. */
+const tempoText = (bar: number) => { const at = Math.min(bar, st.song.bars.length - 1); const seg = tempoSegments(st.song.bars).find(x => x.fromBar <= at && at <= x.toBar); return seg ? segmentText(seg) : "♩ = 120"; };
 
 const drawToolbar = () => {
   const hid = new Set(customizing() ? [] : prefs.topHidden), ok = (ids: string[]) => ids.filter(i => !hid.has(i));
@@ -471,7 +472,7 @@ scroller.addEventListener("click", e => {
   const k = chip; chip = undefined;
   if (!k) return;
   const rows: Item[] = k.ind.detail.map(label => ({ label, run: () => {}, off: true }));
-  openContext(`${t("ind.open")} ${st.cur.bar + 1}`, [...rows, "-", "ts", "tempo", "key", "-", "repStart", "repEnd", "ending", "double", "section"], e.clientX, e.clientY);
+  openContext(`${t("ind.open")} ${st.cur.bar + 1}`, [...rows, "-", "ts", "tempo", "tempoRamp", "pickup", "marker", "key", "-", "repStart", "repEnd", "ending", "double", "section"], e.clientX, e.clientY);
 });
 /** Nel multitraccia di esecuzione un clic sceglie la battuta suonata e dice il suo giro; il doppio clic torna al punto scritto. */
 function chooseCell(i: number | null) {
@@ -716,7 +717,7 @@ function drawClock() {
   put("pass", pn ? `<span title="${h(statusPass(pn.pass, pn.of))}">↻ ${pn.pass}/${pn.of}</span>` : "");
   put("clock", `${mmss(now)} / ${mmss(end ? end.start + end.dur : 0)}`);
   put("lts", `${n}/${d}`);
-  put("ltempo", `♩ = ${+tempoAt(bar).toFixed(2)}`);
+  put("ltempo", tempoText(bar));
 }
 function layoutChrome() {
   app.dataset.profile = prefs.profile;

@@ -6,7 +6,7 @@ import { h } from "./dialogs";
 export type Item = string | { sub: string; items: Item[] } | { label: string; run: () => void; off?: boolean };
 
 const ids = (g: string) => byGroup(g).map(c => c.id);
-const barItems = (many: boolean): Item[] => ["insBar", "insBarAfter", "delBar", "-", "ts", "key", "tempo", "-", "repStart", "repEnd", "ending", "double", "section", "-", many ? "loop" : "loopBar"];
+const barItems = (many: boolean): Item[] => ["insBar", "insBarAfter", "delBar", "-", "ts", "key", "tempo", "tempoRamp", "pickup", "marker", "-", "repStart", "repEnd", "ending", "double", "section", "-", many ? "loop" : "loopBar"];
 export const MENU = {
   note: (many: boolean): Item[] => ["cut", "copy", "copyAll", "paste", "delNote", "-",
     { sub: "Durata", items: ids("Durata") }, { sub: "Nota", items: ids("Nota") }, { sub: "Tecniche", items: ids("Tecniche") }, { sub: "Dinamica", items: ids("Dinamica") }, "-",

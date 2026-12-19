@@ -13,7 +13,8 @@ const PORT = 5198, URL = `http://localhost:${PORT}/`;
 export const REQUIRED = ["delNote", "clearBeat", "clearSelection", "clearMeasure", "delBeat", "delBar", "insBar", "pasteBlock", "duplicateMeasures",
   "selExpand", "selReduce", "selStructural", "paste", "copy", "cut", "copyAll", "dupSection", "varSection", "detachSection", "delSection",
   "swapSection", "freeze", "unfreeze", "editHere", "entryStep",
-  "exp-new", "exp-next", "exp-prev", "exp-open", "exp-select", "exp-consolidate", "exp-originals", "exp-extend", "exp-apply"];
+  "exp-new", "exp-next", "exp-prev", "exp-open", "exp-select", "exp-consolidate", "exp-originals", "exp-extend", "exp-apply",
+  "tempoRamp", "pickup", "marker"];
 
 // in un gruppo a parte: npx lascia vivo il processo di vite se si uccide solo lui
 const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort", "--bypass-lock"], { cwd: app, stdio: "ignore", detached: true });
@@ -71,14 +72,15 @@ try {
     await page.waitForTimeout(100);
     if (await page.evaluate(() => document.activeElement?.id) !== "score-scroll") problems.push(`${name}: Esc non riporta il fuoco sulla partitura`);
   }
-  // una finestra di modulo: Trasforma in sezione
-  await page.evaluate(() => window.sashimi.cmd("mkSection").run());
-  await page.waitForTimeout(150);
-  if (!(await page.locator("dialog[open]").count())) problems.push("modulo: Trasforma in sezione non si apre");
-  else {
+  // le finestre di modulo: Esc riporta il fuoco sulla partitura, anche per il tempo con la sua unità, la rampa e il segnaposto
+  for (const id of ["mkSection", "tempo", "tempoRamp", "marker"]) {
+    await page.locator("#score-scroll").focus();
+    await page.evaluate(id => window.sashimi.cmd(id).run(), id);
+    await page.waitForTimeout(150);
+    if (!(await page.locator("dialog[open]").count())) { problems.push(`modulo: ${id} non si apre`); continue; }
     await page.keyboard.press("Escape");
     await page.waitForTimeout(100);
-    if (await page.evaluate(() => document.activeElement?.id) !== "score-scroll") problems.push("modulo: Esc non riporta il fuoco sulla partitura");
+    if (await page.evaluate(() => document.activeElement?.id) !== "score-scroll") problems.push(`modulo: con ${id} Esc non riporta il fuoco sulla partitura`);
   }
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {

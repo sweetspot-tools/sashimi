@@ -4,7 +4,7 @@ import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
 import { convertFillToRests, fillOf } from "./fill";
 import { afterStop, applyProfile, bindKey, beatAt, clampScale, effectiveKey, propertiesTab, reindexTrack, returnToShared as returnPlan, setShow, structureCommands, supportsOf } from "./workspace";
-import { t } from "./i18n";
+import { type TranslationKey, t } from "./i18n";
 import { editAtWritten, performanceRows } from "./performance";
 import { applyUiScale } from "./uiscale";
 import { nearby } from "./nearby";
@@ -12,6 +12,8 @@ import { confirmDialog, confirmExport, form, openSearch, showShortcuts } from ".
 import { nativeMidiIo, runExport } from "./midiexport";
 import { endPractice, loadConfig, practiceNow, previousLevel, saveConfig, startPractice, togglePracticePause } from "./practicemode";
 import { pickOccurrence, timeline } from "./perfplan";
+import { MAX_BPM, MIN_BPM, tempoSegments } from "./automation";
+import { UNITS, setMarker, setPickup, setTempoRamp, setTempoUnit, unitFromId, unitId } from "./barfields";
 import { exportSource } from "./experiments/exportSource";
 import { isTauri } from "@tauri-apps/api/core";
 import { player } from "./player";
@@ -70,7 +72,15 @@ const N = (id: string, label: string, k: keyof Note, v: never | unknown, rest: P
 const B = (id: string, label: string, k: keyof Beat, v: unknown, rest: Partial<Command>) =>
   ({ id, label, run: () => S.toggleBeats(label, k, v as never), on: beatOn(k, v), ...rest });
 const bar = () => st.song.bars[st.cur.bar];
-const tempoAt = () => { for (let i = st.cur.bar; i >= 0; i--) if (st.song.bars[i].tempo) return st.song.bars[i].tempo!; return 120; };
+/** Il tratto di tempo sotto il cursore: valore, unità e rampa come li legge il lettore. */
+const tempoHere = () => tempoSegments(st.song.bars).find(x => x.fromBar <= st.cur.bar && st.cur.bar <= x.toBar)!;
+/** Scrive un campo di battuta con la sua regola: se il campo lo rifiuta non cambia nulla e il perché va nella riga di stato. */
+function fieldEdit(label: string, fn: () => string | null) {
+  let why: string | null = null;
+  S.edit(label, () => { why = fn(); });
+  if (why) { st.hint = t(why as TranslationKey); S.refresh(); }
+}
+const toBar = (x: string, d: number) => (Number.isFinite(+x) && x.trim() !== "" ? Math.round(+x) - 1 : d);
 
 const DUR: [Duration, string][] = [[1, "Semibreve"], [2, "Minima"], [4, "Semiminima"], [8, "Croma"], [16, "Semicroma"], [32, "Biscroma"], [64, "Semibiscroma"]];
 add("Durata",
@@ -159,8 +169,28 @@ add("Battuta",
   },
   { id: "key", label: "Tonalità…", text: "♯♭", run: () => form("Tonalità", [{ id: "k", label: "Da questa battuta", options: KEY_NAMES.map(([k, n]) => [String(k), n]), value: String(bar().key) }],
     v => S.edit("Tonalità", () => { const old = bar().key; for (let i = st.cur.bar; i < st.song.bars.length && st.song.bars[i].key === old; i++) st.song.bars[i].key = +v.k; })) },
-  { id: "tempo", label: "Velocità (BPM)…", text: "♩=", words: "metronomo bpm", on: () => !!bar().tempo, run: () => form("Velocità", [{ id: "t", label: "Semiminime al minuto da questa battuta", type: "number", min: 20, max: 400, value: String(tempoAt()) }],
-    v => S.edit("Velocità", () => (bar().tempo = +v.t))) },
+  { id: "tempo", label: "Velocità (BPM)…", text: "♩=", words: "metronomo bpm unità croma puntata", on: () => !!bar().tempo, run: () => {
+    const seg = tempoHere();
+    form("Velocità", [
+      { id: "t", label: t("barfield.tempo.value"), type: "number", min: MIN_BPM, max: MAX_BPM, value: String(seg.bpm) },
+      { id: "u", label: t("barfield.tempo.unit"), value: unitId(seg.unit), options: UNITS.map(x => [x.id, t(x.key)]) },
+    ], v => fieldEdit("Velocità", () => { bar().tempo = +v.t; return setTempoUnit(st.song, st.cur.bar, unitFromId(v.u)); }));
+  } },
+  { id: "tempoRamp", label: "Accelerando o rallentando…", words: "rampa graduale accelerando rallentando crescendo tempo", desc: "Il tempo cambia in modo continuo dalla battuta attiva fino alla fine dell'ultima battuta scelta; dopo resta quello d'arrivo", on: () => bar().tempoRamp !== undefined, run: () => {
+    const seg = tempoHere(), n = st.song.bars.length;
+    form(t("barfield.ramp.title"), [
+      { id: "to", label: t("barfield.ramp.to"), type: "number", min: st.cur.bar + 1, max: n, value: String(Math.min(n, st.cur.bar + 1)) },
+      { id: "bpm", label: t("barfield.ramp.target"), type: "number", min: MIN_BPM, max: MAX_BPM, value: String(seg.rampTo ?? seg.bpm) },
+    ], v => fieldEdit(t("barfield.ramp.title"), () => setTempoRamp(st.song, st.cur.bar, toBar(v.to, st.cur.bar), +v.bpm)));
+  } },
+  { id: "pickup", label: "Battuta in levare", words: "anacrusi levare inizio incompleta", desc: "La battuta contiene solo le note scritte: suona prima del tempo forte e non si ripete a ogni passaggio. Solo sulla prima battuta del brano o di una sezione, mai dentro un ritornello", on: () => !!bar().pickup, run: () => fieldEdit("Battuta in levare", () => setPickup(st.song, st.cur.bar, !bar().pickup)) },
+  { id: "marker", label: "Segnaposto…", words: "marcatore nome punto indicatore intervallo", desc: "Un nome su questa battuta o su un intervallo; nel file MIDI esce solo l'inizio. Nome vuoto lo toglie", on: () => !!bar().marker, run: () => {
+    const b = bar(), n = st.song.bars.length;
+    form(t("barfield.marker.title"), [
+      { id: "name", label: t("barfield.marker.name"), value: b.marker ?? "" },
+      { id: "end", label: t("barfield.marker.end"), type: "number", min: st.cur.bar + 1, max: n, value: String((b.markerEnd ?? st.cur.bar) + 1) },
+    ], v => fieldEdit(t("barfield.marker.title"), () => setMarker(st.song, st.cur.bar, v.name, toBar(v.end, st.cur.bar))));
+  } },
   { id: "repStart", label: "Inizio ritornello", text: "𝄆", on: () => !!bar().repeatStart, run: () => (st.anchor ? repeatArea() : S.edit("Inizio ritornello", () => { if (bar().repeatStart) delete bar().repeatStart; else bar().repeatStart = true; })) },
   { id: "repEnd", label: "Fine ritornello…", text: "𝄇", on: () => !!bar().repeatEnd, run: () => (st.anchor ? repeatArea() : form("Fine ritornello", [{ id: "n", label: "Esecuzioni totali (0 = nessun ritornello)", type: "number", min: 0, max: 99, value: String(bar().repeatEnd ?? 2) }],
     v => S.edit("Fine ritornello", () => { if (+v.n > 1) bar().repeatEnd = +v.n; else delete bar().repeatEnd; }))) },
