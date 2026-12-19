@@ -58,3 +58,13 @@ describe("exportTempoMap", () => {
   });
   it("is deterministic", () => expect(exportTempoMap(compilePlay(demoSong()))).toEqual(exportTempoMap(compilePlay(demoSong()))));
 });
+
+describe("a pickup in the middle of the song", () => {
+  it("the bar grid of the file follows the shortened bar and the written meter comes back", () => {
+    const s = emptySong(); s.bars[2].section = "B"; s.bars[2].pickup = true;
+    s.tracks[0].bars[2] = [[{ d: 4, notes: [{ s: 0, f: 0 }] }]];
+    const meters = parseSmf(exportTempoMap(compilePlay(s))).tracks[0].filter(e => e.type === "meter");
+    expect(meters.map(e => e.type === "meter" && [e.at, e.num, e.den])).toEqual([[0, 4, 4], [2 * 4 * PPQ, 1, 4], [2 * 4 * PPQ + PPQ, 4, 4]]);
+  });
+});
+

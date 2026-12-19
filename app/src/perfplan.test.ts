@@ -34,6 +34,38 @@ describe("compilePlay", () => {
     expect(p.leadTicks).toBe(3 * Q);
     expect(p.occurrences[2].start).toBe(Q + 4 * Q);
   });
+  it("a pickup that is not the first occurrence writes its own short meter and gives the written one back after", () => {
+    const s = emptySong(); s.bars[2].section = "B"; s.bars[2].pickup = true; s.tracks[0].bars[2] = [[quarter(0)]];
+    const p = compilePlay(s), at = (bar: number) => p.occurrences.find(o => o.bar === bar)!.start;
+    const where = (bar: number) => p.meters.filter(m => m.at <= at(bar)).at(-1)!.ts;
+    expect(where(1)).toEqual([4, 4]);
+    expect(where(2)).toEqual([1, 4]);
+    expect(where(3)).toEqual([4, 4]);
+    expect(p.meters.map(m => m.at)).toEqual([0, at(2), at(3)]);
+  });
+  it("the same pickup as the first bar keeps the written meter, the lead covers it", () => {
+    const s = emptySong(); s.bars[0].pickup = true; s.tracks[0].bars[0] = [[quarter(0)]];
+    expect(compilePlay(s).meters).toEqual([{ at: 0, ts: [4, 4] }]);
+  });
+  it("a pickup on its second pass in a repeat is short on that pass too", () => {
+    const s = emptySong(); s.bars[0].pickup = true; s.tracks[0].bars[0] = [[quarter(0)]];
+    setRepeat(s.bars, 0, 1, 2);
+    const p = compilePlay(s);
+    expect(p.meters.map(m => [m.at, m.ts])).toEqual([[0, [4, 4]], [5 * Q, [1, 4]], [6 * Q, [4, 4]]]);
+  });
+  it("a pickup with content that is not a whole number of beats still gets a meter that fits", () => {
+    const s = emptySong(); s.bars[2].section = "B"; s.bars[2].pickup = true; s.tracks[0].bars[2] = [[{ d: 8, notes: [{ s: 0, f: 0 }] }, { d: 16, notes: [{ s: 0, f: 0 }] }]];
+    const m = compilePlay(s).meters.find(x => x.ts[0] !== 4 || x.ts[1] !== 4)!;
+    expect(m.ts).toEqual([3, 16]);
+  });
+  it("bars after the last ending play once and show no pass count", () => {
+    const s = emptySong(); setRepeat(s.bars, 0, 2, 2); s.bars[2].ending = [1]; s.bars[3].ending = [2];
+    const p = compilePlay(s), of = (bar: number) => p.occurrences.filter(o => o.bar === bar).map(o => o.of);
+    expect(of(0)).toEqual([2, 2]);
+    expect(of(2)).toEqual([2]);
+    expect(of(3)).toEqual([2]);
+    for (const bar of [4, 5, 6, 7]) expect(of(bar)).toEqual([undefined]);
+  });
   it("overfull bar notes are skipped and flagged without a toast", () => {
     const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }, quarter(1)]];
     const p = compilePlay(s);

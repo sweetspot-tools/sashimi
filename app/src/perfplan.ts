@@ -41,6 +41,15 @@ export function occLen(song: Song, bar: number): number {
   return content > 0 ? content : barTicks(b);
 }
 
+/** Il metro più semplice (denominatore potenza di due fino a 64) che dura esattamente `len`; se il contenuto non è su quella griglia, il più vicino a 1/64. */
+function shortMeter(len: number): [number, number] {
+  for (const den of [4, 8, 16, 32, 64]) {
+    const num = (len * den) / (4 * Q);
+    if (Number.isInteger(num)) return [num, den];
+  }
+  return [Math.max(1, Math.round((len * 64) / (4 * Q))), 64];
+}
+
 /** Tempo di inizio e di fine di ogni battuta scritta. Una battuta senza tempo continua da quella prima, rampa compresa. */
 function writtenTempo(bars: Bar[]) {
   const out: { start: number; end?: number; unit: TempoSeg["unit"] }[] = [];
@@ -72,19 +81,21 @@ export function timeline(song: Song): Timeline {
     const last = tempo[tempo.length - 1];
     if (last && last.rampTo === undefined && w.end === undefined && last.bpm === w.start && last.unit.d === w.unit.d && (last.unit.dots ?? 0) === (w.unit.dots ?? 0)) last.len += len;
     else tempo.push({ at, len, bpm: w.start, ...(w.end !== undefined ? { rampTo: w.end } : {}), unit: w.unit });
-    const m = meters[meters.length - 1];
-    if (!m || m.ts[0] !== b.ts[0] || m.ts[1] !== b.ts[1]) meters.push({ at, ts: [b.ts[0], b.ts[1]] });
+    // una battuta in levare che non apre il brano dura meno del metro scritto: la griglia delle battute segue la sua durata vera
+    const ts = occurrences.length > 1 && len < barTicks(b) ? shortMeter(len) : b.ts, m = meters[meters.length - 1];
+    if (!m || m.ts[0] !== ts[0] || m.ts[1] !== ts[1]) meters.push({ at, ts: [ts[0], ts[1]] });
     if (keys[keys.length - 1]?.key !== b.key) keys.push({ at, key: b.key });
     if (b.section) marks.push({ at, name: b.section, kind: "section" });
     if (b.marker) marks.push({ at, name: b.marker, kind: "marker" });
     at += len;
   }
   // quante passate ha una battuta: la più alta in cui suona, o il conteggio del ritornello che chiude lei
-  const passes = new Map<number, number>();
-  for (const o of occurrences) passes.set(o.bar, Math.max(passes.get(o.bar) ?? 1, o.pass));
+  // solo una battuta suonata più volte o con una volta: dopo l'ultima volta il conteggio di passata resta, ma non vale più
+  const passes = new Map<number, number>(), times = new Map<number, number>();
+  for (const o of occurrences) { passes.set(o.bar, Math.max(passes.get(o.bar) ?? 1, o.pass)); times.set(o.bar, (times.get(o.bar) ?? 0) + 1); }
   for (const o of occurrences) {
-    const closing = song.bars[o.bar].repeatEnd ?? 1, of = Math.max(passes.get(o.bar)!, closing);
-    if (of > 1) o.of = of;
+    const b = song.bars[o.bar], closing = b.repeatEnd ?? 1, of = Math.max(passes.get(o.bar)!, closing);
+    if (of > 1 && (times.get(o.bar)! > 1 || b.ending)) o.of = of;
   }
   const first = occurrences[0], leadTicks = first && song.bars[first.bar].pickup ? Math.max(0, barTicks(song.bars[first.bar]) - first.len) : 0;
   return { occurrences, tempo, meters, keys, marks, durationTicks: at, leadTicks, diagnostics };

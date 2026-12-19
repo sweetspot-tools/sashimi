@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GM_PROGRAM, renderTracks } from "./midirender";
 import { allocate } from "./midialloc";
+import { humanize } from "./humanize";
 import { PPQ, boundPlan, compilePlay } from "./perfplan";
 import { type MidiEvent } from "./smf";
 import { type Beat, Q, type Song, demoSong, emptySong, newTrack } from "./model";
@@ -249,6 +250,28 @@ describe("expression", () => {
     expect(new Set(of(tracks[0], "on").map(e => e.ch)).size).toBe(1);
     expect(alloc.losses.some(l => l.code === "midi.channels.exhausted" && l.material)).toBe(true);
   });
+  it("a lone bend on a channel that other tracks share is not written there", () => {
+    const s = emptySong(); s.tracks = Array.from({ length: 16 }, (_, i) => newTrack("electric", `T${i}`, 8, "#000"));
+    s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 1, f: 5 }] }]];
+    s.tracks[15].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 5, bend: 4 }] }]];
+    const { tracks, alloc } = run(s);
+    expect(alloc.primary[0]).toEqual(alloc.primary[15]);
+    expect(of(tracks[15], "bend")).toEqual([]);
+    expect(alloc.losses.some(l => l.code === "midi.channels.exhausted" && l.scope === "track 16")).toBe(true);
+  });
+  it("another track on the same port but another channel does not make the channel shared", () => {
+    const s = emptySong(); s.tracks = [newTrack("electric", "A", 8, "#000"), newTrack("electric", "B", 8, "#000")];
+    s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 5, bend: 4 }] }]];
+    const { tracks, alloc } = run(s);
+    expect(alloc.primary[0].ch).not.toBe(alloc.primary[1].ch);
+    expect(of(tracks[0], "bend").length).toBeGreaterThan(0);
+    expect(of(tracks[0], "bend").every(e => e.ch === alloc.primary[0].ch)).toBe(true);
+  });
+  it("a lone bend on a channel nobody else uses is still written on it", () => {
+    const { tracks, alloc } = run(one([{ s: 0, f: 5, bend: 4 }]));
+    expect(of(tracks[0], "bend").length).toBeGreaterThan(0);
+    expect(of(tracks[0], "bend").every(e => e.ch === alloc.primary[0].ch)).toBe(true);
+  });
   it("a vibrato without a channel to borrow is dropped whole, with no cleanup either", () => {
     const s = emptySong(); s.tracks = Array.from({ length: 15 }, (_, i) => newTrack("electric", `T${i}`, 8, "#000"));
     s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 5, vibrato: "wide" }, { s: 1, f: 5 }] }]];
@@ -342,5 +365,35 @@ describe("techniques that sound the same", () => {
     const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 0 }] }]]; s.tracks[0].bars[1] = [[{ d: 4, notes: [{ s: 0, f: 0, trill: true }] }]];
     const alloc = allocate(s.tracks, { maxPorts: 1 });
     expect(renderTracks(boundPlan(compilePlay(s), 0, 4 * Q), s, alloc).diagnostics).toEqual([]);
+  });
+});
+
+describe("repeated notes", () => {
+  const eighths = () => { const s = emptySong(); s.tracks[0].bars[0] = [Array.from({ length: 8 }, () => ({ d: 8 as const, notes: [{ s: 0, f: 5 }] }))]; return s; };
+  const render = (s: Song, pct: number) => { const alloc = allocate(s.tracks, { maxPorts: 1 }); return renderTracks(humanize(compilePlay(s), pct), s, alloc).tracks[0].filter(e => e.type === "on" || e.type === "off"); };
+  it("on and off alternate on every key, also when humanization moves an attack before the previous release", () => {
+    for (const pct of [0, 50, 100]) {
+      const open = new Map<string, number>();
+      for (const e of render(eighths(), pct)) {
+        const k = `${(e as { ch: number }).ch}.${(e as { key: number }).key}`, n = (open.get(k) ?? 0) + (e.type === "on" ? 1 : -1);
+        expect(n, `${pct}% at ${e.at}`).toBeGreaterThanOrEqual(0);
+        expect(n).toBeLessThanOrEqual(1);
+        open.set(k, n);
+      }
+      expect([...open.values()].every(v => v === 0)).toBe(true);
+    }
+  });
+  it("a note is cut at the next attack of the same pitch, never to nothing", () => {
+    const ev = render(eighths(), 100), ons = ev.filter(e => e.type === "on"), offs = ev.filter(e => e.type === "off");
+    ons.forEach((o, i) => { expect(offs[i].at).toBeGreaterThan(o.at); if (ons[i + 1]) expect(offs[i].at).toBeLessThanOrEqual(ons[i + 1].at); });
+  });
+  it("two strings sounding the same pitch together both keep their length", () => {
+    const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 1, f: 5 }, { s: 0, f: 0 }] }]];
+    const ev = render(s, 0);
+    expect(ev.filter(e => e.type === "off").every(e => e.at > 0)).toBe(true);
+  });
+  it("without humanization nothing is cut", () => {
+    const a = render(eighths(), 0);
+    expect(a.filter(e => e.type === "off").map(e => e.at)).toEqual([480, 960, 1440, 1920, 2400, 2880, 3360, 3840].slice(0, 8).map(x => x));
   });
 });

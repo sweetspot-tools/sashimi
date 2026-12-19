@@ -61,7 +61,7 @@ function ramps(plan: PlayPlan, tr: Track, lead: number): Ramp[] {
 }
 
 function renderTrack(plan: PlayPlan, tr: Track, ti: number, alloc: Allocation, lead: number, end: number, counts: Map<Technique, number>): MidiEvent[] {
-  const home: ChannelSlot = alloc.primary[ti], drums = tr.kind === "drums", items: MidiEvent[] = [];
+  const home: ChannelSlot = alloc.primary[ti], shared = alloc.primary.some((o, j) => j !== ti && o.port === home.port && o.ch === home.ch), drums = tr.kind === "drums", items: MidiEvent[] = [];
   const add = (e: MidiEvent) => items.push({ ...e, at: Math.min(e.at, end) } as MidiEvent);
   const count = (k: Technique, n = 1) => counts.set(k, (counts.get(k) ?? 0) + n);
   const volume = clamp(Math.round((tr.volume * 127) / 100), 0, 127), pan = clamp(Math.round(64 + (tr.pan * 63) / 100), 1, 127);
@@ -93,6 +93,13 @@ function renderTrack(plan: PlayPlan, tr: Track, ti: number, alloc: Allocation, l
     else if (note?.staccato || note?.palmMute) len = Math.max(1, Math.round(len * (note.staccato ? STACCATO : PALM_MUTE)));
     return { n, beat, note, next, on, off: Math.min(end, on + len), vel };
   }).filter(s => s.on < end).sort((a, b) => a.on - b.on);
+  // la stessa nota ribattuta: se un attacco umanizzato arriva prima del rilascio sulla griglia, la precedente finisce lì, o il nuovo attacco verrebbe spento subito
+  const nextOn = new Map<number, number>();
+  for (let i = spans.length - 1; i >= 0; i--) {
+    const s = spans[i], again = nextOn.get(s.n.midi);
+    if (again !== undefined && again > s.on && again < s.off) s.off = again;
+    nextOn.set(s.n.midi, s.on);
+  }
 
   spans.forEach((s, i) => {
     const { n, beat, note, next, on, off } = s;
@@ -107,7 +114,8 @@ function renderTrack(plan: PlayPlan, tr: Track, ti: number, alloc: Allocation, l
     if (Math.abs(glide) > RANGE_CENTS) count("slideRange");
     const expressive = !!bend || !!glide || !!vib;
     let slot = home, borrowed = false, used = expressive;
-    if (expressive && !drums && spans.some((o, j) => j !== i && o.on < off && on < o.off)) {
+    // su un canale che altre tracce condividono ogni curvatura piegherebbe anche le loro note: serve sempre un canale in prestito
+    if (expressive && !drums && (shared || spans.some((o, j) => j !== i && o.on < off && on < o.off))) {
       const b = alloc.borrow(ti, on, off + 1);
       if (b) { slot = b; borrowed = true; } else used = false;
     }
