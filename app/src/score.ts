@@ -2,6 +2,7 @@
 // La validazione controlla la forma, mai il contenuto musicale: uno stato provvisorio non valido deve sopravvivere (Specifica 001).
 import { Song } from "./model";
 import { checkThreads } from "./history/comments";
+import { normalizePrint } from "./printing";
 
 /** Da dove viene il documento aperto e che cosa si può fare con quel file. */
 export interface SourceProfile {
@@ -44,6 +45,7 @@ export function parseScore(text: string): Song {
   if (!Array.isArray(v.tracks)) throw new Error(`${BAD}: mancano le tracce.`);
   if (v.comments !== undefined) { const why = checkThreads(v.comments); if (why) throw new Error(`${BAD}: i commenti non sono validi, ${why}.`); }
   if (v.structure !== undefined && v.structure !== "shared" && v.structure !== "independent") throw new Error(`${BAD}: la struttura non è né condivisa né indipendente.`);
+  if (v.print !== undefined) v.print = normalizePrint(v.print); // un blocco di stampa sbagliato non impedisce di aprire il brano: i campi sbagliati tornano a quelli di partenza
   v.bars.forEach((b, i) => {
     if (!isObj(b) || !Array.isArray(b.ts) || b.ts.length !== 2 || !b.ts.every(n => typeof n === "number")) throw new Error(`${BAD}: la battuta ${i + 1} non ha un tempo valido.`);
   });

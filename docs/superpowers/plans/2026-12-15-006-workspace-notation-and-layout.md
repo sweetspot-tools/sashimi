@@ -47,7 +47,7 @@
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
 | Independent structure, written/performance multitrack | done as a prototype | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); performance multitrack done (Task 18: `performance.ts`, `viewPerformance`, `editAtWritten`, read-only guard in `state.ts:edit/swap`); written lanes and exploded overview prototype done (Task 19: `lanes.ts`, `overview.ts:lanesHtml`, `prefs.collapsedGroups`, findings in `notes/prototype-exploded-overview.md`); the group data itself still waits for the core (Spec 001); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
 | Automation lanes | not started | tempo lives in `Bar.tempo` only |
-| Print/PDF | not started | command `pdf` has `soon` in `commands.ts` |
+| Print/PDF | partial | settings and pagination model done (Task 20: `printing.ts`, `Song.print` kept by `snapshot.ts`, read by `score.ts`); preview and PDF export open (Task 21), command `pdf` still has `soon` |
 
 ---
 
@@ -462,7 +462,7 @@ export const pageBox: (s: PrintSettings) => { w: number; h: number };      // pr
 export const paginate: (systemHeights: number[], boxH: number, headerH: number) => number[][];   // indices per page, never splits a system, never empty page
 export const printTracks: (s: PrintSettings, active: number, count: number) => { track: number; show: "both" | "staff" | "tab" }[];
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("A4 portrait with 15mm margins prints 180 x 267 mm", () => expect(pageBox(DEFAULT_PRINT)).toEqual({ w: 180, h: 267 }));
 it("landscape swaps the box", () => expect(pageBox({ ...DEFAULT_PRINT, orientation: "landscape" })).toEqual({ w: 267, h: 180 }));
@@ -474,10 +474,11 @@ it("printTracks: scope active ignores the editing visibility", () => {
   expect(printTracks({ ...DEFAULT_PRINT, scope: "active", show: { 1: "tab" } }, 1, 3)).toEqual([{ track: 1, show: "tab" }]);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test printing`: module not found.
-- [ ] **Step 3: Implement** the four functions; `printTracks` defaults a track without an entry to `both` (or `staff` when it supports only staff), independent of `prefs.trackShow`; print scale is its own field and never reads `prefs.zoom` or `prefs.uiScale`.
-- [ ] **Step 4: Run test to verify it passes**.
-- [ ] **Step 5: Commit** `feat: print settings and automatic pagination model`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test printing`: module not found.
+- [x] **Step 3: Implement** the four functions; `printTracks` defaults a track without an entry to `both` (or `staff` when it supports only staff), independent of `prefs.trackShow`; print scale is its own field and never reads `prefs.zoom` or `prefs.uiScale`.
+- [x] **Step 4: Run test to verify it passes**.
+- [x] **Step 5: Commit** `feat: print settings and automatic pagination model`
+vitest 1601/1601, tsc clean, vite build, e2e ok, mutation checks killed (1 equivalent)
 
 ### Task 21: Print preview mode and PDF export
 **Files:** Create `app/src/preview.ts`; Modify `app/src/view.ts` (offscreen render of systems at print scale using the existing `Ink` drawing), `app/src/commands.ts` (`pdf` loses `soon`; `layPage` is replaced by "Anteprima di stampa"), `app/src/main.ts`, `app/src-tauri/src/lib.rs` (command `export_pdf(path, pages)`), `app/index.html`, `app/src/dialogs.ts` (print dialog)

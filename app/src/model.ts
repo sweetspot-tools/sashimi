@@ -6,6 +6,7 @@ export const Q = 20160; // unità per semiminima: divisibile per 64esimi, terzin
 export type Duration = 1 | 2 | 4 | 8 | 16 | 32 | 64;
 export type Slide = "shift" | "legato" | "in" | "out";
 
+import type { PrintSettings } from "./printing";
 import type { OpaqueBlock } from "./opaque";
 import type { ThreadStore } from "./history/comments";
 
@@ -104,6 +105,8 @@ export interface Song {
   groups?: Group[];
   /** Dove i gruppi indipendenti si allineano; arrivano con il nucleo (Spec 001). */
   anchors?: SyncAnchor[];
+  /** Come si stampa: carta, margini, scala, che cosa e come. Sta nel documento. */
+  print?: PrintSettings;
 }
 
 /** Un gruppo di tracce con la propria impaginazione in battute. */
