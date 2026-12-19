@@ -72,7 +72,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Temporal-fill symbols | not started | no symbol in `app/src/render.ts` |
 | Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps and unit play and compile, authoring in Task 20 | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
 | Pickup, markers (apart from section names) | not started | `model.ts:Bar` has no pickup or marker field |
-| Multitrack MIDI export, tempo-map export, report | not started (menu entry is a stub) | `commands.ts` id `midi` has `soon: "Non ancora disponibile"` |
+| Multitrack MIDI export, tempo-map export, report | partial: `smf.ts` writer and `tempomap.ts` exist; multitrack rendering, report and menu wiring open | `commands.ts` id `midi` has `soon: "Non ancora disponibile"` |
 | Atomic output | partial: `fsio::write_atomic` exists (verified temp file, fingerprint check); no `export_file` command | `crates/formats/src/fsio.rs:write_atomic`, `crates/formats/src/pdf.rs` |
 | Sync validity of independent structures | not started, blocked on the group model of Spec 001 | no symbol |
 
@@ -341,7 +341,7 @@ it("marker text is preserved byte for byte", () => expect(parseSmf(encodeSmf([[{
 ### Task 10: Tempo-map-only export
 **Files:** Create `app/src/tempomap.ts`, `app/src/tempomap.test.ts`
 **Interfaces:** Consumes `PlayPlan`, `encodeSmf`, `tempoMapEvents`. Produces `exportTempoMap(plan: PlayPlan): Uint8Array`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("contains no notes and one track", () => {
   const p = parseSmf(exportTempoMap(compilePlay(demoSong())));
@@ -370,10 +370,11 @@ it("a range marker exports only its start", () => {
   expect(parseSmf(exportTempoMap(compilePlay(s))).tracks[0].filter(e => e.type === "marker")).toHaveLength(1);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- tempomap` -> missing module.
-- [ ] **Step 3: Implement `exportTempoMap` in `app/src/tempomap.ts`** (one conductor track: tempo and sampled ramps, time signatures, key signatures, markers, `end` at `leadTicks + durationTicks` converted to PPQ).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/tempomap.ts app/src/tempomap.test.ts`; `feat: export a note-free tempo map`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- tempomap` -> missing module.
+- [x] **Step 3: Implement `exportTempoMap` in `app/src/tempomap.ts`** (one conductor track: tempo and sampled ramps, time signatures, key signatures, markers, `end` at `leadTicks + durationTicks` converted to PPQ).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/tempomap.ts app/src/tempomap.test.ts`; `feat: export a note-free tempo map`
+**Evidence:** `app/src/tempomap.ts` (conductorEvents, exportTempoMap); 2096 tests green, mutants killed.
 
 ### Task 11: MIDI 1.0 channel and port allocator
 **Files:** Create `app/src/midialloc.ts`, `app/src/midialloc.test.ts`
