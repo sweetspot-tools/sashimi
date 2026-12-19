@@ -80,7 +80,8 @@ export async function holdLock(source: SourceProfile | null, sys: Pick<SaveIo, "
   session.lockedReadOnly = false;
   const path = lockPath(source);
   if (!sys.lock || (!path && !release)) return;
-  try { session.lockedReadOnly = await sys.lock(path, release); } catch (e) { console.warn("blocco", e); }
+  locking++; // finché il blocco non risponde non si cambia documento: l'esito va scritto in quello che l'ha chiesto
+  try { session.lockedReadOnly = await sys.lock(path, release); } catch (e) { console.warn("blocco", e); } finally { locking--; }
 }
 /** Il documento si chiude: il suo file torna libero. */
 export async function releaseLock(source: SourceProfile | null, sys: Pick<SaveIo, "lock"> = tauriIo): Promise<void> {
@@ -113,10 +114,10 @@ function capsOf(file: SourceProfile | null): Capabilities {
 }
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
-let busy = false, inFlight: Promise<void> | null = null;
+let busy = false, locking = 0, inFlight: Promise<void> | null = null;
 /** Finisce quando finisce il salvataggio in corso, se ce n'è uno; mai in errore. Chi scrive il file per un'altra strada aspetta qui. */
 /** C'è un salvataggio in corso: finché dura non si cambia documento, perché il suo esito va scritto in quello che l'ha chiesto. */
-export const saving = (): boolean => busy;
+export const saving = (): boolean => busy || locking > 0;
 export const saveSettled = (): Promise<void> => inFlight ?? Promise.resolve();
 /** Un solo salvataggio alla volta: il tasto tenuto premuto non avvia due scritture sullo stesso file. */
 export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {

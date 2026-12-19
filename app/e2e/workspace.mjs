@@ -434,6 +434,9 @@ try {
   await page.keyboard.press("Control+w");
   const lastGone = await page.evaluate(() => ({ n: window.sashimi.tabs().tabs.length, dialogs: document.querySelectorAll("dialog[open]").length, title: window.sashimi.st.song.title }));
   if (lastGone.n !== 1 || lastGone.title === "Secondo") problems.push(`schede: chiusa l'ultima non ne nasce una nuova ${JSON.stringify(lastGone)}`);
+  // lo stesso file non si apre due volte: la seconda apertura porta davanti la scheda che c'è
+  const twice = await page.evaluate(() => { const { st, load, tabs } = window.sashimi; const open = () => load({ name: "x.score", song: structuredClone(st.song), format: "score", issues: [], source: { path: "/tmp/x.score", format: "score", version: "1", fingerprint: "02" } }, undefined, { tab: true }); const a = open(), b = open(); return { a, b, n: tabs().tabs.length, hint: document.getElementById("statusline").textContent }; });
+  if (!twice.a || twice.b || twice.n !== 1 || !/già aperto/.test(twice.hint)) problems.push(`schede: lo stesso file aperto due volte ${JSON.stringify(twice)}`);
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

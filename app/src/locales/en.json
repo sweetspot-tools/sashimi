@@ -234,6 +234,7 @@
     "history.alreadyOpen": "This package is already in Changes received.",
     "history.nothingAccepted": "Accept at least one change to see the result.",
     "history.appOnly": "This works in the desktop app only.",
+    "history.tabChanged": "You switched to another composition while choosing the file. Nothing was received: open the composition you want and choose the file again.",
     "history.alsoNeeded": "{n} more changes are included because the song needs them.",
     "history.undoLabelApply": "Apply changes received",
     "history.undoLabelReturn": "Return to a version",

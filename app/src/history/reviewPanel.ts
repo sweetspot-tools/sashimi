@@ -5,6 +5,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { confirmDialog, form, h, message } from "../dialogs";
 import type { Song } from "../model";
 import { restore } from "../snapshot";
+import { whileSame } from "./whilesame";
 import * as S from "../state";
 import { prefs, st } from "../state";
 import { openCompare } from "./compareView";
@@ -188,9 +189,13 @@ export function receiveFromDisk(disk: Song): void {
 async function openPackage() {
   if (!isTauri()) return void message(T.changesReceived, T.appOnly);
   try {
-    const path = await invoke<string | null>("choose_package_to_open");
-    if (!path) return;
-    receivePackage(await invoke<ScorecPackage>("read_package", { path }));
+    // mentre si sceglie il file si può cambiare scheda: il pacchetto va al documento che l'ha chiesto, non a quello che c'è davanti al ritorno
+    const got = await whileSame(async () => {
+      const path = await invoke<string | null>("choose_package_to_open");
+      return path ? await invoke<ScorecPackage>("read_package", { path }) : null;
+    }, docHistory);
+    if (!got.ok) return void message(T.changesReceived, T.tabChanged);
+    if (got.value) receivePackage(got.value);
   } catch (e) { message(T.changesReceived, fmt(T.refused, { why: String(e) })); }
 }
 

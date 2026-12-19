@@ -11,6 +11,9 @@ let swapped: () => void = () => S.refresh(true);
 /** Chi monta la finestra dice che cosa fare dopo ogni cambio di documento: ridisegnare e rimettere il punto di scorrimento. */
 export const onSwapped = (f: () => void): void => { swapped = f; };
 
+/** Ridisegna come dopo un cambio di scheda: serve a chi ha messo davanti un altro documento da sé. */
+export const afterSwap = (): void => swapped();
+
 const refused = () => { st.hint = t("doctab.busy"); S.refresh(); };
 
 export function activateTab(id: string): void {
@@ -24,7 +27,7 @@ export function requestClose(id: string): void {
   if (!tab) return;
   const run = () => { if (closeDoc(id)) swapped(); else refused(); };
   if (!closeTab(tabs(), id, false).needsSave) return run();
-  confirmDialog("Modifiche non salvate", `Chiudendo «${tab.title || t("doctab.untitled")}» perderai le modifiche non salvate. Per tenerle, annulla e salva con Ctrl+S.`, "Chiudi lo stesso", run);
+  confirmDialog("Modifiche non salvate", `Chiudendo «${tab.title || t("doctab.untitled")}» perderai le modifiche non salvate. Per tenerle, annulla, apri la scheda e salvala.`, "Chiudi lo stesso", run);
 }
 
 /** La scheda dopo (o prima, con -1), tornando all'inizio in fondo. */

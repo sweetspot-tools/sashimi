@@ -10,7 +10,8 @@ import type { SourceProfile } from "./score";
 import type { OpaqueBlock } from "./opaque";
 import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { player } from "./player";
-import { anyDirty, closeAll, makeRoom, tabs } from "./docs";
+import { anyDirty, closeAll, makeRoom, showOpen, tabs } from "./docs";
+import { afterSwap } from "./tabactions";
 import { checkExternal, holdLock, onReload, resetSession, session } from "./savefile";
 import { docKey, recovery, startRecovery } from "./recoverysession";
 import { beginHistory } from "./history/lifecycle";
@@ -32,10 +33,12 @@ export interface Opened {
  * `tab`: il documento arriva in una scheda sua (o al posto di un documento intatto) e quello di prima resta aperto. Senza, sostituisce quello davanti
  * nella sua scheda: serve a ricaricare un file dal disco.
  */
-export function load(o: Opened, keep?: HistoryIo, opts: { tab?: boolean } = {}) {
+export function load(o: Opened, keep?: HistoryIo, opts: { tab?: boolean } = {}): boolean {
   const bad = shapeError(o.song);
   if (bad) throw new Error(bad); // prima di toccare il documento che l'utente ha davanti
   const stored = o.history ? storedOf(o.history) : undefined; // anche questo prima: una cronologia illeggibile non deve lasciare a metà
+  // un file già aperto in una scheda non si apre una seconda volta: si mostra quella
+  if (opts.tab && o.source?.path && showOpen(o.source.path)) { st.hint = `«${o.name}» è già aperto: eccolo`; afterSwap(); return false; }
   if (opts.tab) makeRoom(keep);
   else {
     void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
@@ -59,6 +62,7 @@ export function load(o: Opened, keep?: HistoryIo, opts: { tab?: boolean } = {}) 
   S.refresh(); // l'ultimo ridisegno vede il documento pulito: senza, la scheda terrebbe il punto delle modifiche del documento di prima
   beginHistory(Date.now(), stored);
   if (isTauri()) void holdLock(o.source);
+  return true;
 }
 
 /** Apre uno stato recuperato dopo una chiusura anomala: un documento senza file, ancora da salvare. */

@@ -234,6 +234,7 @@
     "history.alreadyOpen": "Questo pacchetto è già tra le modifiche ricevute.",
     "history.nothingAccepted": "Accetta almeno una modifica per vedere il risultato.",
     "history.appOnly": "Funziona solo nell'app per computer.",
+    "history.tabChanged": "Mentre sceglievi il file hai cambiato composizione. Non è stato ricevuto nulla: apri la composizione che vuoi e scegli di nuovo il file.",
     "history.alsoNeeded": "Altre {n} modifiche sono incluse perché il brano ne ha bisogno.",
     "history.undoLabelApply": "Applica modifiche ricevute",
     "history.undoLabelReturn": "Torna a una versione",

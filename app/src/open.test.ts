@@ -7,6 +7,7 @@ import { docHistory } from "./history/session";
 import { ensureIds } from "./model";
 import { songOf, bt } from "./fixtures";
 import { load, loadRecovered } from "./open";
+import { resetTabs, tabs } from "./docs";
 import { runSave, session } from "./savefile";
 import { st } from "./state";
 import { SourceProfile } from "./score";
@@ -14,7 +15,32 @@ import { SourceProfile } from "./score";
 const source: SourceProfile = { path: "/tmp/a.gp5", format: "gp5", version: "5.10", fingerprint: "ab".repeat(32), identity: null, readOnly: true };
 
 describe("load", () => {
+  it("opening a file that is already open in a tab brings that tab in front instead of a second copy", () => {
+    resetTabs();
+    const first = songOf([[[[bt(4, "6/0")]]]]);
+    expect(load({ name: "a.gp5", song: first, format: "Guitar Pro 5", issues: [], source, opaque: [] }, undefined, { tab: true })).toBe(true);
+    S.edit("nota", () => { st.song.title = "mio"; });
+    const other = { ...source, path: "/tmp/other.gp5" };
+    expect(load({ name: "o.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 5", issues: [], source: other, opaque: [] }, undefined, { tab: true })).toBe(true);
+    expect(tabs().tabs).toHaveLength(2);
+    const again = songOf([[[[bt(4, "6/1")]]]]);
+    expect(load({ name: "a.gp5", song: again, format: "Guitar Pro 5", issues: [], source, opaque: [] }, undefined, { tab: true })).toBe(false);
+    expect(tabs().tabs).toHaveLength(2);
+    expect(st.song).toBe(first);
+    expect(st.song.title).toBe("mio");
+    expect(st.hint).toMatch(/già aperto/);
+  });
+  it("reloading from disk replaces the document in its tab even though the file is open", () => {
+    resetTabs();
+    load({ name: "a.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 5", issues: [], source, opaque: [] }, undefined, { tab: true });
+    const fresh = songOf([[[[bt(4, "6/2")]]]]);
+    expect(load({ name: "a.gp5", song: fresh, format: "Guitar Pro 5", issues: [], source, opaque: [] }, undefined, { tab: false })).toBe(true);
+    expect(tabs().tabs).toHaveLength(1);
+    expect(st.song).toBe(fresh);
+  });
   it("leaves the last repaint with a clean document, so the tab does not keep a dot from the document before", () => {
+    st.file = null;
+    resetTabs();
     S.edit("nota", () => { st.song.title = "sporco"; });
     expect(st.dirty).toBe(true);
     const seen: boolean[] = [];

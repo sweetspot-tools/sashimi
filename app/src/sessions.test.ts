@@ -168,3 +168,14 @@ describe("tabLabel", () => {
   });
   it("an empty title still has a name", () => expect(tabLabel(s("a", { title: "" }))).toBe("Untitled"));
 });
+
+describe("the file a tab shows", () => {
+  const tab = (id: string): Session => ({ id, title: id, dirty: false, sync: "local", pendingReview: 0, track: 0, scrollTop: 0, zoom: 100 });
+  it("is updated with the rest of what the strip shows", () => {
+    const w = openTab({ tabs: [], active: "" }, tab("a"));
+    const next = refreshTab(w, "a", { path: "/m/a.score" });
+    expect(next.tabs[0].path).toBe("/m/a.score");
+    expect(refreshTab(next, "a", { path: "/m/a.score" })).toBe(next);
+    expect(refreshTab(next, "a", { path: null }).tabs[0].path).toBeNull();
+  });
+});

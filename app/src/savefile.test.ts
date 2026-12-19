@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
 import { attachOpaque } from "./opaque";
-import { SaveIo, holdLock, resetSession, runSave, session } from "./savefile";
+import { SaveIo, holdLock, saving, resetSession, runSave, session } from "./savefile";
 import { SourceProfile } from "./score";
 import * as S from "./state";
 import { st } from "./state";
@@ -332,5 +332,22 @@ describe("holdLock", () => {
     const calls: unknown[][] = [];
     await holdLock(external, { lock: async (...a) => { calls.push(a); return false; } }, "/m/old.score");
     expect(calls).toEqual([[null, "/m/old.score"]]);
+  });
+});
+
+describe("while a lock is being taken", () => {
+  it("counts as busy, so the document cannot be swapped under the answer", async () => {
+    let release!: (v: boolean) => void;
+    const pending = new Promise<boolean>(r => { release = r; });
+    const held = holdLock(native, { lock: () => pending });
+    expect(saving()).toBe(true);
+    release(true);
+    await held;
+    expect(saving()).toBe(false);
+    expect(session.lockedReadOnly).toBe(true);
+  });
+  it("is not busy any more after a lock that fails", async () => {
+    await holdLock(native, { lock: async () => { throw new Error("no"); } });
+    expect(saving()).toBe(false);
   });
 });

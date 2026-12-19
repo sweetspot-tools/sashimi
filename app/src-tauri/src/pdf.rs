@@ -90,7 +90,17 @@ fn fonts_for(extra: &[Vec<u8>]) -> fontdb::Database {
 pub fn write_pdf(path: &Path, pages: &[String], fonts: &[Vec<u8>]) -> Result<(), String> {
     let db = fonts_for(fonts);
     let bytes = svg_pages_to_pdf(pages, &db)?;
-    std::fs::write(path, bytes).map_err(|e| format!("Il PDF non si può scrivere: {e}"))
+    // through a temporary beside the destination and a rename: a failure partway leaves the file that was there
+    sashimi_formats::fsio::write_atomic(path, &bytes, None, &check_pdf).map(|_| ()).map_err(|e| format!("Il PDF non si può scrivere: {e}"))
+}
+
+/// What was written must read back as a whole PDF: the header at the start and the end marker at the end.
+fn check_pdf(bytes: &[u8]) -> Result<(), String> {
+    let tail = &bytes[bytes.len().saturating_sub(1024)..];
+    if !bytes.starts_with(b"%PDF-") || !tail.windows(5).any(|w| w == b"%%EOF") {
+        return Err("il PDF scritto non è completo".to_string());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -168,6 +178,25 @@ mod tests {
     fn the_first_installed_family_wins() {
         let db = fontdb::Database::new();
         assert_eq!(first_family(&db, &["A", "B"]), None);
+    }
+
+    #[test]
+    fn a_whole_pdf_passes_the_check_and_a_cut_one_does_not() {
+        let whole = svg_pages_to_pdf(&[PAGE.to_string()], &fontdb::Database::new()).unwrap();
+        assert!(check_pdf(&whole).is_ok());
+        assert!(check_pdf(&whole[..whole.len() / 2]).is_err());
+        assert!(check_pdf(b"").is_err());
+        assert!(check_pdf(b"not a pdf\n%%EOF\n").is_err());
+    }
+
+    #[test]
+    fn replacing_a_pdf_leaves_no_temporary_beside_it_and_the_old_one_until_then() {
+        let path = temp("replace");
+        std::fs::write(&path, b"old").unwrap();
+        write_pdf(&path, &[PAGE.to_string()], &[]).unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF-"));
+        let strays: Vec<_> = std::fs::read_dir(path.parent().unwrap()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(strays.is_empty());
     }
 
     #[test]

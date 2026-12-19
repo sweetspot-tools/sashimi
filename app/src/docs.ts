@@ -28,7 +28,7 @@ const nextId = () => `doc${++seq}`;
 export const tabs = (): Workspace => ws;
 
 const syncOf = (): Doc["sync"] => (session.externalChanged ? "behind" : docHistory().versioned && st.file?.source?.format === "score" ? "synced" : "local");
-const shown = () => ({ title: st.song.title, dirty: st.dirty, sync: syncOf(), pendingReview: docHistory().proposals.filter(p => !p.closed).length });
+const shown = () => ({ path: st.file?.source?.path ?? null, title: st.song.title, dirty: st.dirty, sync: syncOf(), pendingReview: docHistory().proposals.filter(p => !p.closed).length });
 const fresh = (id: string): Doc => ({ id, ...shown(), track: st.cur.track, scrollTop: 0, zoom: prefs.zoom });
 
 /** Il documento che c'è davanti è l'unica scheda. All'avvio, e quando si ricomincia. */
@@ -44,6 +44,19 @@ export function syncTab(): boolean {
   const changed = next !== ws;
   ws = next;
   return changed;
+}
+
+/**
+ * Il file è già aperto in una scheda? Allora quella va davanti e si rende `true`: aprirlo due volte darebbe due copie scrivibili dello stesso file.
+ * `false` se nessuna scheda lo mostra. Lancia se si sta salvando, come fa chi apre una scheda.
+ */
+export function showOpen(path: string): boolean {
+  syncTab();
+  const tab = ws.tabs.find(x => x.path === path);
+  if (!tab) return false;
+  if (tab.id === ws.active) return true;
+  if (!switchTo(tab.id)) throw new Error(t("doctab.busy"));
+  return true;
 }
 
 /** Un documento che nessuno ha toccato: senza file, senza modifiche né passi, e unico. Aprire un file lo sostituisce invece di aprire una scheda. */

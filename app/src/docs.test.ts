@@ -8,7 +8,7 @@ import { session } from "./savefile";
 import { docKey } from "./recoverysession";
 import { docHistory } from "./history/session";
 import { beginHistory } from "./history/lifecycle";
-import { anyDirty, closeAll, closeDoc, isPristine, moveDoc, openNew, resetTabs, setHooks, switchTo, syncTab, tabs } from "./docs";
+import { anyDirty, closeAll, closeDoc, isPristine, moveDoc, openNew, showOpen, resetTabs, setHooks, switchTo, syncTab, tabs } from "./docs";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true, invoke: vi.fn(async () => null) }));
 vi.mock("./dialogs", () => ({ message: () => {}, confirmDialog: () => {}, form: () => {}, h: (s: string) => s, dialogHost: () => ({}) }));
@@ -188,6 +188,38 @@ describe("moving a tab", () => {
     expect(tabs().tabs.map(t => t.id)).toEqual([c, a, b]);
     moveDoc(c, 2);
     expect(tabs().tabs.map(t => t.id)).toEqual([a, b, c]);
+  });
+});
+
+describe("a file that is already open", () => {
+  it("is not open when no tab shows it", () => {
+    nativeFile("/m/a.score");
+    expect(showOpen("/m/other.score")).toBe(false);
+    expect(tabs().tabs).toHaveLength(1);
+  });
+  it("is brought in front when it sits in another tab", () => {
+    nativeFile("/m/a.score");
+    const a = tabs().tabs[0].id, first = st.song;
+    openNew();
+    show("Beta");
+    nativeFile("/m/b.score");
+    expect(showOpen("/m/a.score")).toBe(true);
+    expect(tabs().active).toBe(a);
+    expect(st.song).toBe(first);
+    expect(tabs().tabs).toHaveLength(2);
+  });
+  it("stays as it is when it is already in front", () => {
+    nativeFile("/m/a.score");
+    const a = tabs().active;
+    expect(showOpen("/m/a.score")).toBe(true);
+    expect(tabs().active).toBe(a);
+  });
+  it("does not switch while a save runs", () => {
+    nativeFile("/m/a.score");
+    openNew();
+    show("Beta");
+    saving = true;
+    expect(() => showOpen("/m/a.score")).toThrow();
   });
 });
 

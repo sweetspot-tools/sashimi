@@ -11,12 +11,14 @@ export interface Session {
   sync: "local" | "synced" | "behind";
   /** Modifiche ricevute da rivedere. */
   pendingReview: number;
+  /** Il file del documento, se ne ha uno: serve a non aprirlo due volte. */
+  path?: string | null;
   /** Ciò che la scheda ricorda mentre non è guardata. */
   track: number; scrollTop: number; zoom: number;
 }
 export interface Workspace { tabs: Session[]; active: string }
 type Place = Pick<Session, "track" | "scrollTop" | "zoom">;
-type Shown = Partial<Pick<Session, "title" | "dirty" | "sync" | "pendingReview">>;
+type Shown = Partial<Pick<Session, "title" | "dirty" | "sync" | "pendingReview" | "path">>;
 
 /** Aggiunge una scheda in fondo e la rende attiva; una scheda già aperta non si aggiunge due volte, diventa solo attiva. */
 export function openTab(w: Workspace, s: Session): Workspace {
@@ -64,8 +66,8 @@ export function moveTab(w: Workspace, id: string, to: number): Workspace {
 export function refreshTab(w: Workspace, id: string, shown: Shown): Workspace {
   const i = w.tabs.findIndex(x => x.id === id);
   if (i < 0) return w;
-  const cur = w.tabs[i], next = { ...cur, ...(["title", "dirty", "sync", "pendingReview"] as const).reduce((o, k) => (shown[k] === undefined ? o : { ...o, [k]: shown[k] }), {}) };
-  if (next.title === cur.title && next.dirty === cur.dirty && next.sync === cur.sync && next.pendingReview === cur.pendingReview) return w;
+  const cur = w.tabs[i], next = { ...cur, ...(["title", "dirty", "sync", "pendingReview", "path"] as const).reduce((o, k) => (shown[k] === undefined ? o : { ...o, [k]: shown[k] }), {}) };
+  if (next.title === cur.title && next.dirty === cur.dirty && next.sync === cur.sync && next.pendingReview === cur.pendingReview && next.path === cur.path) return w;
   return { ...w, tabs: w.tabs.map((x, k) => (k === i ? next : x)) };
 }
 
