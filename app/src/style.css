@@ -3027,3 +3027,15 @@ dialog.settings select {
 .seg.wide button:disabled {
   opacity: 0.45;
 }
+
+/* mappa a corsie: un gruppo, una corsia; le battute non portano numero */
+#ovlanes { position: relative; min-width: max-content; padding: 4px 0 4px 8px; }
+.ovlane { margin-bottom: 4px; }
+.ovlanehead { all: unset; cursor: pointer; display: block; font: 600 12px/18px system-ui, sans-serif; padding: 0 4px; color: var(--fg); }
+.ovlanehead:focus-visible { outline: 2px solid var(--accent, #6140b0); outline-offset: 1px; }
+.ovlanerow { position: relative; height: 24px; margin-left: 130px; }
+.ovlabel { position: absolute; right: 100%; margin-right: 8px; width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 24px; text-align: right; }
+.ovc { position: absolute; top: 3px; height: 18px; border: 1px solid var(--c, #8a8095); border-radius: 4px; box-sizing: border-box; opacity: .55; }
+.ovc.full { background: var(--c, #8a8095); opacity: .9; }
+.ovsum { position: absolute; top: 6px; height: 12px; border-radius: 6px; background: #8e6be055; border: 1px solid #8e6be0; box-sizing: border-box; }
+.ovanchor { position: absolute; top: 0; bottom: 0; margin-left: 138px; width: 0; border-left: 1.5px dashed #cf4a2c; opacity: .8; pointer-events: none; }

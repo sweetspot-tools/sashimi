@@ -567,9 +567,18 @@ function drawTracks() {
   drawOverview(root, S.snap, startOf, () => {
     root.querySelectorAll<HTMLInputElement>("input[type=range]").forEach(paint);
     if (bubbleOn && !bubbleOn.isConnected) hideBubble();
-  });
+  }, prefs.collapsedGroups);
 }
 $("overview").addEventListener("input", live);
+/** Chiude o apre la corsia di un gruppo nella mappa; si ricorda tra una sessione e l'altra. */
+$("overview").addEventListener("click", e => {
+  const lane = (e.target as Element).closest<HTMLElement>("[data-lane]");
+  if (!lane) return;
+  const id = lane.dataset.lane!;
+  prefs.collapsedGroups = prefs.collapsedGroups.includes(id) ? prefs.collapsedGroups.filter(x => x !== id) : [...prefs.collapsedGroups, id];
+  S.savePrefs(); S.refresh(true);
+  $("overview").querySelector<HTMLElement>(`[data-lane="${CSS.escape(id)}"]`)?.focus();
+});
 $("overview").addEventListener("click", e => {
   const t = e.target as Element, ms = t.closest<HTMLElement>("[data-k]"), tn = t.closest<HTMLElement>("[data-tr]"), cell = t.closest<HTMLElement>("[data-bar],.cells");
   const set = t.closest<HTMLElement>("[data-set]"), strip = t.closest<HTMLElement>("[data-strip]");
@@ -637,6 +646,8 @@ $("overview").addEventListener("pointerdown", e => {
 });
 let suppressClick = false;
 $("overview").addEventListener("click", e => { if (suppressClick) { suppressClick = false; e.stopImmediatePropagation(); } }, true);
+// un trascinamento finito fuori dal punto di partenza non produce un clic: il segno non deve inghiottire quello del gesto dopo
+$("overview").addEventListener("pointerdown", () => { suppressClick = false; }, true);
 
 const sideWidth = (w: number) => Math.round(Math.max(210, Math.min(innerWidth * 0.5, w)));
 $("sidebar-grip").addEventListener("pointerdown", e => {

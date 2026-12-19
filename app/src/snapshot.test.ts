@@ -42,6 +42,16 @@ describe("snapshot of the structure mode", () => {
     expect(restore(snap, s).structure).toBe("independent");
     expect(restore(was, s).structure).toBeUndefined();
   });
+  it("carries the anchors, and a change of anchors alone is a new snapshot", () => {
+    const s = song();
+    s.anchors = [{ at: { a: 0, b: 0 } }];
+    const a = snapshot(s, null);
+    expect(a.anchors).toEqual([{ at: { a: 0, b: 0 } }]);
+    expect(snapshot(s, a)).toBe(a);
+    s.anchors = [{ at: { a: 1, b: 1 } }];
+    expect(snapshot(s, a)).not.toBe(a);
+    expect(restore(a, s).anchors).toEqual([{ at: { a: 0, b: 0 } }]);
+  });
   it("a snapshot taken without it has none", () => {
     expect("structure" in snapshot(song(), null)).toBe(false);
     expect("groups" in snapshot(song(), null)).toBe(false);

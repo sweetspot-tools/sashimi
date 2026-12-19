@@ -102,10 +102,14 @@ export interface Song {
   structure?: "shared" | "independent";
   /** I gruppi di tracce con battute proprie; arrivano con il nucleo (Spec 001). Assente: un solo gruppo condiviso. */
   groups?: Group[];
+  /** Dove i gruppi indipendenti si allineano; arrivano con il nucleo (Spec 001). */
+  anchors?: SyncAnchor[];
 }
 
 /** Un gruppo di tracce con la propria impaginazione in battute. */
-export interface Group { id: string; ts: [number, number]; bars: number }
+export interface Group { id: string; ts: [number, number]; bars: number; /** Le tracce del gruppo, per posizione. */ tracks?: number[] }
+/** Un punto in cui i gruppi si allineano: per ogni gruppo, l'indice della battuta che comincia lì. */
+export interface SyncAnchor { at: Record<string, number> }
 
 export const beatTicks = (b: Beat) => {
   let t = (Q * 4) / b.d;

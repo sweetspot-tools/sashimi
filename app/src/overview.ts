@@ -1,9 +1,10 @@
 // Griglia delle tracce: una riga disegnata per traccia, non un elemento per battuta.
-import { Song, fretted } from "./model";
+import { type Group, type Song, type SyncAnchor, fretted } from "./model";
 import { h } from "./dialogs";
 import { TRACK, lucide } from "./icons";
 import { hue, sections } from "./sections";
 import { instrumentOf } from "./track";
+import { type Lane, alignLanes, anchorXs, laneSpan, laneWidth } from "./lanes";
 import { t } from "./i18n";
 
 export const CELL = 24;
@@ -28,10 +29,38 @@ export function stripHtml(song: Song, track: number, bar: number): string {
   return `<div id="ovstrip" style="--c:${tr.color}"><button type="button" data-strip="-1" aria-label="${h(t("overview.prevTrack"))}" title="${h(t("overview.prevTrack"))}"${track === 0 ? " disabled" : ""}>‹</button><button type="button" class="tn" data-tr="${track}" title="${h(tr.name)} — ${h(instrumentOf(tr).label)}"><i></i>${h(tr.name)}</button><button type="button" data-strip="1" aria-label="${h(t("overview.nextTrack"))}" title="${h(t("overview.nextTrack"))}"${track >= n - 1 ? " disabled" : ""}>›</button>${flag("mute", t("overview.mute"))}${flag("solo", t("overview.solo"))}<span class="pos">${h(t("overview.position").replace("{track}", String(track + 1)).replace("{tracks}", String(n)).replace("{bar}", String(bar + 1)).replace("{bars}", String(song.bars.length)))}</span></div>`;
 }
 
+const QUARTER = CELL / 4;
+/**
+ * La mappa a corsie (prototipo): un gruppo, una corsia, con le sue stanghette. Le corsie si allineano ai punti di sincronia e solo lì:
+ * le battute non portano numero, per non far credere che due gruppi abbiano la stessa battuta. Chiusa, una corsia mostra solo la sua estensione.
+ */
+export function lanesHtml(song: Song, lanes: Lane[], groups: Group[], anchors: SyncAnchor[]): string {
+  const width = Math.ceil(laneWidth(lanes) * QUARTER), px = (q: number) => Math.round(q * QUARTER * 100) / 100;
+  const body = lanes.map(l => {
+    const g = groups.find(x => x.id === l.group)!, span = laneSpan(l), name = `${g.id} · ${g.ts[0]}/${g.ts[1]} · ${g.bars}`;
+    const head = `<button type="button" class="ovlanehead" data-lane="${h(l.group)}" aria-expanded="${!l.collapsed}" title="${h(name)}"><span aria-hidden="true">${l.collapsed ? "▸" : "▾"}</span> ${h(name)}</button>`;
+    const rows = l.collapsed
+      ? `<div class="ovlanerow"><span class="ovsum" style="left:${px(span.x0)}px;width:${px(span.x1 - span.x0)}px"></span></div>`
+      : (l.tracks.length ? l.tracks : [-1]).map(ti => {
+        const tr = song.tracks[ti];
+        return `<div class="ovlanerow"${tr ? ` style="--c:${h(tr.color)}"` : ""}>${tr ? `<span class="ovlabel">${h(tr.name)}</span>` : ""}${l.cells.map(c => `<i class="ovc${tr?.bars[c.from] && hasNotes(tr.bars[c.from]) ? " full" : ""}" style="left:${px(c.x0)}px;width:${px(c.x1 - c.x0) - 2}px"></i>`).join("")}</div>`;
+      }).join("");
+    return `<section class="ovlane" data-group="${h(l.group)}">${head}${rows}</section>`;
+  }).join("");
+  const marks = anchorXs(groups, anchors).map(x => `<i class="ovanchor" style="left:${px(x)}px"></i>`).join("");
+  return `<div id="ovlanes" style="width:${width}px">${marks}${body}</div>`;
+}
+
 /** Quando il riquadro cambia aspetto (griglia o striscia) la griglia va ricostruita al ritorno. */
 export function resetOverview() { frame = ""; drawn = []; now = loopKey = ""; }
 
-export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: number) => string, onRebuild: () => void) {
+export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: number) => string, onRebuild: () => void, collapsed: string[] = []) {
+  if (song.groups?.length) {
+    // con gruppi indipendenti la mappa si dispone a corsie
+    const lanes = alignLanes(song.groups, song.anchors ?? []).map(l => ({ ...l, collapsed: collapsed.includes(l.group) })), html = lanesHtml(song, lanes, song.groups, song.anchors ?? []);
+    if (frame !== html) { frame = html; drawn = []; now = loopKey = ""; root.innerHTML = html; onRebuild(); }
+    return;
+  }
   const n = song.bars.length, secs = sections(song).filter(x => x.name).map(x => ({ name: x.name!, i: x.from, at: startOf(x.from), hue: hue(x), nth: x.nth, count: x.count }));
   const key = JSON.stringify([n, secs, song.tracks.map(t => [t.name, t.color, t.kind, t.instrument, t.strings.length, t.visible, t.mute, t.solo])]);
   if (key !== frame) {

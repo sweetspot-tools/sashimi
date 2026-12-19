@@ -301,6 +301,22 @@ try {
   await page.keyboard.press("5");
   if ((await page.evaluate(() => window.sashimi.st.undo.length)) !== undoBefore + 1) problems.push("tornati allo scritto la tastiera non scrive");
   await page.evaluate(() => { const { st, S } = window.sashimi; delete st.song.bars[0].repeatStart; delete st.song.bars[1].repeatEnd; S.refresh(true); });
+  // mappa a corsie: due gruppi con misure diverse si allineano solo al punto di sincronia; chiudere una corsia si ricorda
+  await page.evaluate(() => { const { st, S, prefs } = window.sashimi; prefs.overviewOpen = true; prefs.collapsedGroups = []; st.song.groups = [{ id: "Chitarre", ts: [4, 4], bars: 8, tracks: [0, 1] }, { id: "Ritmica", ts: [3, 4], bars: 8, tracks: [2] }]; st.song.anchors = [{ at: { Chitarre: 0, Ritmica: 0 } }, { at: { Chitarre: 4, Ritmica: 4 } }]; S.refresh(true); });
+  await page.waitForSelector("#ovlanes");
+  const laneState = () => page.evaluate(() => ({ lanes: document.querySelectorAll(".ovlane").length, rows: document.querySelectorAll(".ovlanerow").length, sums: document.querySelectorAll(".ovsum").length, anchors: document.querySelectorAll(".ovanchor").length, saved: [...window.sashimi.prefs.collapsedGroups] }));
+  const openLanes = await laneState();
+  if (openLanes.lanes !== 2 || openLanes.rows !== 3 || openLanes.sums !== 0 || openLanes.anchors !== 2) problems.push(`corsie aperte: ${JSON.stringify(openLanes)}`);
+  const xs = await page.evaluate(() => { const row = n => document.querySelectorAll(".ovlane")[n].querySelector(".ovlanerow"); const at = (r, i) => r.querySelectorAll(".ovc")[i].getBoundingClientRect().left; return { a1: at(row(0), 1), b1: at(row(1), 1), a4: at(row(0), 4), b4: at(row(1), 4) }; });
+  if (Math.abs(xs.a4 - xs.b4) > 0.6 || Math.abs(xs.a1 - xs.b1) < 2) problems.push(`allineamento delle corsie: ${JSON.stringify(xs)}`);
+  await page.screenshot({ path: process.env.SHOT_LANES ?? "/tmp/lanes.png" });
+  await page.click('[data-lane="Chitarre"]');
+  const closed = await laneState();
+  if (closed.sums !== 1 || closed.rows !== 2 || closed.saved.join() !== "Chitarre") problems.push(`corsia chiusa: ${JSON.stringify(closed)}`);
+  await page.click('[data-lane="Chitarre"]');
+  if ((await laneState()).saved.length !== 0) problems.push("riaprire la corsia non la toglie dall'elenco");
+  await page.evaluate(() => { const { st, S } = window.sashimi; delete st.song.groups; delete st.song.anchors; S.refresh(true); });
+  await page.waitForSelector("#ovgrid");
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

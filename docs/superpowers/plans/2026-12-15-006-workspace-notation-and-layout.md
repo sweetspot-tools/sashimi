@@ -45,7 +45,7 @@
 | Contextual indicators, status line beat | done | `indicators.ts:indicatorsAt`, drawn by `main.ts:drawCluster` at the focused bar; `status.ts:statusParts` (Task 13) |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
-| Independent structure, written/performance multitrack | partial | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); performance multitrack done (Task 18: `performance.ts`, `viewPerformance`, `editAtWritten`, read-only guard in `state.ts:edit/swap`); groups and written multitrack open (Task 19); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
+| Independent structure, written/performance multitrack | done as a prototype | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); performance multitrack done (Task 18: `performance.ts`, `viewPerformance`, `editAtWritten`, read-only guard in `state.ts:edit/swap`); written lanes and exploded overview prototype done (Task 19: `lanes.ts`, `overview.ts:lanesHtml`, `prefs.collapsedGroups`, findings in `notes/prototype-exploded-overview.md`); the group data itself still waits for the core (Spec 001); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
 | Automation lanes | not started | tempo lives in `Bar.tempo` only |
 | Print/PDF | not started | command `pdf` has `soon` in `commands.ts` |
 
@@ -437,7 +437,7 @@ export interface Lane { group: string; tracks: number[]; collapsed: boolean; cel
 export const alignLanes: (groups: Group[], anchors: { at: Record<string, number> }[]) => Lane[];   // lanes share x at anchors only
 export const toggleLane: (lanes: Lane[], group: string) => Lane[];
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("lanes with different barlines align at the anchor and nowhere else", () => {
   const l = alignLanes([g("a", [4, 4], 8), g("b", [3, 4], 8)], [{ at: { a: 0, b: 0 } }, { at: { a: 4, b: 4 } }]);
@@ -446,10 +446,11 @@ it("lanes with different barlines align at the anchor and nowhere else", () => {
 });
 it("collapsed groups keep their span", () => expect(toggleLane(lanes, "a")[0].collapsed).toBe(true));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test lanes`: module not found.
-- [ ] **Step 3: Implement**, then record in `notes/prototype-exploded-overview.md` readability on a real score with two groups; no false barline correspondence between lanes. Collapsed state goes to personal prefs (`collapsedGroups`).
-- [ ] **Step 4: Run test to verify it passes**.
-- [ ] **Step 5: Commit** `feat: lane alignment for the exploded overview prototype`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test lanes`: module not found.
+- [x] **Step 3: Implement**, then record in `notes/prototype-exploded-overview.md` readability on a real score with two groups; no false barline correspondence between lanes. Collapsed state goes to personal prefs (`collapsedGroups`).
+- [x] **Step 4: Run test to verify it passes**.
+- [x] **Step 5: Commit** `feat: lane alignment for the exploded overview prototype`
+vitest 1565/1565, tsc clean, vite build, 7 e2e ok, mutation checks killed, findings note written
 
 ### Task 20: Print settings and automatic pagination
 **Files:** Create `app/src/printing.ts`, `app/src/printing.test.ts`; Modify `app/src/model.ts` (`Song.print?: PrintSettings`, stored in the document)

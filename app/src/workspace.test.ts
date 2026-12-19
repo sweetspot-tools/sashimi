@@ -57,7 +57,7 @@ describe("normalizePrefs", () => {
     expect(q).toEqual(DEFAULT_PREFS);
   });
   it("keeps what is valid, author and language included", () => {
-    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", allowIndependent: true, layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
+    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", allowIndependent: true, collapsedGroups: ["g1"], layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
     expect(normalizePrefs(raw)).toEqual(raw);
   });
   it("is stable: normalizing its own result changes nothing", () => {
@@ -520,6 +520,12 @@ describe("independent structure rules", () => {
       "c: 2 empty bars are added to reach 8",
     ]);
     expect(r.preview.join(" ")).not.toMatch(/remov|delet|drop|discard/i);
+  });
+  it("remembers which groups are collapsed, as clean ids", () => {
+    expect(DEFAULT_PREFS.collapsedGroups).toEqual([]);
+    expect(normalizePrefs({ collapsedGroups: ["a", "b", "a", "", 4, "x".repeat(101)] }).collapsedGroups).toEqual(["a", "b"]);
+    expect(normalizePrefs({ collapsedGroups: "a" }).collapsedGroups).toEqual([]);
+    expect(normalizePrefs({ collapsedGroups: Array.from({ length: 600 }, (_, i) => `g${i}`) }).collapsedGroups).toHaveLength(500);
   });
   it("the setting is personal and off by default", () => {
     expect(DEFAULT_PREFS.allowIndependent).toBe(false);
