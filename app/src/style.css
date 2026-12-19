@@ -2978,3 +2978,17 @@ dialog.settings select {
   color: var(--warn, #c0392b);
   font-weight: 600;
 }
+
+.seg.wide {
+  flex-direction: column;
+  margin-right: 0;
+}
+
+.seg.wide button {
+  justify-items: start;
+  padding: 4px 10px;
+}
+
+.seg.wide button:disabled {
+  opacity: 0.45;
+}

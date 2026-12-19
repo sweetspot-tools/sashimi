@@ -4,7 +4,10 @@ import * as S from "./state";
 import { G, display, voiceFocus } from "./render";
 import { st, prefs } from "./state";
 import { TAB_IDS, afterStop, hintTabs, moveTab, overviewPx, resizeOverview, showOf, sidebarTab, stepOverview, supportsOf, toggleOverview, trackDropIndex, visibleTabs, withTabHidden } from "./workspace";
-import { nearby } from "./nearby";
+import { commentsAt, nearby } from "./nearby";
+import { type Category, type Indicator, indicatorsAt } from "./indicators";
+import { groupsAt } from "./experiments/selector";
+import { ex } from "./experiments/store";
 import { trackPaneHtml } from "./trackpane";
 import { outputLabel, statusKinds } from "./status";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
@@ -23,7 +26,7 @@ import { CELL, drawOverview, markOverview, playOverview, resetOverview, stripHtm
 import { initOpen, load } from "./open";
 import { customizing, fold, initCustomize, paletteHtml as customPalette, resetTools, setIcons, toggleCustomize, toolMenu } from "./customize";
 import { drawPanel, followPanel, rollAtPoint } from "./panel";
-import { MENU, openContext } from "./context";
+import { type Item, MENU, openContext } from "./context";
 import { hue, linkedImpact, sections } from "./sections";
 import { performance_ } from "./audio";
 import { applySwitch, switchPlan } from "./experiments/playback";
@@ -298,10 +301,35 @@ view.tint = c => {
     }
   }
 };
+/** Il gruppetto di indicatori vicino alla battuta attiva: ciò che ha il cursore e non è nella scheda aperta. Sparisce mentre suona. */
+const IND_STYLE: Record<Category, { glyph: string; color: string }> = { events: { glyph: "◆", color: "#6140b0" }, experiment: { glyph: "◇", color: "#127a6c" }, state: { glyph: "●", color: "#b8452a" } };
+let cluster: { x: number; y: number; w: number; h: number; ind: Indicator }[] = [];
+const indicatorsNow = () => {
+  const song = S.workingSong(), at = { track: st.cur.track, bar: st.cur.bar };
+  return indicatorsAt(song, st.cur.bar, { experiments: groupsAt(song, ex.exp, st.cur).length, comments: commentsAt(song, at), pendingReview: docHistory().proposals.filter(p => !p.closed).length });
+};
+function drawCluster(c: CanvasRenderingContext2D, b: Box) {
+  cluster = [];
+  if (player.playing) return;
+  c.save();
+  c.font = "600 10.5px system-ui, sans-serif"; c.textBaseline = "middle";
+  let x = b.x0 + 4;
+  const y = b.top + 3, hgt = 15;
+  for (const ind of indicatorsNow()) {
+    const st_ = IND_STYLE[ind.category], label = ind.overflow ? `… ${ind.count}` : `${st_.glyph}${ind.count > 1 ? ` ${ind.count}` : ""}`, w = Math.ceil(c.measureText(label).width) + 10;
+    c.fillStyle = `${st_.color}22`; c.strokeStyle = st_.color; c.lineWidth = 1;
+    c.beginPath(); c.roundRect(x, y, w, hgt, 7); c.fill(); c.stroke();
+    c.fillStyle = st_.color; c.fillText(label, x + 5, y + hgt / 2 + 0.5);
+    cluster.push({ x, y, w, h: hgt, ind });
+    x += w + 4;
+  }
+  c.restore();
+}
 view.over = c => {
   updateSquare();
   drawScopeCue(c, (track, bar) => { const q = view.box(track, bar); return q && { x0: q.x0, x1: q.x1, y: boxBottom(q) + 12 }; }, view.visibleBars());
   const b = view.box(st.cur.track, st.cur.bar);
+  if (b) drawCluster(c, b); else cluster = [];
   if (b) {
     const { x, top, bottom } = cursorAt(b);
     c.fillStyle = "#6140b014"; c.beginPath(); c.roundRect(x - 9.5, top, 19, bottom - top, 3); c.fill();
@@ -395,8 +423,19 @@ function contextAt(e: MouseEvent, el: Element) {
 let drag: { bar: number; beat: number; track: number } | null = null;
 let lastZone = { cmd: "", bar: -1, at: 0, x: 0, y: 0 };
 let lastPress = { bar: -1, at: 0, x: 0, y: 0 };
+/** Il gruppetto sotto il puntatore, se c'è: un clic lo apre, e non sposta il cursore. */
+const chipAt = (x: number, y: number) => { const at = view.hit(x, y); return at ? cluster.find(k => at.x >= k.x && at.x <= k.x + k.w && at.y >= k.y && at.y <= k.y + k.h) : undefined; };
+let chip: ReturnType<typeof chipAt>;
+scroller.addEventListener("click", e => {
+  const k = chip; chip = undefined;
+  if (!k) return;
+  const rows: Item[] = k.ind.detail.map(label => ({ label, run: () => {}, off: true }));
+  openContext(`${t("ind.open")} ${st.cur.bar + 1}`, [...rows, "-", "ts", "tempo", "key", "-", "repStart", "repEnd", "ending", "double", "section"], e.clientX, e.clientY);
+});
 scroller.addEventListener("pointerdown", e => {
   if (e.target !== scroller && e.target !== scoreEl) return;
+  chip = e.button ? undefined : chipAt(e.clientX, e.clientY);
+  if (chip) { e.preventDefault(); return; }
   if (e.target === scroller && e.offsetX > scroller.clientWidth) return; // barra di scorrimento
   let q = e.button ? null : view.zone(e.clientX, e.clientY);
   if (q?.dbl) {
@@ -781,4 +820,4 @@ document.fonts.load("32px Bravura").then(() => {
   scroller.focus({ preventScroll: true });
   initOpen();
 });
-if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage } } });
+if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage } } });

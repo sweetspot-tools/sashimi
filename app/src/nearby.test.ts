@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
 import { Song, ensureIds } from "./model";
 import { addThread, setState } from "./history/comments";
-import { nearby } from "./nearby";
+import { commentsAt, nearby } from "./nearby";
 
 const me = { name: "Ada" };
 const full = () => bt(1, "6/0"); // a whole note fills a 4/4 bar
@@ -85,5 +85,20 @@ describe("nearby", () => {
   it("a cursor outside the song says nothing", () => {
     expect(nearby(make(), cur(99))).toEqual({ hasTempo: false, hasComment: false, hasError: false });
     expect(nearby(make(), cur(0, 9))).toEqual({ hasTempo: false, hasComment: false, hasError: false });
+  });
+});
+
+describe("commentsAt", () => {
+  it("counts the open threads that touch the bar, not the resolved ones", () => {
+    const s = make();
+    comment(s, "bar", s.bars[1].id!); comment(s, "bar", s.bars[1].id!);
+    const done = comment(s, "bar", s.bars[1].id!); setState(done, "resolved", me, 2);
+    comment(s, "bar", s.bars[0].id!);
+    expect([0, 1, 2].map(i => commentsAt(s, cur(i)))).toEqual([1, 2, 0]);
+  });
+  it("a bar or track that is not there has none", () => {
+    const s = make(); comment(s, "bar", s.bars[0].id!);
+    expect(commentsAt(s, cur(9))).toBe(0);
+    expect(commentsAt(s, cur(0, 9))).toBe(0);
   });
 });

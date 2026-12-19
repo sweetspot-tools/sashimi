@@ -154,6 +154,23 @@ try {
   await page.evaluate(() => window.sashimi.player.stop());
   const stopped = await page.evaluate(() => ({ paused: window.sashimi.player.paused, play: window.sashimi.st.play }));
   if (stopped.paused !== null || stopped.play !== null) problems.push(`fermare in pausa non azzera la posizione: ${JSON.stringify(stopped)}`);
+
+  // indicatori contestuali: un gruppetto per categoria vicino alla battuta attiva, che si apre con un clic e sparisce mentre suona
+  await page.evaluate(() => { const { S, st, prefs } = window.sashimi; prefs.profile = "sidebar"; st.anchor = null; S.goTo(0, 1); S.edit("prova", () => { const b = st.song.bars[1]; b.tempo = 90; b.key = 2; b.section = "Strofa"; b.repeatStart = true; st.song.tracks[0].bars[1] = [[{ d: 4, notes: [{ s: 0, f: 0 }] }]]; }); });
+  await page.waitForFunction(() => window.sashimi.cluster().length >= 2);
+  const chips = await page.evaluate(() => window.sashimi.cluster().map(k => ({ category: k.ind.category, count: k.ind.count, detail: k.ind.detail.length })));
+  if (chips.length !== 2 || chips[0].category !== "events" || chips[0].count < 4 || chips[1].category !== "state") problems.push(`indicatori: ${JSON.stringify(chips)}`);
+  await page.screenshot({ path: process.env.SHOT ?? "/tmp/indicators.png" });
+  const pos = await page.evaluate(() => { const { view, cluster } = window.sashimi, k = cluster()[0], p = view.screen(k.x + 4, k.y + 4); return p; });
+  const curBefore = await page.evaluate(() => ({ ...window.sashimi.st.cur }));
+  await page.mouse.click(pos.x, pos.y);
+  const menu = await page.evaluate(() => [...document.querySelectorAll(".menu.ctx button")].map(b => b.textContent));
+  if (!menu.some(x => /Tempo/.test(x)) || menu.length < 8) problems.push(`il gruppetto non apre il menu della battuta: ${menu.join("|")}`);
+  if (JSON.stringify(await page.evaluate(() => ({ ...window.sashimi.st.cur }))) !== JSON.stringify(curBefore)) problems.push("il clic sul gruppetto ha spostato il cursore");
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => { window.sashimi.player.playing = true; window.sashimi.view.draw(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
+  if (await page.evaluate(() => window.sashimi.cluster().length)) problems.push("il gruppetto non sparisce mentre suona");
+  await page.evaluate(() => { window.sashimi.player.playing = false; window.sashimi.view.draw(); });
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

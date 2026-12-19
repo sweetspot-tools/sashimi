@@ -11,7 +11,13 @@ export function nearby(song: Song, at: { track: number; bar: number }, issues: {
   const cells = track.bars[at.bar] ?? [], cap = barTicks(bar);
   const rhythm = cells.some(v => v.length && voiceTicks(v) !== cap);
   const reported = issues.some(i => i.at.some(([t, b]) => t === at.track && b === at.bar));
-  return { hasTempo: bar.tempo !== undefined, hasComment: (song.comments?.threads ?? []).some(t => t.state !== "resolved" && touches(t, song, at)), hasError: rhythm || reported };
+  return { hasTempo: bar.tempo !== undefined, hasComment: commentsAt(song, at) > 0, hasError: rhythm || reported };
+}
+
+/** Quanti thread non risolti riguardano la battuta del cursore, la sua traccia o ciò che c'è dentro. */
+export function commentsAt(song: Song, at: { track: number; bar: number }): number {
+  if (!song.bars[at.bar] || !song.tracks[at.track]) return 0;
+  return (song.comments?.threads ?? []).filter(t => t.state !== "resolved" && touches(t, song, at)).length;
 }
 
 function touches(t: Thread, song: Song, at: { track: number; bar: number }): boolean {

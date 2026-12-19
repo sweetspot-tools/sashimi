@@ -42,7 +42,7 @@
 | Sidebar tabs | done | `main.ts:drawSidebar` uses `visibleTabs`, `sidebarTab`, `hintTabs`; Track tab (`trackpane.ts`), Composition, Review; `showProperties`; `e2e/workspace.mjs` |
 | Bottom overview and transport | done | collapsible strip, keyboard grip, track reordering (Task 12); pause with kept position and output badge (Task 13: `audio.ts:pause`, `status.ts`) |
 | Cursor distinction | done | `main.ts:view.tint/view.over`, `player.onStop` calls `afterStop(..., false)`; `cursorToPlayback` moves it on request; `e2e/workspace.mjs` |
-| Contextual indicators, status line beat | partial | status line with beat done (Task 13: `status.ts:statusParts`); contextual position controls not started (Task 14) |
+| Contextual indicators, status line beat | done | `indicators.ts:indicatorsAt`, drawn by `main.ts:drawCluster` at the focused bar; `status.ts:statusParts` (Task 13) |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
 | Independent structure, written/performance multitrack | not started | `Song.bars` is shared; `audio.ts:performance_` is the only expansion |
@@ -307,7 +307,7 @@ export type Category = "events" | "experiment" | "state";
 export interface Indicator { category: Category; count: number; detail: string[]; overflow?: boolean }
 export const indicatorsAt: (song: Song, bar: number, extra?: { experiments?: number; comments?: number }, max?: number) => Indicator[];
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("one events indicator however many events the bar has", () => {
   const s = song([{ tempo: 90, key: 2, section: "Strofa", repeatStart: true }]);
@@ -322,10 +322,11 @@ it("never more than three; extras are folded into an overflow entry", () => {
   expect(r[1].overflow).toBe(true);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test indicators`: module not found.
-- [ ] **Step 3: Implement `indicatorsAt`** (default `max` 3, provisional, a named constant `MAX_INDICATORS`); the cluster is drawn next to the bar number, hidden during playback, click opens the measure editor (`ts`, `tempo`, `key`, repeat commands). Experiment stays empty until the experiments spec exists.
-- [ ] **Step 4: Run test to verify it passes** and a Playwright screenshot of a bar with tempo, key, section and an incomplete measure.
-- [ ] **Step 5: Commit** `feat: contextual indicator cluster at the focused measure`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test indicators`: module not found.
+- [x] **Step 3: Implement `indicatorsAt`** (default `max` 3, provisional, a named constant `MAX_INDICATORS`); the cluster is drawn next to the bar number, hidden during playback, click opens the measure editor (`ts`, `tempo`, `key`, repeat commands). Experiment stays empty until the experiments spec exists.
+- [x] **Step 4: Run test to verify it passes** and a Playwright screenshot of a bar with tempo, key, section and an incomplete measure.
+- [x] **Step 5: Commit** `feat: contextual indicator cluster at the focused measure`
+**Evidence (Task 14):** indicators.test.ts RED (module missing), then green; commentsAt tests added in nearby.test.ts. Mutation checks: 37 mutants over indicators.ts and commentsAt, all killed after 3 added tests except two equivalent ones (ledger). vitest 1476/1476, tsc clean, vite build ok, seven e2e ok. e2e workspace.mjs: a bar with tempo, key, section, repeat and an incomplete voice shows two chips (events 4, state), a click opens the bar menu without moving the cursor, the chips disappear while playing. Screenshot checked.
 
 ### Task 15: Fixed measures per system
 **Files:** Modify `app/src/workspace.ts`, `app/src/render.ts:breakSystems` (new optional `perSystem`), `app/src/view.ts:update`, `app/src/main.ts:drawScore`, `app/src/commands.ts` (`barsPerSystem…`), `app/src/state.ts` (not persisted across sessions); Test `app/src/workspace.test.ts`
