@@ -67,7 +67,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Mid-start state reconstruction and reattack | done for notes, tempo, dynamics; no controllers exist in the model | `app/src/perfplan.ts:boundPlan,stateAt`, `app/src/audio.ts:Player.play,reattack` |
 | Looping on bars (explicit F9, section, bar) | done for bar ranges; cleanup partial (native fade `Command::Halt` on stop only) | `commands.ts` ids `loop`, `loopSection`, `loopBar`; `crates/audio/src/mixer.rs:Command::Halt` |
 | Metronome and precount | done: grouped accents, numeric precount per song, independent level; sound choice stays the built-in click | `app/src/metronome.ts`, `audio.ts:Player.precount,clickGain` |
-| Practice mode, MIDI input monitoring, panic command | not started | no symbol (Escape calls `Player.stop`) |
+| Practice mode, MIDI input monitoring, panic command | partial | practice mode done (Task 18); MIDI input monitoring out of scope; panic from Task 6 |
 | Overfull skipped, underfull silent | done | `audio.ts:scheduleBar` (`t < cap`) |
 | Temporal-fill symbols | done: dashed outlines on screen, left out of print, tooltip, command to convert into rests | `app/src/fill.ts`, `render.ts:drawStrip`, `view.ts`, command `fillToRests` |
 | Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps and unit play and compile, authoring in Task 20 | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
@@ -610,7 +610,7 @@ it("a track with no intent resolves to the GM emergency program for its kind", (
 ### Task 18: Practice mode state machine
 **Files:** Create `app/src/practice.ts`, `app/src/practice.test.ts`
 **Interfaces:** Produces `PracticeConfig { start: number; max: number; stepPct?: number; stepBpm?: number; loopsPerStep: number; precountBars: number; pauseSeconds: number }` and `class Practice { constructor(cfg: PracticeConfig, baseBpm: number); onLoopComplete(): { speed: number; done: boolean }; previous(): number; pause(): void; resume(): void; speed: number }`. State is local only.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("advances only after the configured number of completed loops", () => {
   const p = new Practice({ start: 0.6, max: 1, stepPct: 10, loopsPerStep: 2, precountBars: 0, pauseSeconds: 0 }, 100);
@@ -630,10 +630,11 @@ it("previous level goes back one step and pause does not count a loop", () => {
   p.onLoopComplete(); p.onLoopComplete(); p.pause(); p.previous(); expect(p.speed).toBeCloseTo(0.6, 6);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- practice` -> missing module.
-- [ ] **Step 3: Implement `Practice` in `app/src/practice.ts`**; wiring to `Player.speed` and a practice panel (keyboard accessible, text status) is the UI follow-up inside this task: a panel opened from the `Suono` menu with a Playwright step that fills the fields, starts a loop of bars 1-2 and asserts `#speedv` increases after `loopsPerStep` loops.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/practice.ts app/src/practice.test.ts app/src/main.ts app/src/commands.ts`; `feat: practice mode with loop-count tempo progression`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- practice` -> missing module.
+- [x] **Step 3: Implement `Practice` in `app/src/practice.ts`**; wiring to `Player.speed` and a practice panel (keyboard accessible, text status) is the UI follow-up inside this task: a panel opened from the `Suono` menu with a Playwright step that fills the fields, starts a loop of bars 1-2 and asserts `#speedv` increases after `loopsPerStep` loops.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/practice.ts app/src/practice.test.ts app/src/main.ts app/src/commands.ts`; `feat: practice mode with loop-count tempo progression`
+practice.test.ts 23, audio.loophook.test.ts 6, practicemode.test.ts 20, commands.practice.test.ts 14, e2e/practice.mjs OK, mutants killed
 
 ### Task 19: Destination latency compensation
 **Files:** Create `app/src/latency.ts`, `app/src/latency.test.ts`

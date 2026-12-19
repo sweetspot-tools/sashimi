@@ -48,6 +48,11 @@ export class Player {
   /** Il livello del metronomo e del conteggio, indipendente dalle tracce: da 0 a 1. */
   clickGain = 1;
   loop: [number, number] | null = null;
+  /**
+   * Chiamata quando l'ultima battuta del loop è stata messa in programma e si ricomincia dalla prima. Dà i secondi di silenzio da
+   * lasciare prima del giro dopo; un cambio di `speed` qui vale dal giro dopo.
+   */
+  onLoop: () => number = () => 0;
   onPosition: (bar: number, tick: number, seconds: number) => void = () => {};
   onStop: () => void = () => {};
   onError: (message: string) => void = () => {};
@@ -314,8 +319,16 @@ export class Player {
       // a finestra nascosta i timer rallentano: si programma più in anticipo
       while (this.t0 < this.now + (document.hidden ? 3 : 0.4)) {
         if (this.next > this.range[1]) {
-          if (this.loop) this.next = this.range[0];
-          else break;
+          if (!this.loop) break;
+          this.next = this.range[0];
+          const gap = this.onLoop(), first = this.seq[this.range[0]];
+          // chi toglie il loop dal gancio vuole finire qui: non si ricomincia, la musica già in programma suona fino in fondo
+          if (!this.loop) { this.next = this.range[1] + 1; break; }
+          if (Number.isFinite(gap) && gap > 0) {
+            // la pausa è una voce del calendario, ferma all'inizio del loop: senza, l'orologio la prenderebbe per un ritardo e fermerebbe tutto
+            this.sched.push({ bar: first.bar, at: this.t0, dur: gap, ticks: 1, start: first.start, occ: this.range[0] });
+            this.t0 += gap;
+          }
         }
         if (this.pending && this.pending.anchor.kind !== "stop" && this.next === this.pending.anchor.index) this.cross();
         const idx = this.next++;

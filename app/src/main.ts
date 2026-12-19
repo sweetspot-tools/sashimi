@@ -25,6 +25,7 @@ import { buildPackage } from "./history/package";
 import { RevisionLog } from "./history/revisions";
 import { docHistory } from "./history/session";
 import { player } from "./player";
+import { afterStop as afterPracticeStop, hooks as practiceHooks, practiceStatus } from "./practicemode";
 import { cursorKey, transport } from "./transport";
 import { trackDialog } from "./track";
 import { Box, ScoreView } from "./view";
@@ -262,6 +263,9 @@ const drawTransport = () => {
   <label class="speed">${t("toolbar.speed")} <input id="speed" type="range" min="25" max="150" step="5" value="100"><output id="speedv">100%</output></label>
   <span id="outstate" class="outstate" role="status"></span><span class="grow"></span><div class="zoom"><button type="button" data-cmd="zoomOut" aria-label="${t("toolbar.zoomOut")}">${lucide(LUCIDE.zoomOut)}</button><button type="button" data-cmd="zoomReset" id="zoomv" title="Zoom 100%"></button><button type="button" data-cmd="zoomIn" aria-label="${t("toolbar.zoomIn")}">${lucide(LUCIDE.zoomIn)}</button></div>`;
   $("speed").addEventListener("input", e => { player.speed = +(e.target as HTMLInputElement).value / 100; $("speedv").textContent = `${(e.target as HTMLInputElement).value}%`; });
+// lo studio cambia la velocità da solo: il cursore e il numero la seguono
+practiceHooks.speed = s => { const v = String(Math.round(s * 100)); ($("speed") as HTMLInputElement).value = v; $("speedv").textContent = `${v}%`; };
+practiceHooks.change = () => S.refresh();
 };
 drawToolbar();
 drawTransport();
@@ -387,7 +391,7 @@ player.onPause = () => S.refresh(); // la posizione resta in st.play: la testina
 const drawOutput = () => { $("outstate").dataset.bad = String(player.output.audio === "error" || player.output.midi === "error" || player.output.external === "lost"); put("outstate", h(outputLabel(player.output))); };
 player.onOutput = drawOutput;
 display.of = t => showOf(prefs, t.id, supportsOf(t), t.show); // che cosa si vede di una traccia è una scelta personale
-player.onStop = () => { transport.stop(cursorKey(st.cur)); st.cur = afterStop(st.cur, st.play, false); st.play = null; playBar = -1; S.refresh(); }; // fermare non sposta il cursore di scrittura: lo sposta solo "Porta il cursore dove suona la musica"
+player.onStop = () => { afterPracticeStop(); transport.stop(cursorKey(st.cur)); st.cur = afterStop(st.cur, st.play, false); st.play = null; playBar = -1; S.refresh(); }; // fermare non sposta il cursore di scrittura: lo sposta solo "Porta il cursore dove suona la musica"
 player.plan = switchPlan;
 player.onSwitch = (groupId, altId) => { const ok = applySwitch(groupId, altId); if (!ok) S.refresh(); return ok; };
 
@@ -794,7 +798,7 @@ function refreshUi(doc: boolean) {
     track: t.name, section: sec, bar: st.cur.bar + 1, bars: st.song.bars.length, beat: st.cur.beat + 1, beats: S.voice().length, voice: voiceNow,
     string: fretted(t) ? st.cur.s + 1 : undefined, stringName: fretted(t) ? pitchName(t.strings[st.cur.s]) : undefined,
     fret: n && fretted(t) ? n.f : undefined, noteName: n ? S.noteName(t, t.strings[n.s] + t.capo + n.f) : undefined, selection: sel,
-  }).map(x => x.kind === "voice" ? voicesHtml() : `<span>${h(x.text)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));
+  }).map(x => x.kind === "voice" ? voicesHtml() : `<span>${h(x.text)}</span>`).join("") + (used && used !== cap ? `<span class="warn">Battuta ${used > cap ? "con troppe note" : "incompleta"}: ${+(used / 20160).toFixed(2)} di ${cap / 20160} semiminime</span>` : "") + (practiceStatus() ? `<span class="done" id="practicestatus">${h(practiceStatus())}</span>` : "") + (st.hint ? `<span class="${st.hint.startsWith("Preset «") ? "done" : "warn"}">${h(st.hint)}</span>` : ""));
   st.hint = "";
 }
 S.onChange(refreshUi);

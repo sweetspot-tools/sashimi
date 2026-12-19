@@ -10,6 +10,8 @@ import { applyUiScale } from "./uiscale";
 import { nearby } from "./nearby";
 import { confirmDialog, confirmExport, form, openSearch, showShortcuts } from "./dialogs";
 import { nativeMidiIo, runExport } from "./midiexport";
+import { endPractice, loadConfig, practiceNow, previousLevel, saveConfig, startPractice, togglePracticePause } from "./practicemode";
+import { pickOccurrence, timeline } from "./perfplan";
 import { exportSource } from "./experiments/exportSource";
 import { isTauri } from "@tauri-apps/api/core";
 import { player } from "./player";
@@ -245,6 +247,31 @@ function fillToRests() {
   if (!todo.length) return;
   S.edit("Silenzio in pause", () => { for (const [tr, bar, voice] of todo) convertFillToRests(st.song, tr, bar, voice); });
 }
+/** Il tempo di base dello studio: quello della prima battuta del tratto, in semiminime al minuto. */
+const baseBpm = (bar: number) => { const plan = timeline(st.song), i = pickOccurrence(plan, bar); return plan.occurrences[i]?.bpm ?? 120; };
+/** Il pannello dello studio: le scelte di prima, il tratto è il loop già acceso, la selezione, o la battuta del cursore. */
+function practiceDialog() {
+  const c = loadConfig(), pct = (x: number) => String(Math.round(x * 100));
+  form(t("practice.title"), [
+    { id: "start", label: t("practice.start"), type: "number", min: 25, max: 150, value: pct(c.start) },
+    { id: "max", label: t("practice.max"), type: "number", min: 25, max: 150, value: pct(c.max) },
+    { id: "step", label: t("practice.step"), type: "number", min: 1, max: 100, value: String(c.stepBpm ?? c.stepPct ?? 10) },
+    { id: "unit", label: t("practice.unit"), value: c.stepBpm !== undefined ? "bpm" : "pct", options: [["pct", t("practice.unit.pct")], ["bpm", t("practice.unit.bpm")]] },
+    { id: "loops", label: t("practice.loops"), type: "number", min: 1, max: 99, value: String(c.loopsPerStep) },
+    { id: "precount", label: t("practice.precount"), type: "number", min: 0, max: 8, value: String(c.precountBars) },
+    { id: "pause", label: t("practice.pause"), type: "number", min: 0, max: 60, value: String(c.pauseSeconds) },
+  ], v => {
+    const n = (x: string, d: number) => (Number.isFinite(+x) && x.trim() !== "" ? +x : d), step = n(v.step, 10);
+    const cfg = { start: n(v.start, 60) / 100, max: n(v.max, 100) / 100, ...(v.unit === "bpm" ? { stepBpm: step } : { stepPct: step }), loopsPerStep: n(v.loops, 2), precountBars: n(v.precount, 0), pauseSeconds: n(v.pause, 0) };
+    saveConfig(cfg);
+    const a = st.anchor?.bar ?? st.cur.bar, loop: [number, number] = player.loop ?? [Math.min(a, st.cur.bar), Math.max(a, st.cur.bar)];
+    player.stop();
+    startPractice(cfg, loop, baseBpm(loop[0]));
+    player.humanize = S.humanizeAmount();
+    transport.begin({ from: { bar: loop[0], tick: 0 }, to: null });
+    void player.play(loop[0], 0, { until: null }).then(() => S.refresh());
+  }, t("practice.go"));
+}
 add("File",
   { id: "new", label: "Nuovo…", key: "Ctrl+n", run: () => void newScoreDialog(), words: "preset modello" },
   { id: "saveTemplate", label: "Salva come preset…", run: () => void saveTemplateDialog(), words: "modello template partitura vuota" },
@@ -396,6 +423,10 @@ add("Suono",
     } },
   { id: "loopSection", label: "Ripeti in loop la sezione", on: () => String(player.loop) === String(S.sectionAt()), run: () => { const r = S.sectionAt(); player.loop = String(player.loop) === String(r) ? null : r; S.refresh(); } },
   { id: "loopBar", label: "Ripeti in loop la battuta", on: () => String(player.loop) === `${st.cur.bar},${st.cur.bar}`, run: () => { const b = st.cur.bar; player.loop = String(player.loop) === `${b},${b}` ? null : [b, b]; S.refresh(); } },
+  { id: "practice", label: "Studio…", desc: "Ripete le battute scelte e alza la velocità dopo un numero di giri completi; non giudica come suoni. Resta su questa macchina", words: "studio esercizio allenamento loop velocità graduale tempo ripetizioni", run: practiceDialog },
+  { id: "practicePause", label: "Studio: pausa / riprendi", desc: "Ferma la musica e il conteggio dei giri; riprendere continua dal punto", words: "studio sospendi continua", off: () => !practiceNow(), on: () => practiceNow()?.paused === true, run: togglePracticePause },
+  { id: "practicePrevious", label: "Studio: livello precedente", desc: "Torna alla velocità di prima, subito", words: "studio indietro più lento", off: () => !practiceNow(), run: previousLevel },
+  { id: "practiceStop", label: "Studio: termina", desc: "Ferma lo studio e rimette la velocità di prima", words: "studio fine esci", off: () => !practiceNow(), run: () => { player.stop(); endPractice(); S.refresh(); } },
   { id: "metro", label: "Metronomo", text: "△", key: "F10", run: flag("metronome"), on: () => player.metronome },
   { id: "countIn", label: "Conteggio iniziale…", text: "1234", desc: "Quante battute di conteggio prima di partire; zero lo spegne. Vale per questo brano e non entra nel file", words: "precount battute click metronomo", run: () => form("Conteggio iniziale", [{ id: "n", label: "Battute di conteggio", type: "number", min: 0, max: S.MAX_PRECOUNT, value: String(S.precountOf(st.song.title)) }], v => { S.setPrecount(st.song.title, +v.n); S.refresh(); }), on: () => S.precountOf(st.song.title) > 0 },
   { id: "humanize", label: "Umanizzazione…", desc: "Piccoli scarti ripetibili su attacchi e forza, da 0 a 100 per cento; vale in riproduzione su questa macchina e non entra nel file", words: "umanizza naturale scarti swing precisione", run: () => form("Umanizzazione", [{ id: "n", label: "Percentuale", type: "number", min: 0, max: 100, value: String(S.humanizeAmount()) }], v => { S.setHumanize(+v.n); S.refresh(); }), on: () => S.humanizeAmount() > 0 },
