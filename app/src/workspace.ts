@@ -1,8 +1,8 @@
 // Le preferenze personali del posto di lavoro e le regole pure che le toccano (Spec 006, "Persistence boundary"): cambio di profilo,
 // dove va il cursore quando la musica si ferma, lettura difensiva di ciò che è salvato. Nessun DOM e nessuno stato globale qui.
-import { LocalePref, normalizeLocalePref } from "./i18n";
+import { LocalePref, normalizeLocalePref, t } from "./i18n";
 import type { Author } from "./history/revisions";
-import { type Beat, type Show, type Track, beatTicks } from "./model";
+import { type Beat, type Group, type Show, type Track, beatTicks } from "./model";
 import type { Cursor } from "./state";
 
 export type Profile = "sidebar" | "horizontal";
@@ -17,6 +17,8 @@ export interface Prefs {
   scoreDark: boolean;
   /** Da che parte sta il pannello laterale. */
   side: "right" | "left";
+  /** Concede le strutture indipendenti: spento (di partenza), i comandi per attivarle e staccare tracce non ci sono. */
+  allowIndependent: boolean;
   /** Dopo aver scritto un tasto il cursore resta ("stay") o passa al movimento seguente ("next"). */
   entryStep: "stay" | "next";
   /** Le voci che non si stanno scrivendo si vedono sfumate in grigio; spento le mostra tutte uguali. */
@@ -39,7 +41,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  layout: "wide", uiScale: 1, scoreDark: false, side: "right", entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
+  layout: "wide", uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
 };
 
 const NAME_MAX = 1000;
@@ -87,7 +89,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     sidebarOpen: flag(r.sidebarOpen, d.sidebarOpen), sidebar: between(r.sidebar, 180, 600, d.sidebar), zoom: between(r.zoom, 50, 200, d.zoom),
     view: oneOf(r.view, ["track", "score"], d.view), theme: oneOf(r.theme, ["auto", "light", "dark"], d.theme),
     panel: oneOf(r.panel, ["none", "instrument", "keyboard", "roll"], d.panel), overview: between(r.overview, 80, 1000, d.overview), overviewOpen: flag(r.overviewOpen, d.overviewOpen),
-    layout: oneOf(r.layout, ["wide", "page"], d.layout), uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
+    layout: oneOf(r.layout, ["wide", "page"], d.layout), uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), allowIndependent: flag(r.allowIndependent, d.allowIndependent), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
     tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
@@ -268,3 +270,27 @@ export const scorePalette = (_theme: Prefs["theme"], _systemDark: boolean, score
 
 /** Il pannello laterale si affianca alla partitura; se alla partitura resterebbero meno di 520px, le sta sopra. */
 export const sideMode = (viewportWidth: number, sidebar: number): "dock" | "overlay" => (viewportWidth - sidebar < 520 ? "overlay" : "dock");
+
+export interface StructureRules { canEnable: boolean; canDetach: boolean; canReturn: boolean; editable: boolean }
+/**
+ * Che cosa si può fare con la struttura. L'impostazione personale concede di attivare e di staccare tracce;
+ * i gruppi già indipendenti restano sempre leggibili, modificabili e suonabili, e tornare alla struttura condivisa è sempre una scelta esplicita.
+ */
+export const structureCommands = (allow: boolean, song: { structure?: "shared" | "independent" }): StructureRules => {
+  const independent = song.structure === "independent";
+  return { canEnable: allow && !independent, canDetach: allow && independent, canReturn: independent, editable: true };
+};
+
+/**
+ * Tornare alla struttura condivisa: se i gruppi hanno già la stessa misura e la stessa lunghezza non cambia nulla,
+ * altrimenti si dice che cosa verrebbe trasformato. Niente si scarta mai: al più si ribattono le note o si aggiungono battute vuote.
+ */
+export const returnToShared = (groups: Group[]): { immediate: true } | { immediate: false; preview: string[] } => {
+  if (groups.length < 2) return { immediate: true };
+  const [first] = groups, total = Math.max(...groups.map(g => g.bars)), preview: string[] = [];
+  for (const g of groups) {
+    if (g.ts[0] !== first.ts[0] || g.ts[1] !== first.ts[1]) preview.push(t("structure.rebar").replace("{name}", g.id).replace("{from}", `${g.ts[0]}/${g.ts[1]}`).replace("{to}", `${first.ts[0]}/${first.ts[1]}`));
+    if (g.bars < total) preview.push(t("structure.pad").replace("{name}", g.id).replace("{n}", String(total - g.bars)).replace("{total}", String(total)));
+  }
+  return preview.length ? { immediate: false, preview } : { immediate: true };
+};

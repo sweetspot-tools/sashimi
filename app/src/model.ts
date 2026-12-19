@@ -98,7 +98,14 @@ export interface Song {
   opaque?: OpaqueBlock[];
   /** Commenti e discussioni: contenuto condiviso del documento, mai musica. Le esportazioni non li ricevono (`stripForExport`). */
   comments?: ThreadStore;
+  /** Come stanno le battute delle tracce: insieme ("shared", di partenza) o in gruppi indipendenti. Assente vuol dire insieme. */
+  structure?: "shared" | "independent";
+  /** I gruppi di tracce con battute proprie; arrivano con il nucleo (Spec 001). Assente: un solo gruppo condiviso. */
+  groups?: Group[];
 }
+
+/** Un gruppo di tracce con la propria impaginazione in battute. */
+export interface Group { id: string; ts: [number, number]; bars: number }
 
 export const beatTicks = (b: Beat) => {
   let t = (Q * 4) / b.d;

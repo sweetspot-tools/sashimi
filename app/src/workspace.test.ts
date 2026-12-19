@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt } from "./fixtures";
-import { DEFAULT_PREFS, RESERVED_KEYS, STRIP, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden, clampScale, fixedSystems, overviewPx, reindexTrack, resizeOverview, trackDropIndex, scorePalette, scoreZoom, sideMode, stepOverview, toggleOverview } from "./workspace";
+import { DEFAULT_PREFS, RESERVED_KEYS, STRIP, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden, clampScale, fixedSystems, overviewPx, reindexTrack, resizeOverview, trackDropIndex, scorePalette, scoreZoom, sideMode, stepOverview, structureCommands, returnToShared, toggleOverview } from "./workspace";
 
 describe("applyProfile", () => {
   it("changes only profile and sidebarOpen", () => {
@@ -57,7 +57,7 @@ describe("normalizePrefs", () => {
     expect(q).toEqual(DEFAULT_PREFS);
   });
   it("keeps what is valid, author and language included", () => {
-    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
+    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", allowIndependent: true, layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
     expect(normalizePrefs(raw)).toEqual(raw);
   });
   it("is stable: normalizing its own result changes nothing", () => {
@@ -478,5 +478,53 @@ describe("interface scale, dark score and side panel", () => {
     expect(p.scoreDark).toBe(false);
     expect(p.side).toBe("right");
     expect(normalizePrefs({ uiScale: 1.3, scoreDark: true, side: "left" })).toMatchObject({ uiScale: 1.3, scoreDark: true, side: "left" });
+  });
+});
+
+describe("independent structure rules", () => {
+  const g = (id: string, ts: [number, number], bars: number) => ({ id, ts, bars });
+  it("new compositions are shared and cannot detach with the setting off", () => {
+    expect(structureCommands(false, {})).toEqual({ canEnable: false, canDetach: false, canReturn: false, editable: true });
+  });
+  it("with the setting on a shared composition can enable, not yet detach or return", () => {
+    expect(structureCommands(true, {})).toEqual({ canEnable: true, canDetach: false, canReturn: false, editable: true });
+    expect(structureCommands(true, { structure: "shared" })).toEqual({ canEnable: true, canDetach: false, canReturn: false, editable: true });
+  });
+  it("with the setting on an independent composition can detach and return, not enable again", () => {
+    expect(structureCommands(true, { structure: "independent" })).toEqual({ canEnable: false, canDetach: true, canReturn: true, editable: true });
+  });
+  it("existing independent groups stay editable with the setting off", () => {
+    expect(structureCommands(false, { structure: "independent" })).toMatchObject({ editable: true, canDetach: false, canEnable: false, canReturn: true });
+  });
+  it("returning needs a preview when groups differ", () => {
+    expect(returnToShared([g("a", [4, 4], 8), g("b", [3, 4], 8)])).toMatchObject({ immediate: false });
+    expect(returnToShared([g("a", [4, 4], 8), g("b", [4, 4], 8)])).toEqual({ immediate: true });
+    expect(returnToShared([g("a", [4, 4], 8), g("b", [4, 4], 6)])).toMatchObject({ immediate: false });
+  });
+  it("a different note value under the same top number differs too", () => {
+    expect(returnToShared([g("a", [4, 4], 8), g("b", [4, 8], 8)])).toEqual({ immediate: false, preview: ["b: time signature 4/8 becomes 4/4, its notes are re-barred"] });
+  });
+  it("the shared length is the longest group, even when the first is shorter", () => {
+    expect(returnToShared([g("a", [4, 4], 6), g("b", [4, 4], 8)])).toEqual({ immediate: false, preview: ["a: 2 empty bars are added to reach 8"] });
+  });
+  it("one group or none returns at once", () => {
+    expect(returnToShared([])).toEqual({ immediate: true });
+    expect(returnToShared([g("a", [4, 4], 8)])).toEqual({ immediate: true });
+  });
+  it("the preview names each change and never drops material", () => {
+    const r = returnToShared([g("a", [4, 4], 8), g("b", [3, 4], 8), g("c", [4, 4], 6)]);
+    expect(r.immediate).toBe(false);
+    if (r.immediate) return;
+    expect(r.preview).toEqual([
+      "b: time signature 3/4 becomes 4/4, its notes are re-barred",
+      "c: 2 empty bars are added to reach 8",
+    ]);
+    expect(r.preview.join(" ")).not.toMatch(/remov|delet|drop|discard/i);
+  });
+  it("the setting is personal and off by default", () => {
+    expect(DEFAULT_PREFS.allowIndependent).toBe(false);
+    expect(normalizePrefs({ allowIndependent: true }).allowIndependent).toBe(true);
+    expect(normalizePrefs({ allowIndependent: "yes" }).allowIndependent).toBe(false);
+    expect(normalizePrefs({}).allowIndependent).toBe(false);
   });
 });

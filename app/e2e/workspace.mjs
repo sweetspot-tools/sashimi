@@ -246,6 +246,31 @@ try {
     if (r.min > 140 || r.spread > Math.ceil(dpr * 2) + 1) problems.push(`alta densità ${dpr}: stanghetta sfocata ${JSON.stringify(r)}`);
     await ctx.close();
   }
+  // struttura indipendente: con l'impostazione spenta niente da attivare o staccare, quella già indipendente resta e si può riunire
+  const rules = () => page.evaluate(() => { const { cmd, st } = window.sashimi; return { structure: st.song.structure ?? "shared", enable: !cmd("enableIndependent").off(), detach: !cmd("detachTrack").off(), back: !cmd("returnToShared").off() }; });
+  await page.evaluate(() => { window.sashimi.prefs.allowIndependent = false; delete window.sashimi.st.song.structure; });
+  const off = await rules();
+  if (off.enable || off.detach || off.back) problems.push(`struttura con impostazione spenta: ${JSON.stringify(off)}`);
+  await page.evaluate(() => { window.sashimi.prefs.allowIndependent = true; });
+  const on = await rules();
+  if (!on.enable || on.detach || on.back) problems.push(`struttura con impostazione accesa: ${JSON.stringify(on)}`);
+  await page.evaluate(() => window.sashimi.cmd("enableIndependent").run());
+  const enabled = await rules();
+  if (enabled.structure !== "independent" || enabled.enable || !enabled.detach || !enabled.back) problems.push(`struttura dopo l'attivazione: ${JSON.stringify(enabled)}`);
+  await page.evaluate(() => window.sashimi.cmd("undo").run());
+  if ((await rules()).structure !== "shared") problems.push("annullare non riporta la struttura condivisa");
+  await page.evaluate(() => window.sashimi.cmd("redo").run());
+  await page.evaluate(() => { window.sashimi.prefs.allowIndependent = false; });
+  const kept = await rules();
+  if (kept.structure !== "independent" || kept.detach || kept.enable || !kept.back) problems.push(`struttura già indipendente con impostazione spenta: ${JSON.stringify(kept)}`);
+  await page.evaluate(() => window.sashimi.cmd("returnToShared").run());
+  if ((await rules()).structure !== "shared") problems.push("tornare alla struttura condivisa non funziona");
+  // la casella nelle impostazioni
+  await page.evaluate(() => window.sashimi.cmd("settings").run());
+  await page.check("dialog [data-do=independent]");
+  if (!(await page.evaluate(() => window.sashimi.prefs.allowIndependent))) problems.push("la casella delle impostazioni non accende il consenso");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { window.sashimi.prefs.allowIndependent = false; });
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

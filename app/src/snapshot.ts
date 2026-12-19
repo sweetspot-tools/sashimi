@@ -79,8 +79,11 @@ export function snapshot(song: Song, prev: Song | null): Song {
   // un archivio senza thread vale quanto nessun archivio
   const live = song.comments?.threads.length ? song.comments : undefined;
   const comments = prev?.comments && same(prev.comments, live) ? prev.comments : live && copy(live);
-  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque && prev.comments === comments) return prev;
-  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}), ...(comments ? { comments } : {}) };
+  // la struttura (insieme o a gruppi) è del documento: cambiarla è una modifica che si annulla
+  const groups = prev?.groups && same(prev.groups, song.groups) ? prev.groups : song.groups && copy(song.groups);
+  const structure = song.structure;
+  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque && prev.comments === comments && prev.structure === structure && prev.groups === groups) return prev;
+  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}), ...(comments ? { comments } : {}), ...(structure ? { structure } : {}), ...(groups ? { groups } : {}) };
 }
 
 /** Brano modificabile da una fotografia. `now` dev'essere appena stato fotografato: se ne riusa ciò che coincide. */
@@ -98,6 +101,7 @@ export function restore(snap: Song, now: Song): Song {
   };
   return {
     title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw), ...(snap.opaque ? { opaque: copy(snap.opaque) } : {}), ...(snap.comments ? { comments: copy(snap.comments) } : {}),
+    ...(snap.structure ? { structure: snap.structure } : {}), ...(snap.groups ? { groups: copy(snap.groups) } : {}),
     tracks: snap.tracks.map(t => { const { bars, ...head } = t, n = { ...copy(head), bars: bars.map(b => thaw<Cell>(b)) } as Track; twin.set(n, t); return n; }),
   };
 }

@@ -45,7 +45,7 @@
 | Contextual indicators, status line beat | done | `indicators.ts:indicatorsAt`, drawn by `main.ts:drawCluster` at the focused bar; `status.ts:statusParts` (Task 13) |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
-| Independent structure, written/performance multitrack | not started | `Song.bars` is shared; `audio.ts:performance_` is the only expansion |
+| Independent structure, written/performance multitrack | partial | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); groups, written/performance views open (Tasks 18, 19); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
 | Automation lanes | not started | tempo lives in `Bar.tempo` only |
 | Print/PDF | not started | command `pdf` has `soon` in `commands.ts` |
 
@@ -383,7 +383,7 @@ export interface StructureRules { canEnable: boolean; canDetach: boolean; canRet
 export const structureCommands: (allow: boolean, song: { structure?: "shared" | "independent" }) => StructureRules;
 export const returnToShared: (groups: Group[]) => { immediate: true } | { immediate: false; preview: string[] };  // never drops material
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("new compositions are shared and cannot detach with the setting off", () => {
   expect(structureCommands(false, {})).toEqual({ canEnable: false, canDetach: false, canReturn: false, editable: true });
@@ -396,10 +396,11 @@ it("returning needs a preview when groups differ", () => {
   expect(returnToShared([g("a", [4, 4], 8), g("b", [4, 4], 8)])).toEqual({ immediate: true });
 });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `structureCommands` missing.
-- [ ] **Step 3: Implement** the rules; commands use `off:`; the preference is a checkbox in the application settings; enabling does not detach anything.
-- [ ] **Step 4: Run test to verify it passes**.
-- [ ] **Step 5: Commit** `feat: personal setting gating independent structures`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `structureCommands` missing.
+- [x] **Step 3: Implement** the rules; commands use `off:`; the preference is a checkbox in the application settings; enabling does not detach anything.
+- [x] **Step 4: Run test to verify it passes**.
+- [x] **Step 5: Commit** `feat: personal setting gating independent structures`
+vitest 1521/1521, tsc clean, vite build, 7 e2e ok, mutation checks killed (1 equivalent)
 
 ### Task 18: Performance multitrack, read-only with Edit at written position
 **Files:** Create `app/src/performance.ts`, `app/src/performance.test.ts`; Modify `app/src/audio.ts:performance_` (add `pass: number` to `Occurrence`), `app/src/main.ts` (view toggle `viewPerformance`), `app/src/commands.ts`, `app/src/view.ts` (read-only guard)

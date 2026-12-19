@@ -43,6 +43,7 @@ export function parseScore(text: string): Song {
   if (!Array.isArray(v.bars)) throw new Error(`${BAD}: mancano le battute.`);
   if (!Array.isArray(v.tracks)) throw new Error(`${BAD}: mancano le tracce.`);
   if (v.comments !== undefined) { const why = checkThreads(v.comments); if (why) throw new Error(`${BAD}: i commenti non sono validi, ${why}.`); }
+  if (v.structure !== undefined && v.structure !== "shared" && v.structure !== "independent") throw new Error(`${BAD}: la struttura non è né condivisa né indipendente.`);
   v.bars.forEach((b, i) => {
     if (!isObj(b) || !Array.isArray(b.ts) || b.ts.length !== 2 || !b.ts.every(n => typeof n === "number")) throw new Error(`${BAD}: la battuta ${i + 1} non ha un tempo valido.`);
   });

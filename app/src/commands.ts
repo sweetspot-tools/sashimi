@@ -2,10 +2,11 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
-import { afterStop, applyProfile, bindKey, beatAt, clampScale, effectiveKey, propertiesTab, reindexTrack, setShow, supportsOf } from "./workspace";
+import { afterStop, applyProfile, bindKey, beatAt, clampScale, effectiveKey, propertiesTab, reindexTrack, returnToShared as returnPlan, setShow, structureCommands, supportsOf } from "./workspace";
+import { t } from "./i18n";
 import { applyUiScale } from "./uiscale";
 import { nearby } from "./nearby";
-import { form, openSearch, showShortcuts } from "./dialogs";
+import { confirmDialog, form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
 import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
@@ -232,7 +233,16 @@ add("Esperimenti",
   { id: "exp-consolidate", label: "Consolida l'alternativa attiva", run: X.consolidateActive, off: () => !X.groupHere() || X.groupHere()!.active === "original", words: "esperimento promuovi originale chiudi gruppo" },
   { id: "exp-originals", label: "Tutti gli Originali", run: () => void X.allOriginals(), off: () => player.playing || !ex.exp.groups.some(g => g.active !== "original"), words: "esperimento torna originale tutte" },
 );
+const structure = () => structureCommands(prefs.allowIndependent, st.song);
+const backToShared = () => S.edit(t("structure.returnTitle"), () => { delete st.song.structure; });
 add("Traccia",
+  { id: "enableIndependent", label: "Attiva la struttura indipendente", desc: "Le tracce potranno avere misure e battute proprie. Non stacca nulla da sola", words: "gruppi battute misure indipendenti struttura", off: () => !structure().canEnable, run: () => { S.edit(t("structure.enabled"), () => { st.song.structure = "independent"; }); st.hint = t("structure.enabled"); } },
+  { id: "detachTrack", label: "Stacca la traccia dal gruppo", desc: "La traccia attiva avrà battute proprie", words: "gruppo indipendente staccare battute misure", off: () => !structure().canDetach, run: () => { st.hint = t("structure.detachSoon"); S.refresh(); } },
+  { id: "returnToShared", label: "Torna alla struttura condivisa", desc: "Mostra prima che cosa cambierebbe: niente si perde", words: "gruppi indipendenti condivisa unire", off: () => !structure().canReturn, run: () => {
+    const plan = returnPlan(st.song.groups ?? []);
+    if (plan.immediate) backToShared();
+    else confirmDialog(t("structure.returnTitle"), plan.preview.join("; "), t("structure.returnOk"), backToShared);
+  } },
   { id: "newTrack", label: "Aggiungi traccia…", run: () => trackDialog(null) },
   { id: "trackSettings", label: "Strumento e corde…", key: "Ctrl+Shift+t", run: () => trackDialog(st.cur.track), words: "impostazioni traccia accordatura numero corde strumento" },
   { id: "delTrack", label: "Elimina traccia", off: () => st.song.tracks.length < 2, run: () => S.edit("Elimina traccia", () => { st.song.tracks.splice(st.cur.track, 1); st.cur.beat = 0; st.anchor = null; }) },
