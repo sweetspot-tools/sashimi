@@ -53,6 +53,8 @@ export const st = {
   clipboard: null as Payload | null,
   hint: "", // avviso nella riga di stato, fino alla prossima azione
   play: null as { bar: number; tick: number } | null,
+  /** Quante battute fisse per sistema; 0 è automatico. Temporaneo: non si salva e si azzera quando si apre un altro documento. */
+  perSystem: 0,
 };
 
 let listener: (docChanged: boolean) => void = () => { }, sound: (() => void) | null = null;

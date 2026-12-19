@@ -227,3 +227,22 @@ export function reindexTrack(i: number, from: number, to: number): number {
   if (from > i && to <= i) return i + 1;
   return i;
 }
+
+/**
+ * Le battute di ogni sistema quando se ne fissa il numero (Spec 006: "temporarily fix the number of measures per system").
+ * Estremi compresi; ogni battuta sta in un solo sistema. Un gruppo di finali (battute di fila con `ending`) non si divide:
+ * il sistema cresce fino a contenerlo. Zero, un numero negativo o non finito lasciano l'impaginazione automatica: un solo intervallo.
+ */
+export function fixedSystems(bars: { repeatStart?: boolean; repeatEnd?: number; ending?: number[] }[], perSystem: number): [number, number][] {
+  const n = bars.length, per = Math.floor(perSystem);
+  if (!n) return [];
+  if (!Number.isFinite(per) || per < 1) return [[0, n - 1]];
+  const ends = (i: number) => !!bars[i].ending?.length, out: [number, number][] = [];
+  for (let from = 0; from < n; ) {
+    let to = Math.min(from + per - 1, n - 1);
+    while (to + 1 < n && ends(to) && ends(to + 1)) to++;
+    out.push([from, to]);
+    from = to + 1;
+  }
+  return out;
+}

@@ -19,6 +19,7 @@ export class ScoreView {
   private head = new Ink();
   private headKey = "";
   private wide = false;
+  private perSystem = 0;
   /** Spazio sopra il primo sistema: in pagina ci sta il titolo. */
   private get headH() { return this.wide ? 14 : 96; }
   private marks = new WeakMap<Cols, { from: number; list: Strip[]; ink: Ink; hots: Hot[] }>();
@@ -47,11 +48,11 @@ export class ScoreView {
   }
 
   /** Nuovo contenuto, larghezza, ingrandimento o impaginazione (`wide`: senza foglio, a tutto spazio). */
-  update(song: Song, ids: number[], width: number, z: number, wide: boolean) {
-    const anchor = this.ready && (width !== this.width || z !== this.z || wide !== this.wide) ? this.topBar() : null;
-    this.wide = wide;
+  update(song: Song, ids: number[], width: number, z: number, wide: boolean, perSystem = 0) {
+    const anchor = this.ready && (width !== this.width || z !== this.z || wide !== this.wide || perSystem !== this.perSystem) ? this.topBar() : null;
+    this.wide = wide; this.perSystem = perSystem;
     this.song = song; this.ids = ids; this.width = width; this.z = z; this.ready = true; this.hover = null;
-    this.systems = breakSystems(song, ids, width).map(({ from, cols }) => ({ from, cols, top: 0, height: 0, strips: null, tops: [] }));
+    this.systems = breakSystems(song, ids, width, perSystem).map(({ from, cols }) => ({ from, cols, top: 0, height: 0, strips: null, tops: [] }));
     for (const s of this.systems) this.measure(s);
     this.place();
     if (anchor) this.scrollTo(this.yOf(anchor.bar) * z + anchor.off);

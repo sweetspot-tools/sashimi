@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt } from "./fixtures";
-import { DEFAULT_PREFS, RESERVED_KEYS, STRIP, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden, overviewPx, reindexTrack, resizeOverview, trackDropIndex, stepOverview, toggleOverview } from "./workspace";
+import { DEFAULT_PREFS, RESERVED_KEYS, STRIP, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden, fixedSystems, overviewPx, reindexTrack, resizeOverview, trackDropIndex, stepOverview, toggleOverview } from "./workspace";
 
 describe("applyProfile", () => {
   it("changes only profile and sidebarOpen", () => {
@@ -386,5 +386,52 @@ describe("track reordering", () => {
     expect(reindexTrack(4, 1, 3)).toBe(4);
     expect(reindexTrack(4, 3, 1)).toBe(4);
     expect(reindexTrack(0, 3, 1)).toBe(0);
+  });
+});
+
+describe("fixedSystems", () => {
+  type B = { repeatStart?: boolean; repeatEnd?: number; ending?: number[] };
+  const bars = (n: number): B[] => Array.from({ length: n }, () => ({}));
+  it("covers every bar once", () => {
+    expect(fixedSystems(bars(10), 4)).toEqual([[0, 3], [4, 7], [8, 9]]);
+    expect(fixedSystems(bars(8), 4)).toEqual([[0, 3], [4, 7]]);
+    expect(fixedSystems(bars(1), 4)).toEqual([[0, 0]]);
+  });
+  it("does not split an ending bracket from its repeat", () => {
+    const b = bars(8); b[2].repeatEnd = 2; b[3].ending = [1]; b[4].ending = [2];
+    const r = fixedSystems(b, 3);
+    expect(r.every(([a]) => !(a > 3 && a <= 4))).toBe(true);
+    expect(r).toEqual([[0, 2], [3, 5], [6, 7]]);
+  });
+  it("a system grows to take the whole ending group", () => {
+    const b = bars(8); b[2].ending = [1]; b[3].ending = [2]; b[4].ending = [3];
+    expect(fixedSystems(b, 3)).toEqual([[0, 4], [5, 7]]);
+    expect(fixedSystems(b, 1)).toEqual([[0, 0], [1, 1], [2, 4], [5, 5], [6, 6], [7, 7]]);
+  });
+  it("an ending group at the very end closes the last system", () => {
+    const b = bars(6); b[4].ending = [1]; b[5].ending = [2];
+    expect(fixedSystems(b, 5)).toEqual([[0, 5]]);
+  });
+  it("bars with an empty list of endings are plain bars", () => {
+    const b = bars(4); b[1].ending = []; b[2].ending = [];
+    expect(fixedSystems(b, 2)).toEqual([[0, 1], [2, 3]]);
+  });
+  it("two separate ending groups do not merge", () => {
+    const b = bars(10); b[1].ending = [1]; b[2].ending = [2]; b[6].ending = [1]; b[7].ending = [2];
+    expect(fixedSystems(b, 2)).toEqual([[0, 2], [3, 4], [5, 7], [8, 9]]);
+  });
+  it("0, undefined, negative and non-finite mean automatic", () => {
+    expect(fixedSystems(bars(5), 0)).toEqual([[0, 4]]);
+    expect(fixedSystems(bars(5), -3)).toEqual([[0, 4]]);
+    expect(fixedSystems(bars(5), Number.NaN)).toEqual([[0, 4]]);
+    expect(fixedSystems(bars(5), Infinity)).toEqual([[0, 4]]);
+  });
+  it("a fraction counts as its whole part, and under one is automatic", () => {
+    expect(fixedSystems(bars(5), 2.9)).toEqual([[0, 1], [2, 3], [4, 4]]);
+    expect(fixedSystems(bars(5), 0.5)).toEqual([[0, 4]]);
+  });
+  it("no bars, no systems", () => {
+    expect(fixedSystems([], 4)).toEqual([]);
+    expect(fixedSystems([], 0)).toEqual([]);
   });
 });

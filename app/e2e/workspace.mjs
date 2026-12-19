@@ -171,6 +171,28 @@ try {
   await page.evaluate(async () => { window.sashimi.player.playing = true; window.sashimi.view.draw(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
   if (await page.evaluate(() => window.sashimi.cluster().length)) problems.push("il gruppetto non sparisce mentre suona");
   await page.evaluate(() => { window.sashimi.player.playing = false; window.sashimi.view.draw(); });
+
+  // battute per sistema: con 4 fisse i sistemi sono ceil(battute/4) e ogni sistema comincia ogni 4 battute; automatico riporta l'impaginazione da sé
+  await page.evaluate(() => { const { st, S, view } = window.sashimi; for (const b of st.song.bars) { delete b.ending; delete b.repeatStart; delete b.repeatEnd; } S.refresh(true); });
+  const layout = () => page.evaluate(() => { const { st, view } = window.sashimi; return { n: st.song.bars.length, starts: view.systems.map(s => s.from), per: st.perSystem }; });
+  const auto = await layout();
+  await page.evaluate(() => window.sashimi.cmd("perSystem4").run());
+  const four = await layout();
+  if (four.per !== 4 || four.starts.length !== Math.ceil(four.n / 4) || four.starts.some((f, i) => f !== i * 4)) problems.push(`4 battute per sistema: ${JSON.stringify(four)}`);
+  if (!(await page.evaluate(() => window.sashimi.cmd("perSystem4").on()))) problems.push("il comando 4 battute per sistema non risulta attivo");
+  await page.evaluate(() => window.sashimi.cmd("perSystem2").run());
+  const two = await layout();
+  if (two.starts.length !== Math.ceil(two.n / 2)) problems.push(`2 battute per sistema: ${JSON.stringify(two)}`);
+  await page.evaluate(() => window.sashimi.cmd("perSystemAuto").run());
+  if (JSON.stringify((await layout()).starts) !== JSON.stringify(auto.starts)) problems.push("automatico non riporta l'impaginazione di prima");
+  // è temporaneo: non si salva nelle preferenze
+  await page.evaluate(() => window.sashimi.cmd("perSystem3").run());
+  if (await page.evaluate(() => JSON.stringify(window.sashimi.prefs).includes("perSystem"))) problems.push("perSystem finisce nelle preferenze");
+  await page.evaluate(() => window.sashimi.cmd("perSystemAuto").run());
+  await page.evaluate(() => { const { st, S } = window.sashimi; st.song.bars[5].ending = [1]; st.song.bars[6].ending = [2]; S.refresh(true); window.sashimi.cmd("perSystem3").run(); });
+  const withEnding = await layout();
+  if (withEnding.starts.includes(6) || !withEnding.starts.includes(7)) problems.push(`un finale è stato diviso dal suo gruppo: ${JSON.stringify(withEnding.starts)}`);
+  await page.evaluate(() => { const { st, S } = window.sashimi; delete st.song.bars[5].ending; delete st.song.bars[6].ending; window.sashimi.cmd("perSystemAuto").run(); });
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

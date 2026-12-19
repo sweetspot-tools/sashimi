@@ -40,7 +40,7 @@ export function load(o: Opened, keep?: HistoryIo) {
   if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
   ensureIds(o.song);
   if (o.opaque?.length) o.song.opaque = o.opaque;
-  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
+  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, perSystem: 0, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.resetExperiments();
   S.refresh(true);

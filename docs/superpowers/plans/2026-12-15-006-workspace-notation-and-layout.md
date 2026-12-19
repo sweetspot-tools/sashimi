@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | Profiles over one command system | done, `applyProfile` pinned by tests and `e2e/workspace.mjs` | `main.ts:drawTopPalette`, `drawSidebar`; commands `profSide`/`profTop` in `commands.ts` |
 | Active track / Full score, notation/tab display | done, display is personal (`prefs.trackShow`) | `prefs.view`; `commands.ts:showAs` writes `Track.show` (a document field, spec says personal) |
-| Continuous score, reflow, zoom, stable focus | done except fixed bars per system | `view.ts:update` (keeps `topBar()` on resize), `render.ts:breakSystems`, `zoomIn/zoomOut` |
+| Continuous score, reflow, zoom, stable focus | done | `view.ts:update` (keeps `topBar()` on resize), `render.ts:breakSystems`, `zoomIn/zoomOut`, fixed bars per system (`workspace.ts:fixedSystems`, commands `perSystem*`) |
 | Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
 | Toolbar customization, command search | done | `customize.ts`, `dialogs.ts:openSearch` (icon, name, optional `desc`, group), `applyKeys`/`rebindKey` in `commands.ts`, rebinding in `showShortcuts`, tab order and hide in customize mode |
 | Sidebar tabs | done | `main.ts:drawSidebar` uses `visibleTabs`, `sidebarTab`, `hintTabs`; Track tab (`trackpane.ts`), Composition, Review; `showProperties`; `e2e/workspace.mjs` |
@@ -334,7 +334,7 @@ it("never more than three; extras are folded into an overflow entry", () => {
 ```ts
 export const fixedSystems: (bars: { repeatStart?: boolean; repeatEnd?: number; ending?: number[] }[], perSystem: number) => [number, number][];  // inclusive ranges covering every bar once
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("covers every bar once", () => expect(fixedSystems(bars(10), 4)).toEqual([[0, 3], [4, 7], [8, 9]]));
 it("does not split an ending bracket from its repeat", () => {
@@ -344,10 +344,11 @@ it("does not split an ending bracket from its repeat", () => {
 });
 it("perSystem of 0 or undefined means automatic", () => expect(fixedSystems(bars(5), 0)).toEqual([[0, 4]]));
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `fixedSystems` missing.
-- [ ] **Step 3: Implement `fixedSystems`** (a system may grow by the length of an ending group rather than split it); `breakSystems` uses it when `perSystem > 0`; commands "Battute per sistema: automatico, 2, 3, 4, 6, 8", temporary (reset on closing the tab).
-- [ ] **Step 4: Run test to verify it passes**; Playwright: set 4 per system, assert system count equals `ceil(bars/4)` on a score without endings.
-- [ ] **Step 5: Commit** `feat: temporary fixed measures per system`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `fixedSystems` missing.
+- [x] **Step 3: Implement `fixedSystems`** (a system may grow by the length of an ending group rather than split it); `breakSystems` uses it when `perSystem > 0`; commands "Battute per sistema: automatico, 2, 3, 4, 6, 8", temporary (reset on closing the tab).
+- [x] **Step 4: Run test to verify it passes**; Playwright: set 4 per system, assert system count equals `ceil(bars/4)` on a score without endings.
+- [x] **Step 5: Commit** `feat: temporary fixed measures per system`
+**Evidence (Task 15):** workspace.test.ts RED (`fixedSystems` missing), then green with 9 cases. Mutation checks: 11 mutants over `fixedSystems`, all killed after 1 added test. vitest 1485/1485, tsc clean, vite build ok, seven e2e ok. e2e workspace.mjs: 4 per system gives ceil(bars/4) systems starting every 4 bars, 2 per system, automatic restores the layout, the setting is not stored in prefs, an ending pair is never split.
 
 ### Task 16: Interface scale, dark score option, side panel placement
 **Files:** Modify `app/src/workspace.ts`, `app/src/state.ts`, `app/src/style.css` (`:root { font-size: calc(13px * var(--ui)); }` and sizes in `rem`/`em`), `app/src/view.ts` (score paper from `scorePalette`), `app/src/commands.ts` (`uiScaleUp/Down/Reset`, `scoreDark`, `sideLeft`), `app/src/main.ts:layoutChrome`; Test `app/src/workspace.test.ts`

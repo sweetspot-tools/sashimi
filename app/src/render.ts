@@ -1,5 +1,6 @@
 import { DIM_LINE, DIM_TEXT, Ink, LineName, TextName } from "./ink";
 import { Bar, Beat, Show, Song, Track, barTicks, beatTicks, pitchName, voiceTicks, Q } from "./model";
+import { fixedSystems } from "./workspace";
 
 // Glifi SMuFL del font Bravura
 export const G = {
@@ -443,20 +444,23 @@ export const display = { of: (t: Track): Show => t.show };
 const trackKey = (t: Track) => `${t.kind}|${t.clef}|${display.of(t)}|${t.capo}|${t.strings}|${t.color}|${t.name}`;
 
 /** Va a capo e dispone le battute: costa poco, il disegno dei righi è a parte. */
-export function breakSystems(song: Song, ids: number[], width: number): { from: number; cols: Cols }[] {
+/** `perSystem` > 0 fissa quante battute stanno in un sistema (`workspace.ts:fixedSystems`); 0 lascia andare a capo da sé. */
+export function breakSystems(song: Song, ids: number[], width: number, perSystem = 0): { from: number; cols: Cols }[] {
   if (metricsByKey.size > 40000) metricsByKey.clear();
   if (colsByKey.size > 4000) colsByKey.clear();
   generation++;
   const multi = ids.length > 1, L = left(multi), out: { from: number; cols: Cols }[] = [], N = song.bars.length;
+  const systemEnd = new Map<number, number>(perSystem > 0 ? fixedSystems(song.bars, perSystem) : []), fixedLayout = systemEnd.size > 0;
   const firstOf = new Map<string, number>();
   song.bars.forEach((b, i) => { if (b.link && !firstOf.has(b.link)) firstOf.set(b.link, i); });
   const tracksKey = ids.map(i => { const t = song.tracks[i]; return `${t.clef === "P"}${t.capo}/${t.strings}`; }).join(";");
   for (let m = 0; m < N; ) {
     const key = song.bars[m].key, head = 43 + Math.abs(key) * 8 + (m === 0 ? 20 : 0), ms: Metrics[] = [], leads: number[] = [];
     let used = head;
-    while (m + ms.length < N) {
+    const lastBar = fixedLayout ? systemEnd.get(m) ?? N - 1 : N - 1;
+    while (m + ms.length <= lastBar) {
       const mt = metrics(song, ids, tracksKey, m + ms.length), lead = mt.lead + (ms.length ? mt.keyLead : 0), natural = lead + mt.sum + 4;
-      if (ms.length && used + natural > width - L - R) break;
+      if (ms.length && !fixedLayout && used + natural > width - L - R) break;
       ms.push(mt); leads.push(lead); used += natural;
     }
     const last = m + ms.length >= N, prev = song.bars[m - 1], bars = song.bars.slice(m, m + ms.length);

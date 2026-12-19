@@ -280,6 +280,12 @@ add("Visualizza",
 const tickAt = () => S.voice().slice(0, st.cur.beat).reduce((a, b) => a + (80640 / b.d) * (b.dots === 1 ? 1.5 : b.dots === 2 ? 1.75 : 1) * (b.tup ? b.tup[1] / b.tup[0] : 1), 0);
 const flag = (k: "metronome" | "countIn") => () => { player[k] = !player[k]; S.refresh(); };
 const beatAtTick = (bar: number, tick: number) => beatAt(st.song.tracks[st.cur.track]?.bars[bar]?.[st.cur.voice] ?? [], tick);
+const SYSTEM_SIZES = [0, 2, 3, 4, 6, 8];
+add("Visualizza", ...SYSTEM_SIZES.map(n => ({
+  id: n ? `perSystem${n}` : "perSystemAuto", label: n ? `Battute per sistema: ${n}` : "Battute per sistema: automatico",
+  desc: n ? `Mette sempre ${n} battute in ogni sistema, finché non torni all'automatico` : "Le battute vanno a capo da sole, secondo la larghezza",
+  words: "sistema riga a capo battute impaginazione fisso", on: () => st.perSystem === n, run: () => { st.perSystem = n; S.refresh(true); },
+})));
 add("Visualizza",
   { id: "showProperties", label: "Mostra proprietà della selezione", desc: "Apre la scheda della barra laterale che riguarda il punto in cui sei", words: "pannello laterale scheda tempo commento errore traccia", run: () => {
       prefs.tab = propertiesTab(nearby(st.song, st.cur, st.file?.issues ?? []));

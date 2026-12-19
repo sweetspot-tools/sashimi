@@ -265,7 +265,7 @@ function drawScore() {
   app.dataset.layout = prefs.layout;
   const w = Math.max(420, wide ? scroller.clientWidth / z : Math.min(prefs.view === "score" ? 1500 : 1180, (scroller.clientWidth - 48) / z));
   voiceFocus.v = prefs.dimVoices ? st.cur.voice : null;
-  view.update(S.snap, list.length ? list : [st.cur.track], Math.floor(w / 8) * 8, z, wide); // a passi: trascinando la barra non si reimpagina a ogni pixel
+  view.update(S.snap, list.length ? list : [st.cur.track], Math.floor(w / 8) * 8, z, wide, st.perSystem); // a passi: trascinando la barra non si reimpagina a ogni pixel
 }
 const TAB = 11;
 const boxBottom = (b: Box) => (b.tabTop !== null ? b.tabTop + (st.song.tracks[b.track].strings.length - 1) * TAB : b.staffTop! + 32);
