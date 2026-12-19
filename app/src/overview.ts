@@ -4,7 +4,7 @@ import { h } from "./dialogs";
 import { TRACK, lucide } from "./icons";
 import { hue, sections } from "./sections";
 import { instrumentOf } from "./track";
-import { type Lane, alignLanes, anchorXs, laneSpan, laneWidth } from "./lanes";
+import { type Lane, alignLanes, anchorXs, laneSpan, laneWidth, spanOnLane } from "./lanes";
 import { t } from "./i18n";
 import { laneSummary, segmentText, tempoSegments } from "./automation";
 
@@ -35,21 +35,35 @@ const QUARTER = CELL / 4;
  * La mappa a corsie (prototipo): un gruppo, una corsia, con le sue stanghette. Le corsie si allineano ai punti di sincronia e solo lì:
  * le battute non portano numero, per non far credere che due gruppi abbiano la stessa battuta. Chiusa, una corsia mostra solo la sua estensione.
  */
-export function lanesHtml(song: Song, lanes: Lane[], groups: Group[], anchors: SyncAnchor[]): string {
+export function lanesHtml(song: Song, lanes: Lane[], groups: Group[], anchors: SyncAnchor[], lanesOpen: string[] = []): string {
   const width = Math.ceil(laneWidth(lanes) * QUARTER), px = (q: number) => Math.round(q * QUARTER * 100) / 100;
+  // Sezioni e tempo stanno sulle battute condivise del brano: ogni corsia le legge con la propria indicazione di battuta, come il riempimento delle celle,
+  // e le mette dove cadono le sue battute. Nessun numero di battuta, perché le corsie non dicono di avere la stessa battuta.
+  const named = sections(song).filter(x => x.name).map(x => ({ from: x.from, to: x.to, name: x.name!, hue: hue(x), nth: x.nth, count: x.count }));
+  const segs = tempoSegments(song.bars), tempoOpen = lanesOpen.includes("tempo");
+  const aux = (cls: string, inner: string) => (inner ? `<div class="ovlaneaux ${cls}">${inner}</div>` : "");
+  const tools = tempoToggle(segs, tempoOpen);
   const body = lanes.map(l => {
     const g = groups.find(x => x.id === l.group)!, span = laneSpan(l), name = `${g.id} · ${g.ts[0]}/${g.ts[1]} · ${g.bars}`;
     const head = `<button type="button" class="ovlanehead" data-lane="${h(l.group)}" aria-expanded="${!l.collapsed}" title="${h(name)}"><span aria-hidden="true">${l.collapsed ? "▸" : "▾"}</span> ${h(name)}</button>`;
+    const chips = aux("ovlanesec", spanOnLane(l, named).map(x => `<span class="ovlsec" style="--h:${x.hue};left:${px(x.x0)}px;width:${px(x.x1 - x.x0)}px" title="${h(x.name)}${x.count > 1 ? ` ${x.nth}/${x.count}` : ""}">${h(x.name)}</span>`).join(""));
+    const steps = !tempoOpen ? "" : aux("ovlanetempo", spanOnLane(l, segs.map(s => ({ ...s, from: s.fromBar, to: s.toBar }))).map(x => `<button type="button" class="ovtempo" data-tempo="${x.fromBar}" style="left:${px(x.x0)}px;width:${px(x.x1 - x.x0)}px" title="${h(`${t("lane.tempo")}: ${segmentText(x)}`)}">${h(segmentText(x))}</button>`).join(""));
     const rows = l.collapsed
       ? `<div class="ovlanerow"><span class="ovsum" style="left:${px(span.x0)}px;width:${px(span.x1 - span.x0)}px"></span></div>`
-      : (l.tracks.length ? l.tracks : [-1]).map(ti => {
+      : chips + steps + (l.tracks.length ? l.tracks : [-1]).map(ti => {
         const tr = song.tracks[ti];
         return `<div class="ovlanerow"${tr ? ` style="--c:${h(tr.color)}"` : ""}>${tr ? `<span class="ovlabel">${h(tr.name)}</span>` : ""}${l.cells.map(c => `<i class="ovc${tr?.bars[c.from] && hasNotes(tr.bars[c.from]) ? " full" : ""}" style="left:${px(c.x0)}px;width:${px(c.x1 - c.x0) - 2}px"></i>`).join("")}</div>`;
       }).join("");
     return `<section class="ovlane" data-group="${h(l.group)}">${head}${rows}</section>`;
   }).join("");
   const marks = anchorXs(groups, anchors).map(x => `<i class="ovanchor" style="left:${px(x)}px"></i>`).join("");
-  return `<div id="ovlanes" style="width:${width}px">${marks}${body}</div>`;
+  return `<div id="ovlanes" style="width:${width}px">${marks}${tools}${body}</div>`;
+}
+
+/** Il titolo della corsia del tempo: la apre o la chiude. Chiusa porta il riassunto accanto al nome. */
+function tempoToggle(segs: ReturnType<typeof tempoSegments>, open: boolean): string {
+  const name = t("lane.tempo"), label = open ? t("lane.close") : t("lane.open");
+  return `<div class="ovlanetools"><button type="button" class="ovlt" data-tlane="tempo" aria-expanded="${open}" title="${h(label)}" aria-label="${h(`${name}: ${label}`)}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${h(name)}</button>${open ? "" : `<span class="ovlsum">${h(laneSummary(segs))}</span>`}</div>`;
 }
 
 /**
@@ -69,7 +83,7 @@ export function resetOverview() { frame = ""; drawn = []; now = loopKey = ""; }
 export function drawOverview(root: HTMLElement, song: Song, startOf: (bar: number) => string, onRebuild: () => void, collapsed: string[] = [], lanesOpen: string[] = []) {
   if (song.groups?.length) {
     // con gruppi indipendenti la mappa si dispone a corsie
-    const lanes = alignLanes(song.groups, song.anchors ?? []).map(l => ({ ...l, collapsed: collapsed.includes(l.group) })), html = lanesHtml(song, lanes, song.groups, song.anchors ?? []);
+    const lanes = alignLanes(song.groups, song.anchors ?? []).map(l => ({ ...l, collapsed: collapsed.includes(l.group) })), html = lanesHtml(song, lanes, song.groups, song.anchors ?? [], lanesOpen);
     if (frame !== html) { frame = html; drawn = []; now = loopKey = ""; root.innerHTML = html; onRebuild(); }
     return;
   }

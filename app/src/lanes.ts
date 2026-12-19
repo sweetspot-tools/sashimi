@@ -52,3 +52,13 @@ export const withCollapsed = (lanes: Lane[], collapsed: string[]): Lane[] => lan
 export const laneSpan = (lane: Lane): { x0: number; x1: number } => (lane.cells.length ? { x0: lane.cells[0].x0, x1: lane.cells[lane.cells.length - 1].x1 } : { x0: 0, x1: 0 });
 /** La larghezza che serve a tutte le corsie. */
 export const laneWidth = (lanes: Lane[]): number => Math.max(0, ...lanes.map(l => laneSpan(l).x1));
+
+/** Dove cadono sulla corsia i tratti dati (da battuta a battuta, estremi compresi): dal inizio della prima battuta alla fine dell'ultima che la corsia ha. */
+export function spanOnLane<T extends { from: number; to: number }>(lane: Lane, items: readonly T[]): (T & { x0: number; x1: number })[] {
+  const out: (T & { x0: number; x1: number })[] = [];
+  for (const it of items) {
+    const cells = lane.cells.filter(c => c.from >= it.from && c.from <= it.to);
+    if (cells.length) out.push({ ...it, x0: cells[0].x0, x1: cells[cells.length - 1].x1 });
+  }
+  return out;
+}

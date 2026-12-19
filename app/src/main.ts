@@ -14,7 +14,7 @@ import { ex } from "./experiments/store";
 import { trackPaneHtml } from "./trackpane";
 import { outputLabel, statusKinds } from "./status";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
-import { performanceRows, performanceSong } from "./performance";
+import { type PerfCell, cellAt, performanceRows, performanceSong, stepCell } from "./performance";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
 import { confirmDialog, form, h, message, setSearchIcon } from "./dialogs";
 import { MAX_BPM, MIN_BPM, setTempo, tempoSegments, toggleOpen } from "./automation";
@@ -280,7 +280,11 @@ const boxBottom = (b: Box) => (b.tabTop !== null ? b.tabTop + (st.song.tracks[b.
 let lastScroll = "";
 const here = (c: { track: number; bar: number } = st.cur) => `${c.track}:${c.bar}:${prefs.view}:${prefs.zoom}`;
 function drawCursor(follow = true) {
-  if (follow && here() !== lastScroll && !player.playing) { lastScroll = here(); view.reveal(st.cur.track, st.cur.bar); }
+  if (st.mode === "performance") {
+    // qui le battute sono quelle suonate: si segue la cella scelta, non la battuta scritta del cursore
+    const k = `perf:${st.perfCell}:${prefs.view}:${prefs.zoom}`;
+    if (follow && st.perfCell !== null && k !== lastScroll && !player.playing) { lastScroll = k; view.reveal(ids()[0] ?? st.cur.track, st.perfCell); }
+  } else if (follow && here() !== lastScroll && !player.playing) { lastScroll = here(); view.reveal(st.cur.track, st.cur.bar); }
   view.draw();
 }
 /** Movimento sotto il cursore, in coordinate della pagina. */
@@ -362,12 +366,16 @@ view.over = c => {
 };
 let playBar = -1, playSecs = 0, playX: number | null = null;
 /** La riproduzione avanza di attacco in attacco: tra uno e l'altro non si ridisegna nulla. */
+let rowsOf: { snap: unknown; rows: PerfCell[] } | null = null;
+/** Le battute suonate del brano com'è adesso; si ricalcolano solo quando il brano cambia. */
+const playedRows = (): PerfCell[] => (rowsOf?.snap === S.snap ? rowsOf.rows : (rowsOf = { snap: S.snap, rows: performanceRows(S.snap) }).rows);
 function drawPlayhead() {
-  const p = st.play, on = p && view.onset(p.bar, p.tick), x = on ? on.x : null;
+  // nel multitraccia di esecuzione la riga ha una cella per battuta suonata: la testina sta nella cella del secondo che suona, non nella battuta scritta
+  const w = st.play, p = w && st.mode === "performance" ? { bar: Math.max(0, cellAt(playedRows(), playSecs)), tick: w.tick } : w, on = p && view.onset(p.bar, p.tick), x = on ? on.x : null;
   if (on) followPanel(on.tick);
   if (x === playX && (!p || p.bar === playBar)) return;
   playX = x;
-  playOverview($("overview"), p ? p.bar : null);
+  playOverview($("overview"), w ? w.bar : null);
   if (p && p.bar !== playBar) { playBar = p.bar; view.reveal(view.span(p.bar) ? view.span(p.bar)![0].track : st.cur.track, p.bar); }
   view.draw();
 }
@@ -460,12 +468,15 @@ scroller.addEventListener("click", e => {
   openContext(`${t("ind.open")} ${st.cur.bar + 1}`, [...rows, "-", "ts", "tempo", "key", "-", "repStart", "repEnd", "ending", "double", "section"], e.clientX, e.clientY);
 });
 /** Nel multitraccia di esecuzione un clic sceglie la battuta suonata e dice il suo giro; il doppio clic torna al punto scritto. */
-function pickPerformance(e: MouseEvent) {
-  const at = view.hit(e.clientX, e.clientY);
-  st.perfCell = at ? at.box.bar : null;
-  const cell = st.perfCell === null ? null : performanceRows(st.song)[st.perfCell];
+function chooseCell(i: number | null) {
+  st.perfCell = i;
+  const cell = i === null ? null : playedRows()[i];
   st.hint = cell ? t("perf.pass").replace("{bar}", String(cell.bar + 1)).replace("{pass}", String(cell.pass)) : "";
   S.refresh();
+}
+function pickPerformance(e: MouseEvent) {
+  const at = view.hit(e.clientX, e.clientY);
+  chooseCell(at ? at.box.bar : null);
 }
 scroller.addEventListener("dblclick", e => { if (st.mode === "performance" && (e.target === scroller || e.target === scoreEl)) { pickPerformance(e); if (st.perfCell !== null) cmd("editAtWritten").run!(); } });
 scroller.addEventListener("pointerdown", e => {
@@ -886,6 +897,15 @@ document.addEventListener("keydown", e => {
   if (el.matches("input[type=range]") && e.key.startsWith("Arrow")) return;
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, name = keyName(e);
   const go = (fn: () => void) => { e.preventDefault(); fn(); };
+  if (!ctrl && !e.altKey && st.mode === "performance") {
+    // le battute suonate si scorrono con le frecce; Invio torna al punto scritto, Esc toglie la scelta
+    const n = playedRows().length;
+    if (!e.shiftKey && (k === "ArrowRight" || k === "ArrowLeft" || (k === "Tab" && document.activeElement === scroller))) return go(() => chooseCell(stepCell(n, st.perfCell, k === "ArrowLeft" ? -1 : 1)));
+    if (k === "Tab" && e.shiftKey && document.activeElement === scroller) return go(() => chooseCell(stepCell(n, st.perfCell, -1)));
+    if (k === "Home" || k === "End") return go(() => chooseCell(n ? (k === "Home" ? 0 : n - 1) : null));
+    if (k === "Enter" && st.perfCell !== null && document.activeElement === scroller) return go(() => cmd("editAtWritten").run!());
+    if (k === "Escape" && st.perfCell !== null && !player.playing && !player.paused && !customizing()) return go(() => chooseCell(null));
+  }
   if (!ctrl && !e.altKey) {
     if (/^[0-9]$/.test(k)) return go(() => { S.sounding(hear, () => S.typeFret(+k)); });
     if (k === "+" || k === "-") return go(() => { const i = DURS.indexOf(S.beat()?.d ?? st.dur) + (k === "+" ? 1 : -1); if (DURS[i]) S.setDuration(DURS[i]); });
@@ -916,4 +936,4 @@ document.fonts.load("32px Bravura").then(() => {
   scroller.focus({ preventScroll: true });
   initOpen();
 });
-if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage }, buildPrint, docs, tabs: docTabs } });
+if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage }, buildPrint, docs, tabs: docTabs, playedRows } });

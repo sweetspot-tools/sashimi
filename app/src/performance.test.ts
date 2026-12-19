@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
-import { editAtWritten, isReadOnly, performanceRows, performanceSong } from "./performance";
+import { cellAt, editAtWritten, isReadOnly, performanceRows, performanceSong, stepCell } from "./performance";
 
 const song = (n: number) => songOf([Array.from({ length: n }, () => [[bt(4, "6/0")]])]);
 
@@ -65,4 +65,36 @@ describe("performance song", () => {
     const s = rep();
     expect(performanceSong(s)).toBe(performanceSong(s));
   });
+});
+
+describe("which played bar is sounding", () => {
+  const rows = [{ bar: 0, pass: 1, start: 0, dur: 2 }, { bar: 1, pass: 1, start: 2, dur: 2 }, { bar: 0, pass: 2, start: 4, dur: 2 }];
+  it("is the last one that has already started", () => {
+    expect([0, 1.9, 2, 3.5, 4, 5.9].map(s => cellAt(rows, s))).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+  it("tells the pass apart: the same written bar sounds twice, in two different cells", () => {
+    expect(cellAt(rows, 0.5)).not.toBe(cellAt(rows, 4.5));
+    expect(rows[cellAt(rows, 4.5)].bar).toBe(rows[cellAt(rows, 0.5)].bar);
+  });
+  it("stays on the last cell after the end and on the first before the start", () => {
+    expect(cellAt(rows, 99)).toBe(2);
+    expect(cellAt(rows, -1)).toBe(0);
+  });
+  it("is -1 when nothing sounds", () => expect(cellAt([], 1)).toBe(-1));
+});
+
+describe("stepping through the played bars", () => {
+  it("moves by one and stops at both ends", () => {
+    expect(stepCell(5, 2, 1)).toBe(3);
+    expect(stepCell(5, 2, -1)).toBe(1);
+    expect(stepCell(5, 4, 1)).toBe(4);
+    expect(stepCell(5, 0, -1)).toBe(0);
+  });
+  it("starts from the first going forward and from the last going back when none is chosen", () => {
+    expect(stepCell(5, null, 1)).toBe(0);
+    expect(stepCell(5, null, -1)).toBe(4);
+  });
+  it("starts from the first when the step is zero and none is chosen", () => expect(stepCell(5, null, 0)).toBe(0));
+  it("chooses nothing when there are no cells", () => expect(stepCell(0, null, 1)).toBeNull());
+  it("keeps a chosen cell that no longer exists inside the row", () => expect(stepCell(3, 9, 1)).toBe(2));
 });

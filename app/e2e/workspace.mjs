@@ -301,6 +301,40 @@ try {
   await page.keyboard.press("5");
   if ((await page.evaluate(() => window.sashimi.st.undo.length)) !== undoBefore + 1) problems.push("tornati allo scritto la tastiera non scrive");
   await page.evaluate(() => { const { st, S } = window.sashimi; delete st.song.bars[0].repeatStart; delete st.song.bars[1].repeatEnd; S.refresh(true); });
+  // multitraccia di esecuzione da tastiera: frecce sulle battute suonate, Home e End, Invio torna allo scritto, Esc toglie la scelta
+  await page.evaluate(() => { const { st, S, prefs, cmd } = window.sashimi; prefs.view = "track"; prefs.zoom = 300; st.song.bars[0].repeatStart = true; st.song.bars[1].repeatEnd = 3; S.goTo(0, 0); S.refresh(true); cmd("viewPerformance").run(); document.getElementById("score-scroll").scrollTop = 0; document.getElementById("score-scroll").focus(); });
+  const pk = () => page.evaluate(() => ({ cell: window.sashimi.st.perfCell, mode: window.sashimi.st.mode, top: document.getElementById("score-scroll").scrollTop, hint: document.getElementById("statusline").textContent, n: window.sashimi.playedRows().length }));
+  await page.keyboard.press("ArrowRight");
+  let kb = await pk();
+  if (kb.cell !== 0 || !/bar 1, pass 1/.test(kb.hint)) problems.push(`esecuzione da tastiera: prima freccia ${JSON.stringify(kb)}`);
+  await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight");
+  kb = await pk();
+  if (kb.cell !== 2 || !/bar 1, pass 2/.test(kb.hint)) problems.push(`esecuzione da tastiera: la terza cella ${JSON.stringify(kb)}`);
+  await page.keyboard.press("ArrowLeft");
+  if ((await pk()).cell !== 1) problems.push("esecuzione da tastiera: freccia sinistra");
+  await page.keyboard.press("End");
+  kb = await pk();
+  if (kb.cell !== kb.n - 1) problems.push(`esecuzione da tastiera: End ${JSON.stringify(kb)}`);
+  const scrollable = await page.evaluate(() => { const sc = document.getElementById("score-scroll"); return sc.scrollHeight - sc.clientHeight; });
+  const endTop = kb.top;
+  if (scrollable < 100 || endTop < 200) problems.push(`esecuzione da tastiera: la vista non segue l'ultima cella (scorre ${endTop} su ${scrollable})`);
+  await page.keyboard.press("Home");
+  kb = await pk();
+  if (kb.cell !== 0 || kb.top > endTop - 100) problems.push(`esecuzione da tastiera: Home non riporta la vista in alto ${JSON.stringify(kb)} dopo ${endTop}`);
+  // la testina sta nella cella che suona: all'ultima battuta suonata la vista scende, anche se la sua battuta scritta è in cima
+  const follow = await page.evaluate(() => { const { st, S, player, playedRows } = window.sashimi; delete st.song.bars[1].repeatEnd; st.song.bars[7].repeatEnd = 3; S.refresh(true); const rows = playedRows(), cell = rows.find(r => r.bar === 0 && r.pass === 3); document.getElementById("score-scroll").scrollTop = 0; player.onPosition(cell.bar, 0, cell.start + 0.01); return { top: document.getElementById("score-scroll").scrollTop, written: cell.bar, index: rows.indexOf(cell) }; });
+  if (follow.top < 200) problems.push(`esecuzione: la testina non porta la vista alla cella che suona ${JSON.stringify(follow)}`);
+  await page.evaluate(() => { const { st, S } = window.sashimi; st.play = null; st.song.bars[1].repeatEnd = 3; delete st.song.bars[7].repeatEnd; S.refresh(true); });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  kb = await pk();
+  if (kb.cell !== null || kb.mode !== "performance") problems.push(`esecuzione da tastiera: Esc ${JSON.stringify(kb)}`);
+  await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  const enter = await page.evaluate(() => ({ mode: window.sashimi.st.mode, bar: window.sashimi.st.cur.bar, hint: document.getElementById("statusline").textContent }));
+  if (enter.mode !== "written" || enter.bar !== 0 || !/pass 2/.test(enter.hint)) problems.push(`esecuzione da tastiera: Invio ${JSON.stringify(enter)}`);
+  await page.evaluate(() => { const { st, S, prefs } = window.sashimi; delete st.song.bars[0].repeatStart; delete st.song.bars[1].repeatEnd; prefs.zoom = 100; S.refresh(true); });
   // mappa a corsie: due gruppi con misure diverse si allineano solo al punto di sincronia; chiudere una corsia si ricorda
   await page.evaluate(() => { const { st, S, prefs } = window.sashimi; prefs.overviewOpen = true; prefs.collapsedGroups = []; st.song.groups = [{ id: "Chitarre", ts: [4, 4], bars: 8, tracks: [0, 1] }, { id: "Ritmica", ts: [3, 4], bars: 8, tracks: [2] }]; st.song.anchors = [{ at: { Chitarre: 0, Ritmica: 0 } }, { at: { Chitarre: 4, Ritmica: 4 } }]; S.refresh(true); });
   await page.waitForSelector("#ovlanes");
@@ -310,6 +344,23 @@ try {
   const xs = await page.evaluate(() => { const row = n => document.querySelectorAll(".ovlane")[n].querySelector(".ovlanerow"); const at = (r, i) => r.querySelectorAll(".ovc")[i].getBoundingClientRect().left; return { a1: at(row(0), 1), b1: at(row(1), 1), a4: at(row(0), 4), b4: at(row(1), 4) }; });
   if (Math.abs(xs.a4 - xs.b4) > 0.6 || Math.abs(xs.a1 - xs.b1) < 2) problems.push(`allineamento delle corsie: ${JSON.stringify(xs)}`);
   await page.screenshot({ path: process.env.SHOT_LANES ?? "/tmp/lanes.png" });
+  const laneChips = await page.evaluate(() => [...document.querySelectorAll(".ovlane")].map(l => [...l.querySelectorAll(".ovlsec")].map(c => ({ t: c.textContent, x: Math.round(c.getBoundingClientRect().left), w: Math.round(c.getBoundingClientRect().width) }))));
+  if (!laneChips[0].length || laneChips[0].length !== laneChips[1].length || laneChips[0][0].t !== laneChips[1][0].t) problems.push(`corsie: le sezioni non si vedono su ogni corsia ${JSON.stringify(laneChips)}`);
+  if (laneChips[0].length > 1 && laneChips[0][1].x === laneChips[1][1].x) problems.push(`corsie: la seconda sezione sta allo stesso x su due corsie con misure diverse ${JSON.stringify(laneChips)}`);
+  const tempoLane = () => page.evaluate(() => ({ open: document.querySelector('#ovlanes [data-tlane="tempo"]')?.getAttribute("aria-expanded"), segs: document.querySelectorAll("#ovlanes .ovtempo").length, saved: window.sashimi.prefs.lanesOpen.join() }));
+  const tl0 = await tempoLane();
+  if (tl0.open !== "false" || tl0.segs !== 0) problems.push(`corsie: il tempo parte chiuso ${JSON.stringify(tl0)}`);
+  await page.click('#ovlanes [data-tlane="tempo"]');
+  const tl1 = await tempoLane();
+  if (tl1.open !== "true" || tl1.segs < 2 || tl1.saved !== "tempo") problems.push(`corsie: aprire il tempo ${JSON.stringify(tl1)}`);
+  await page.locator("#ovlanes .ovtempo").first().click();
+  await page.fill('dialog input[name="bpm"]', "77");
+  await page.press('dialog input[name="bpm"]', "Enter");
+  if ((await page.evaluate(() => window.sashimi.st.song.bars[0].tempo)) !== 77 || (await page.evaluate(() => document.querySelector("#ovlanes .ovtempo").textContent)) !== "♩ = 77") problems.push("corsie: scrivere il tempo da una corsia");
+  await page.evaluate(() => window.sashimi.S.undo());
+  await page.click('#ovlanes [data-tlane="tempo"]');
+  if ((await tempoLane()).open !== "false") problems.push("corsie: richiudere il tempo");
+
   await page.click('[data-lane="Chitarre"]');
   const closed = await laneState();
   if (closed.sums !== 1 || closed.rows !== 2 || closed.saved.join() !== "Chitarre") problems.push(`corsia chiusa: ${JSON.stringify(closed)}`);

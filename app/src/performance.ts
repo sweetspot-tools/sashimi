@@ -30,3 +30,17 @@ export function performanceSong(song: Song): Song {
   made.set(song, out);
   return out;
 }
+
+/** La cella che suona al secondo dato: l'ultima già cominciata (prima dell'inizio la prima, dopo la fine l'ultima). Senza celle, -1. */
+export function cellAt(rows: readonly PerfCell[], seconds: number): number {
+  let at = rows.length ? 0 : -1;
+  rows.forEach((r, i) => { if (r.start <= seconds + 1e-9) at = i; });
+  return at;
+}
+
+/** La cella scelta dopo uno spostamento da tastiera: di una, senza uscire dalla riga. Senza scelta si parte da un capo. Senza celle, niente. */
+export function stepCell(count: number, from: number | null, delta: number): number | null {
+  if (count <= 0) return null;
+  if (from === null) return delta >= 0 ? 0 : count - 1;
+  return Math.min(count - 1, Math.max(0, from + delta));
+}

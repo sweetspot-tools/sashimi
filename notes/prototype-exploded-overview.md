@@ -19,10 +19,16 @@ Chitarre, 4/4, 8 bars, two tracks, and Ritmica, 3/4, 8 bars, one track, with anc
 - Three track rows and two lane headers fit in the default 172 px overview. More tracks need the overview to scroll or lanes to be collapsed. Collapsing keeps the span and was readable.
 - Cells are 18 px tall and 4 to 6 px per quarter wide. Filled and empty cells are distinguishable at that size.
 
+## Added after the first prototype
+
+- Section chips and the tempo lane now exist in lane mode. Both read the shared `Song.bars` with the lane's own bar index, the same assumption the fill state makes, and `spanOnLane` puts each item where that lane's own bars fall. A section is therefore as wide as the bars of that lane under it, and the same section sits at different x on lanes with different meters. Chips and tempo segments carry no bar number in their text or title, so the lanes still do not say they share a bar.
+- The tempo lane is one toggle above the lanes (closed: summary, open: one segment row under each open lane). Touching a segment opens the same bpm form as the grid and writes `Bar.tempo` of that shared bar index, so the same segment changes on every lane that shows it.
+- When the core brings group bars of their own (Spec 001), both rows must read the group's bars and tempo map instead of the shared ones. `spanOnLane` and the row markup stay.
+
 ## Open points
 
 - The gap before an anchor needs a short legend or tooltip. Without it a new user may read it as silence.
-- The playback marker, the loop highlight, mute, solo, volume and pan, and drag reordering are only in the grid view. Lane mode shows track names only.
+- The playback marker, the loop highlight, mute, solo, volume and pan, and drag reordering are only in the grid view. Lane mode shows track names only. Section chips and tempo are no longer in this list.
 - An anchor that does not name every group, goes backwards or leaves a group is skipped without telling the user. The core should reject it when it is created.
 - The fill state reads `track.bars[i]` with the group's own bar index. Today the bars are shared, so this only holds until written groups come with the core (Spec 001).
 - A long score with many bars makes the lanes wider than the overview. Horizontal scrolling works, a zoomed-out summary does not exist.

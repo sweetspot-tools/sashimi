@@ -3034,6 +3034,10 @@ dialog.settings select {
 .ovc { position: absolute; top: 3px; height: 18px; border: 1px solid var(--c, #8a8095); border-radius: 4px; box-sizing: border-box; opacity: .55; }
 .ovc.full { background: var(--c, #8a8095); opacity: .9; }
 .ovsum { position: absolute; top: 6px; height: 12px; border-radius: 6px; background: #8e6be055; border: 1px solid #8e6be0; box-sizing: border-box; }
+.ovlanetools { display: flex; align-items: center; gap: 8px; padding: 0 4px 2px; }
+.ovlaneaux { position: relative; height: 18px; margin-left: 130px; }
+.ovlsec { position: absolute; top: 1px; height: 16px; box-sizing: border-box; padding: 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 11px/16px system-ui, sans-serif; color: hsl(var(--h) 55% 38%); background: hsl(var(--h) 70% 55% / .16); border-left: 2px solid hsl(var(--h) 60% 50%); border-radius: 2px; }
+.ovlaneaux .ovtempo { position: absolute; top: 0; height: 18px; margin: 0; padding: 0 5px; box-sizing: border-box; line-height: 18px; }
 .ovanchor { position: absolute; top: 0; bottom: 0; margin-left: 138px; width: 0; border-left: 1.5px dashed #cf4a2c; opacity: .8; pointer-events: none; }
 
 /* Anteprima di stampa */

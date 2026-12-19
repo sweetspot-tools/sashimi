@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Group } from "./model";
-import { alignLanes, anchorXs, laneSpan, laneWidth, toggleLane, withCollapsed } from "./lanes";
+import { alignLanes, anchorXs, laneSpan, laneWidth, spanOnLane, toggleLane, withCollapsed } from "./lanes";
 
 const g = (id: string, ts: [number, number], bars: number, tracks: number[] = []): Group => ({ id, ts, bars, tracks });
 const two = () => alignLanes([g("a", [4, 4], 8), g("b", [3, 4], 8)], [{ at: { a: 0, b: 0 } }, { at: { a: 4, b: 4 } }]);
@@ -97,5 +97,37 @@ describe("collapsing", () => {
   it("the span runs from the first cell to the last", () => expect(laneSpan(two()[1])).toEqual({ x0: 0, x1: 28 }));
   it("sets the collapsed lanes from a saved list", () => {
     expect(withCollapsed(two(), ["b", "x"]).map(l => l.collapsed)).toEqual([false, true]);
+  });
+});
+
+describe("spanOnLane", () => {
+  it("gives the x range of the bars an item covers on that lane", () => {
+    const [a] = two();
+    expect(spanOnLane(a, [{ from: 2, to: 3 }])).toEqual([{ from: 2, to: 3, x0: a.cells[2].x0, x1: a.cells[3].x1 }]);
+  });
+  it("uses the own widths of each lane: the same bars sit elsewhere on a lane with another meter", () => {
+    const [a, b] = two();
+    const x = (l: typeof a) => spanOnLane(l, [{ from: 1, to: 1 }])[0].x0;
+    expect(x(a)).toBe(4);
+    expect(x(b)).toBe(3);
+  });
+  it("covers the gap that waits for an anchor when the item crosses it", () => {
+    const [, b] = two();
+    const [r] = spanOnLane(b, [{ from: 2, to: 5 }]);
+    expect(r.x0).toBe(6);
+    expect(r.x1).toBe(b.cells[5].x1);
+    expect(r.x1 - r.x0).toBeGreaterThan(3 * 3);
+  });
+  it("is cut at the last bar of the lane", () => {
+    const [a] = two();
+    expect(spanOnLane(a, [{ from: 6, to: 20 }])[0].x1).toBe(a.cells[7].x1);
+  });
+  it("leaves out an item that starts after the lane ends or is before it", () => {
+    const [a] = two();
+    expect(spanOnLane(a, [{ from: 9, to: 11 }, { from: -3, to: -1 }])).toEqual([]);
+  });
+  it("keeps what else the item carries", () => {
+    const [a] = two();
+    expect(spanOnLane(a, [{ from: 0, to: 0, name: "Intro" }])[0].name).toBe("Intro");
   });
 });
