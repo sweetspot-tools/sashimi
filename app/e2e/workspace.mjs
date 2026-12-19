@@ -193,6 +193,59 @@ try {
   const withEnding = await layout();
   if (withEnding.starts.includes(6) || !withEnding.starts.includes(7)) problems.push(`un finale è stato diviso dal suo gruppo: ${JSON.stringify(withEnding.starts)}`);
   await page.evaluate(() => { const { st, S } = window.sashimi; delete st.song.bars[5].ending; delete st.song.bars[6].ending; window.sashimi.cmd("perSystemAuto").run(); });
+  // scala dell'interfaccia: non tocca lo zoom della partitura; si azzera con un comando
+  const zoomBefore = await page.evaluate(() => window.sashimi.prefs.zoom);
+  await page.evaluate(() => window.sashimi.cmd("uiScaleUp").run());
+  await page.waitForFunction(() => window.sashimi.prefs.uiScale > 1);
+  const scaled = await page.evaluate(() => ({ ui: window.sashimi.prefs.uiScale, zoom: window.sashimi.prefs.zoom }));
+  if (Math.abs(scaled.ui - 1.1) > 1e-9 || scaled.zoom !== zoomBefore) problems.push(`scala interfaccia: ${JSON.stringify(scaled)} con zoom iniziale ${zoomBefore}`);
+  await page.evaluate(() => window.sashimi.cmd("uiScaleReset").run());
+  await page.waitForFunction(() => window.sashimi.prefs.uiScale === 1);
+  if (await page.evaluate(() => window.sashimi.prefs.zoom) !== zoomBefore) problems.push("azzerare la scala dell'interfaccia ha cambiato lo zoom");
+
+  // partitura scura: la carta cambia colore e torna com'era
+  const paperPx = () => page.evaluate(async () => {
+    const { view } = window.sashimi; view.draw(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const c = document.querySelector("canvas"), r = c.getBoundingClientRect(), D = devicePixelRatio, p = view.screen(2, 2);
+    return [...c.getContext("2d").getImageData(Math.round((p.x - r.left) * D), Math.round((p.y - r.top) * D), 1, 1).data.slice(0, 3)];
+  });
+  const lightPaper = await paperPx();
+  await page.evaluate(() => window.sashimi.cmd("scoreDark").run());
+  const darkPaper = await paperPx();
+  if (!(darkPaper[0] < 80 && lightPaper[0] > 200)) problems.push(`partitura scura: carta ${lightPaper} poi ${darkPaper}`);
+  await page.evaluate(() => window.sashimi.cmd("scoreDark").run());
+  if (JSON.stringify(await paperPx()) !== JSON.stringify(lightPaper)) problems.push("la carta non torna chiara");
+
+  // pannello laterale: a destra di norma, a sinistra su richiesta; stretto, sta sopra la partitura
+  await page.evaluate(() => { window.sashimi.cmd("profSide").run(); });
+  const sideX = () => page.evaluate(() => { const a = document.getElementById("app"), sb = document.getElementById("sidebar").getBoundingClientRect(), m = document.getElementById("middle").getBoundingClientRect(); return { side: a.dataset.side, mode: a.dataset.sidemode, right: sb.left > m.left + m.width / 2 }; });
+  const sideRight = await sideX();
+  if (sideRight.side !== "right" || !sideRight.right) problems.push(`pannello a destra: ${JSON.stringify(sideRight)}`);
+  await page.evaluate(() => window.sashimi.cmd("sideLeft").run());
+  const sideLeft = await sideX();
+  if (sideLeft.side !== "left" || sideLeft.right) problems.push(`pannello a sinistra: ${JSON.stringify(sideLeft)}`);
+  await page.evaluate(() => window.sashimi.cmd("sideLeft").run());
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: 700, height: vp?.height ?? 720 });
+  await page.waitForFunction(() => document.getElementById("app").dataset.sidemode === "overlay");
+  await page.setViewportSize({ width: 1400, height: vp?.height ?? 720 });
+  await page.waitForFunction(() => document.getElementById("app").dataset.sidemode === "dock");
+  if (vp) await page.setViewportSize(vp);
+
+  // schermi ad alta densità: la tela ha un pixel per pixel del dispositivo e la stanghetta resta netta
+  for (const dpr of [1, 1.5, 2]) {
+    const ctx = await browser.newContext({ viewport: { width: 1200, height: 700 }, deviceScaleFactor: dpr }), p2 = await ctx.newPage();
+    await p2.goto(URL); await p2.waitForFunction(() => window.sashimi?.cmd); await p2.waitForTimeout(400);
+    const r = await p2.evaluate(() => {
+      const { view } = window.sashimi, bx = view.box(0, 1), c = document.querySelector("canvas"), D = devicePixelRatio, rect = c.getBoundingClientRect(), s = view.screen(bx.x0, bx.tabTop + 12);
+      const x = Math.round((s.x - rect.left) * D), y = Math.round((s.y - rect.top) * D), row = c.getContext("2d").getImageData(x - 8, y, 17, 1).data;
+      const dark = []; for (let i = 0; i < 17; i++) dark.push(row[i * 4] < 200);
+      return { D, back: [c.width, c.height], want: [Math.round(rect.width * D), Math.round(rect.height * D)], min: Math.min(...Array.from({ length: 17 }, (_, i) => row[i * 4])), spread: dark.filter(Boolean).length };
+    });
+    if (r.back[0] !== r.want[0] || r.back[1] !== r.want[1]) problems.push(`alta densità ${dpr}: tela ${r.back} invece di ${r.want}`);
+    if (r.min > 140 || r.spread > Math.ceil(dpr * 2) + 1) problems.push(`alta densità ${dpr}: stanghetta sfocata ${JSON.stringify(r)}`);
+    await ctx.close();
+  }
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

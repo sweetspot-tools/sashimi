@@ -1,4 +1,5 @@
 // Inchiostro: elenco di segni già pronti da stendere su una tela.
+import { DARK_INK, DARK_PAPER, LIGHT_INK, LIGHT_PAPER } from "./workspace";
 // Un rigo si prepara una volta e si ridisegna in frazioni di millisecondo.
 const SANS = 'system-ui, "Noto Sans", sans-serif', SERIF = 'Georgia, "Noto Serif", serif', BLACK = "#241d2c";
 
@@ -33,6 +34,37 @@ export const DIM_LINE = ["thin", "thick", "fill", "ln", "stem", "wave", "dash", 
 const LINE_ALL = { ...LINE, ...dimmed(LINE, DIM_LINE) };
 export type LineName = keyof typeof LINE_ALL;
 const LINES = Object.entries(LINE_ALL) as [LineName, LineStyle][];
+export const LINE_STYLES = LINE_ALL;
+/** Il colore della carta della partitura adesso. */
+export const paper = { color: LIGHT_PAPER };
+
+// La partitura scura: i colori si rimappano al momento, sugli stessi oggetti che i righi già preparati citano, perciò basta ridisegnare.
+const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
+/** Il colore di un segno sulla carta scura: l'inchiostro e la carta vanno ai loro scuri, gli altri invertono la luminosità tenendo tinta e saturazione. */
+export function darkColor(hex: string): string {
+  const m = HEX.exec(hex);
+  if (!m) return hex;
+  const base = `#${m[1]}`.toLowerCase(), alpha = m[2] ?? "";
+  if (base === LIGHT_INK) return DARK_INK + alpha;
+  if (base === LIGHT_PAPER) return DARK_PAPER + alpha;
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let hue = 0;
+  if (d) hue = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const nl = Math.max(0.1, Math.min(0.92, 1.04 - l)), c = (1 - Math.abs(2 * nl - 1)) * sat, x = c * (1 - Math.abs((hue % 2) - 1)), o = nl - c / 2;
+  const [r1, g1, b1] = hue < 1 ? [c, x, 0] : hue < 2 ? [x, c, 0] : hue < 3 ? [0, c, x] : hue < 4 ? [0, x, c] : hue < 5 ? [x, 0, c] : [c, 0, x];
+  return `#${[r1, g1, b1].map(v => Math.round((v + o) * 255).toString(16).padStart(2, "0")).join("")}${alpha}`;
+}
+const originals = new Map<{ fill?: string; stroke?: string }, { fill?: string; stroke?: string }>();
+for (const st of [...Object.values(TEXT), ...Object.values(LINE_ALL)] as { fill?: string; stroke?: string }[]) originals.set(st, { fill: st.fill, stroke: st.stroke });
+/** La partitura scura o chiara: restyla tutti i segni. Poi si ridisegna. */
+export function setScoreDark(dark: boolean) {
+  paper.color = dark ? DARK_PAPER : LIGHT_PAPER;
+  for (const [st, o] of originals) {
+    if (o.fill !== undefined) st.fill = dark ? darkColor(o.fill) : o.fill;
+    if (o.stroke !== undefined) st.stroke = dark ? darkColor(o.stroke) : o.stroke;
+  }
+}
 
 type Anchor = "start" | "middle" | "end";
 export class Ink {

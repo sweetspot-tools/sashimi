@@ -439,6 +439,41 @@ button svg {
   min-height: 0;
 }
 
+#middle {
+  position: relative;
+}
+
+#app[data-side="right"] #middle {
+  flex-direction: row-reverse;
+}
+
+#app[data-side="right"] #sidebar-grip {
+  border-left: 0;
+  border-right: 1px solid var(--line);
+}
+
+/* con poco spazio il pannello sta sopra la partitura invece di toglierle larghezza */
+#app[data-sidemode="overlay"] #sidebar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--chrome);
+  box-shadow: 0 0 14px #0003;
+}
+
+#app[data-sidemode="overlay"][data-side="left"] #sidebar {
+  left: 0;
+}
+
+#app[data-sidemode="overlay"][data-side="right"] #sidebar {
+  right: 0;
+}
+
+#app[data-sidemode="overlay"] #sidebar-grip {
+  display: none;
+}
+
 #sidebar-grip {
   width: 6px;
   flex: none;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bt } from "./fixtures";
-import { DEFAULT_PREFS, RESERVED_KEYS, STRIP, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden, fixedSystems, overviewPx, reindexTrack, resizeOverview, trackDropIndex, stepOverview, toggleOverview } from "./workspace";
+import { DEFAULT_PREFS, RESERVED_KEYS, STRIP, TAB_IDS, afterStop, applyProfile, beatAt, bindKey, effectiveKey, hintTabs, moveTab, normalizePrefs, propertiesTab, setShow, showOf, sidebarTab, supportsOf, visibleTabs, withTabHidden, clampScale, fixedSystems, overviewPx, reindexTrack, resizeOverview, trackDropIndex, scorePalette, scoreZoom, sideMode, stepOverview, toggleOverview } from "./workspace";
 
 describe("applyProfile", () => {
   it("changes only profile and sidebarOpen", () => {
@@ -57,7 +57,7 @@ describe("normalizePrefs", () => {
     expect(q).toEqual(DEFAULT_PREFS);
   });
   it("keeps what is valid, author and language included", () => {
-    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
+    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
     expect(normalizePrefs(raw)).toEqual(raw);
   });
   it("is stable: normalizing its own result changes nothing", () => {
@@ -433,5 +433,50 @@ describe("fixedSystems", () => {
   it("no bars, no systems", () => {
     expect(fixedSystems([], 4)).toEqual([]);
     expect(fixedSystems([], 0)).toEqual([]);
+  });
+});
+
+describe("interface scale, dark score and side panel", () => {
+  it("the score stays light under a dark interface", () => {
+    expect(scorePalette("dark", true, false).paper).toBe("#fffdf8");
+    expect(scorePalette("auto", true, false).paper).toBe("#fffdf8");
+    expect(scorePalette("light", false, false).paper).toBe("#fffdf8");
+  });
+  it("the dark score is its own choice, whatever the interface theme", () => {
+    const d = scorePalette("dark", true, true), l = scorePalette("light", false, true);
+    expect(d.paper).not.toBe("#fffdf8");
+    expect(l).toEqual(d);
+    expect(d.ink).not.toBe(scorePalette("dark", true, false).ink);
+  });
+  it("three scales are independent: the interface scale is clamped to 0.8..2 in steps of 0.1", () => {
+    expect(clampScale(5)).toBe(2);
+    expect(clampScale(0.1)).toBe(0.8);
+    expect(clampScale(1.04)).toBe(1);
+    expect(clampScale(1.06)).toBe(1.1);
+    expect(clampScale(2)).toBe(2);
+    expect(clampScale(0.8)).toBe(0.8);
+    expect(clampScale(Number.NaN)).toBe(1);
+    expect(clampScale(-3)).toBe(0.8);
+  });
+  it("the score zoom divides out the interface scale so the notation keeps its size", () => {
+    expect(scoreZoom(100, 1)).toBe(1);
+    expect(scoreZoom(150, 1.5)).toBe(1);
+    expect(scoreZoom(100, 2)).toBe(0.5);
+  });
+  it("narrow windows overlay the sidebar", () => {
+    expect(sideMode(900, 262)).toBe("dock");
+    expect(sideMode(700, 262)).toBe("overlay");
+    expect(sideMode(782, 262)).toBe("dock");
+    expect(sideMode(781, 262)).toBe("overlay");
+  });
+  it("the new preferences have safe defaults and are normalized", () => {
+    expect(DEFAULT_PREFS.uiScale).toBe(1);
+    expect(DEFAULT_PREFS.scoreDark).toBe(false);
+    expect(DEFAULT_PREFS.side).toBe("right");
+    const p = normalizePrefs({ uiScale: 9, scoreDark: "yes", side: "top" });
+    expect(p.uiScale).toBe(2);
+    expect(p.scoreDark).toBe(false);
+    expect(p.side).toBe("right");
+    expect(normalizePrefs({ uiScale: 1.3, scoreDark: true, side: "left" })).toMatchObject({ uiScale: 1.3, scoreDark: true, side: "left" });
   });
 });

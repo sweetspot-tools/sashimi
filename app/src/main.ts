@@ -3,7 +3,9 @@ import "./style.css";
 import * as S from "./state";
 import { G, display, voiceFocus } from "./render";
 import { st, prefs } from "./state";
-import { TAB_IDS, afterStop, hintTabs, moveTab, overviewPx, resizeOverview, showOf, sidebarTab, stepOverview, supportsOf, toggleOverview, trackDropIndex, visibleTabs, withTabHidden } from "./workspace";
+import { setScoreDark } from "./ink";
+import { appliedScale, applyUiScale } from "./uiscale";
+import { TAB_IDS, afterStop, hintTabs, moveTab, overviewPx, resizeOverview, scoreZoom, showOf, sideMode, sidebarTab, stepOverview, supportsOf, toggleOverview, trackDropIndex, visibleTabs, withTabHidden } from "./workspace";
 import { commentsAt, nearby } from "./nearby";
 import { type Category, type Indicator, indicatorsAt } from "./indicators";
 import { groupsAt } from "./experiments/selector";
@@ -261,7 +263,7 @@ const ids = () => (prefs.view === "score" ? st.song.tracks.map((_, i) => i).filt
 const view = new ScoreView(scoreEl, scroller, $("page") as HTMLCanvasElement);
 initExperimentUi(view);
 function drawScore() {
-  const z = prefs.zoom / 100, list = ids(), wide = prefs.layout === "wide";
+  const z = scoreZoom(prefs.zoom, appliedScale()), list = ids(), wide = prefs.layout === "wide";
   app.dataset.layout = prefs.layout;
   const w = Math.max(420, wide ? scroller.clientWidth / z : Math.min(prefs.view === "score" ? 1500 : 1180, (scroller.clientWidth - 48) / z));
   voiceFocus.v = prefs.dimVoices ? st.cur.voice : null;
@@ -611,7 +613,7 @@ $("sidebar-grip").addEventListener("pointerdown", e => {
   e.preventDefault();
   const grip = e.currentTarget as HTMLElement, x = e.clientX, w0 = prefs.sidebarOpen ? $("sidebar").offsetWidth : 0;
   grip.setPointerCapture(e.pointerId);
-  const mv = (ev: PointerEvent) => { const v = w0 + ev.clientX - x; if (ev.clientX === x) return; prefs.sidebarOpen = v > 120; if (prefs.sidebarOpen) prefs.sidebar = sideWidth(v); layoutChrome(); };
+  const mv = (ev: PointerEvent) => { const v = w0 + (ev.clientX - x) * (prefs.side === "right" ? -1 : 1); if (ev.clientX === x) return; prefs.sidebarOpen = v > 120; if (prefs.sidebarOpen) prefs.sidebar = sideWidth(v); layoutChrome(); };
   const up = () => { for (const k of ["pointerup", "pointercancel"]) grip.removeEventListener(k, up); grip.removeEventListener("pointermove", mv); S.savePrefs(); S.refresh(); };
   grip.addEventListener("pointermove", mv); for (const k of ["pointerup", "pointercancel"]) grip.addEventListener(k, up);
 });
@@ -619,7 +621,7 @@ $("sidebar-grip").addEventListener("dblclick", () => { prefs.sidebar = 262; pref
 $("sidebar-grip").addEventListener("keydown", e => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   e.preventDefault(); e.stopPropagation();
-  prefs.sidebar = sideWidth(prefs.sidebar + (e.key === "ArrowRight" ? 16 : -16)); prefs.sidebarOpen = true; S.savePrefs(); S.refresh();
+  prefs.sidebar = sideWidth(prefs.sidebar + (e.key === "ArrowRight" === (prefs.side === "left") ? 16 : -16)); prefs.sidebarOpen = true; S.savePrefs(); S.refresh();
 });
 
 const hear = () => { const n = S.note(); if (n && !n.tie) player.preview(S.track(), st.cur.track, [n]); };
@@ -639,6 +641,9 @@ function drawClock() {
 }
 function layoutChrome() {
   app.dataset.profile = prefs.profile;
+  app.dataset.side = prefs.side;
+  app.dataset.sidemode = sideMode(innerWidth, sideWidth(prefs.sidebar));
+  setScoreDark(prefs.scoreDark);
   document.documentElement.dataset.theme = prefs.theme;
   $("sidebar").hidden = !prefs.sidebarOpen;
   $("sidebar").style.width = `${sideWidth(prefs.sidebar)}px`;
@@ -809,12 +814,14 @@ document.addEventListener("keydown", e => {
 let ready = false;
 new ResizeObserver(() => {
   if (!ready) return;
+  layoutChrome();
   drawScore();
   view.drawNow();
 }).observe(scroller);
 document.fonts.load("32px Bravura").then(() => {
   ready = true;
   layoutChrome();
+  void applyUiScale(prefs.uiScale).then(r => { if (!r.ok) st.hint = r.error; S.refresh(true); }); // la scala scelta si rimette all'avvio
   S.refresh(true);
   beginHistory(); // il brano con cui si parte è la prima versione della cronologia
   scroller.focus({ preventScroll: true });

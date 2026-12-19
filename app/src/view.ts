@@ -2,9 +2,9 @@
 // Il costo di una modifica dipende dallo schermo, non dalla lunghezza del brano.
 import { Song } from "./model";
 import { BarBox, Cols, Hot, Strip, breakSystems, drawMarks, drawStrip, estimate, forget, header } from "./render";
-import { Ink } from "./ink";
+import { Ink, paper } from "./ink";
 
-const GAP = 22, PAPER = "#fffdf8";
+const GAP = 22;
 interface System { from: number; cols: Cols; top: number; height: number; strips: Strip[] | null; tops: number[] }
 export interface Zone extends Omit<Hot, "at"> { track: number | null; at?: [number, number] }
 export interface Box extends BarBox { track: number; bar: number; system: number }
@@ -150,11 +150,11 @@ export class ScoreView {
     }
     const x0 = at.x - this.scroller.scrollLeft, y0 = at.y - this.scroller.scrollTop;
     c.setTransform(D, 0, 0, D, 0, 0);
-    c.fillStyle = this.wide ? PAPER : getComputedStyle(this.scroller).getPropertyValue("--desk");
+    c.fillStyle = this.wide ? paper.color : getComputedStyle(this.scroller).getPropertyValue("--desk");
     c.fillRect(0, 0, at.w, at.h);
     if (!this.wide) {
       c.shadowColor = "#0000002e"; c.shadowBlur = 12 * D; c.shadowOffsetY = D;
-      c.fillStyle = PAPER;
+      c.fillStyle = paper.color;
       c.fillRect(x0, y0, this.width * z, this.height * z);
       c.shadowColor = "#0000"; c.shadowBlur = c.shadowOffsetY = 0;
     }

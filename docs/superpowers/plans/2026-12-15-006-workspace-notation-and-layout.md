@@ -37,7 +37,7 @@
 | Profiles over one command system | done, `applyProfile` pinned by tests and `e2e/workspace.mjs` | `main.ts:drawTopPalette`, `drawSidebar`; commands `profSide`/`profTop` in `commands.ts` |
 | Active track / Full score, notation/tab display | done, display is personal (`prefs.trackShow`) | `prefs.view`; `commands.ts:showAs` writes `Track.show` (a document field, spec says personal) |
 | Continuous score, reflow, zoom, stable focus | done | `view.ts:update` (keeps `topBar()` on resize), `render.ts:breakSystems`, `zoomIn/zoomOut`, fixed bars per system (`workspace.ts:fixedSystems`, commands `perSystem*`) |
-| Themes, light score | partial | `style.css` dark/auto, `view.ts:PAPER`; no interface scale, no dark-score option |
+| Themes, light score, interface scale | done | `style.css` dark/auto; `workspace.ts:clampScale/scoreZoom/scorePalette`; `uiscale.ts` (webview zoom in Tauri, CSS zoom otherwise); `ink.ts:setScoreDark/darkColor`; commands `uiScaleUp/Down/Reset`, `scoreDark`; `e2e/workspace.mjs` incl. DPR 1, 1.5, 2 |
 | Toolbar customization, command search | done | `customize.ts`, `dialogs.ts:openSearch` (icon, name, optional `desc`, group), `applyKeys`/`rebindKey` in `commands.ts`, rebinding in `showShortcuts`, tab order and hide in customize mode |
 | Sidebar tabs | done | `main.ts:drawSidebar` uses `visibleTabs`, `sidebarTab`, `hintTabs`; Track tab (`trackpane.ts`), Composition, Review; `showProperties`; `e2e/workspace.mjs` |
 | Bottom overview and transport | done | collapsible strip, keyboard grip, track reordering (Task 12); pause with kept position and output badge (Task 13: `audio.ts:pause`, `status.ts`) |
@@ -358,7 +358,7 @@ export const clampScale: (v: number) => number;                         // 0.8..
 export const scorePalette: (theme: "auto" | "light" | "dark", systemDark: boolean, scoreDark: boolean) => { paper: string; ink: string };
 export const sideMode: (viewportWidth: number, sidebar: number) => "dock" | "overlay"; // overlay when score would be < 520px wide
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("score stays light under a dark interface", () => {
   expect(scorePalette("dark", true, false).paper).toBe("#fffdf8");
@@ -368,10 +368,11 @@ it("score stays light under a dark interface", () => {
 it("three scales are independent", () => expect(clampScale(5)).toBe(2));
 it("narrow windows overlay the sidebar", () => { expect(sideMode(900, 262)).toBe("dock"); expect(sideMode(700, 262)).toBe("overlay"); });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `scorePalette` missing.
-- [ ] **Step 3: Implement** the helpers and wire them; the print size scale is a separate field in Task 20; `ui scale` never changes `prefs.zoom`. HiDPI: `view.ts` already sizes the canvas with `devicePixelRatio`; verify with Playwright at `deviceScaleFactor` 1, 1.5 and 2 that a 1px barline is not blurred (compare screenshot pixel row).
-- [ ] **Step 4: Run test to verify it passes** and `vite build`.
-- [ ] **Step 5: Commit** `feat: interface scale, optional dark score and overlay sidebar`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test workspace`: `scorePalette` missing.
+- [x] **Step 3: Implement** the helpers and wire them; the print size scale is a separate field in Task 20; `ui scale` never changes `prefs.zoom`. HiDPI: `view.ts` already sizes the canvas with `devicePixelRatio`; verify with Playwright at `deviceScaleFactor` 1, 1.5 and 2 that a 1px barline is not blurred (compare screenshot pixel row).
+- [x] **Step 4: Run test to verify it passes** and `vite build`.
+- [x] **Step 5: Commit** `feat: interface scale, optional dark score and overlay sidebar`
+vitest 1503/1503, tsc clean, vite build, cargo check, 7 e2e ok incl. DPR 1/1.5/2, mutation checks killed
 
 ### Task 17: Independent-structure setting and command gating
 **Dependency:** group data model from Spec 001 (Rust core); this task adds only the flag and the rules, so the UI is correct when groups arrive.

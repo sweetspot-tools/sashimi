@@ -11,6 +11,12 @@ export interface Prefs {
   tab: string; sidebarOpen: boolean; sidebar: number; zoom: number; view: "track" | "score";
   theme: "auto" | "light" | "dark"; panel: "none" | "instrument" | "keyboard" | "roll"; overview: number; overviewOpen: boolean;
   layout: "wide" | "page";
+  /** Scala dell'interfaccia, da 0.8 a 2. Non tocca lo zoom della partitura né la scala di stampa. */
+  uiScale: number;
+  /** La partitura si vede scura. Spento (di partenza) resta chiara anche con l'interfaccia scura. */
+  scoreDark: boolean;
+  /** Da che parte sta il pannello laterale. */
+  side: "right" | "left";
   /** Dopo aver scritto un tasto il cursore resta ("stay") o passa al movimento seguente ("next"). */
   entryStep: "stay" | "next";
   /** Le voci che non si stanno scrivendo si vedono sfumate in grigio; spento le mostra tutte uguali. */
@@ -33,7 +39,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  layout: "wide", entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
+  layout: "wide", uiScale: 1, scoreDark: false, side: "right", entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
 };
 
 const NAME_MAX = 1000;
@@ -81,7 +87,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     sidebarOpen: flag(r.sidebarOpen, d.sidebarOpen), sidebar: between(r.sidebar, 180, 600, d.sidebar), zoom: between(r.zoom, 50, 200, d.zoom),
     view: oneOf(r.view, ["track", "score"], d.view), theme: oneOf(r.theme, ["auto", "light", "dark"], d.theme),
     panel: oneOf(r.panel, ["none", "instrument", "keyboard", "roll"], d.panel), overview: between(r.overview, 80, 1000, d.overview), overviewOpen: flag(r.overviewOpen, d.overviewOpen),
-    layout: oneOf(r.layout, ["wide", "page"], d.layout), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
+    layout: oneOf(r.layout, ["wide", "page"], d.layout), uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
     tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
@@ -246,3 +252,19 @@ export function fixedSystems(bars: { repeatStart?: boolean; repeatEnd?: number; 
   }
   return out;
 }
+
+/** La scala dell'interfaccia: da 0.8 a 2, a passi di 0.1. Un valore che non è un numero dà 1. */
+export const clampScale = (v: number): number => (Number.isFinite(v) ? Math.round(Math.max(0.8, Math.min(2, v)) * 10) / 10 : 1);
+/** Lo zoom con cui si disegna la partitura: lo zoom scelto diviso la scala dell'interfaccia, perché le note non crescano con i pulsanti. */
+export const scoreZoom = (zoomPercent: number, uiScale: number): number => zoomPercent / 100 / uiScale;
+
+/**
+ * Carta e inchiostro della partitura. La partitura resta chiara anche con l'interfaccia scura (Spec 006):
+ * solo `scoreDark` la scurisce, perciò il tema e il sistema non contano.
+ */
+export const LIGHT_PAPER = "#fffdf8", LIGHT_INK = "#241d2c", DARK_PAPER = "#1f1b27", DARK_INK = "#ece6f4";
+export const scorePalette = (_theme: Prefs["theme"], _systemDark: boolean, scoreDark: boolean): { paper: string; ink: string } =>
+  scoreDark ? { paper: DARK_PAPER, ink: DARK_INK } : { paper: LIGHT_PAPER, ink: LIGHT_INK };
+
+/** Il pannello laterale si affianca alla partitura; se alla partitura resterebbero meno di 520px, le sta sopra. */
+export const sideMode = (viewportWidth: number, sidebar: number): "dock" | "overlay" => (viewportWidth - sidebar < 520 ? "overlay" : "dock");

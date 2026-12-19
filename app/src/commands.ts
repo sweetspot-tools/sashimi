@@ -2,7 +2,8 @@ import * as S from "./state";
 import { st, prefs } from "./state";
 import { G, bendLabel, display } from "./render";
 import { Clef, Duration, KEY_NAMES, Note, Beat, fretted } from "./model";
-import { afterStop, applyProfile, bindKey, beatAt, effectiveKey, propertiesTab, reindexTrack, setShow, supportsOf } from "./workspace";
+import { afterStop, applyProfile, bindKey, beatAt, clampScale, effectiveKey, propertiesTab, reindexTrack, setShow, supportsOf } from "./workspace";
+import { applyUiScale } from "./uiscale";
 import { nearby } from "./nearby";
 import { form, openSearch, showShortcuts } from "./dialogs";
 import { player } from "./player";
@@ -280,6 +281,18 @@ add("Visualizza",
 const tickAt = () => S.voice().slice(0, st.cur.beat).reduce((a, b) => a + (80640 / b.d) * (b.dots === 1 ? 1.5 : b.dots === 2 ? 1.75 : 1) * (b.tup ? b.tup[1] / b.tup[0] : 1), 0);
 const flag = (k: "metronome" | "countIn") => () => { player[k] = !player[k]; S.refresh(); };
 const beatAtTick = (bar: number, tick: number) => beatAt(st.song.tracks[st.cur.track]?.bars[bar]?.[st.cur.voice] ?? [], tick);
+/** Cambia la scala dell'interfaccia; se la finestra non la accetta resta com'era e lo dice. */
+const uiScaleTo = (v: number) => {
+  const next = clampScale(v);
+  void applyUiScale(next).then(r => { if (r.ok) { prefs.uiScale = next; S.savePrefs(); } else st.hint = r.error; S.refresh(true); });
+};
+add("Visualizza",
+  { id: "uiScaleUp", label: "Interfaccia più grande", desc: "Ingrandisce pulsanti e testi, non la partitura", words: "scala dimensione interfaccia", off: () => prefs.uiScale >= 2, run: () => uiScaleTo(prefs.uiScale + 0.1) },
+  { id: "uiScaleDown", label: "Interfaccia più piccola", desc: "Rimpicciolisce pulsanti e testi, non la partitura", words: "scala dimensione interfaccia", off: () => prefs.uiScale <= 0.8, run: () => uiScaleTo(prefs.uiScale - 0.1) },
+  { id: "uiScaleReset", label: "Interfaccia a dimensione normale", words: "scala dimensione interfaccia", off: () => prefs.uiScale === 1, run: () => uiScaleTo(1) },
+  { id: "scoreDark", label: "Partitura scura", desc: "Carta scura e inchiostro chiaro; di partenza la partitura resta chiara anche con l'interfaccia scura", words: "tema notte nera sfondo", on: () => prefs.scoreDark, run: pref(() => (prefs.scoreDark = !prefs.scoreDark)) },
+  { id: "sideLeft", label: "Pannello laterale a sinistra", desc: "Sposta il pannello laterale dal lato destro a quello sinistro", words: "barra laterale lato destra sinistra", on: () => prefs.side === "left", run: pref(() => (prefs.side = prefs.side === "left" ? "right" : "left")) },
+);
 const SYSTEM_SIZES = [0, 2, 3, 4, 6, 8];
 add("Visualizza", ...SYSTEM_SIZES.map(n => ({
   id: n ? `perSystem${n}` : "perSystemAuto", label: n ? `Battute per sistema: ${n}` : "Battute per sistema: automatico",
