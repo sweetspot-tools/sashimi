@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
 import { Q, demoSong, emptySong, setRepeat } from "./model";
-import { PPQ, compilePlay, secondsAt, timeline, toPpq } from "./perfplan";
+import { PPQ, boundPlan, compilePlay, secondsAt, stateAt, timeline, toPpq } from "./perfplan";
 
 const quarter = (f: number) => ({ d: 4 as const, notes: [{ s: 0, f }] });
 
@@ -188,5 +188,185 @@ describe("notes", () => {
     const s = emptySong(); s.tracks[0].kind = "drums";
     s.tracks[0].bars[0] = [[{ d: 8, notes: [{ s: 0, f: 36 }] }]];
     expect(compilePlay(s).notes[0]).toMatchObject({ midi: 36, len: Q / 2 });
+  });
+});
+
+describe("boundPlan", () => {
+  it("reattacks a tied note crossing the range start for its remaining length", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[{ d: 2, notes: [{ s: 0, f: 3 }] }, { d: 2, notes: [{ s: 0, f: 3, tie: true }] }]];
+    const p = boundPlan(compilePlay(s), Q, 4 * Q);
+    const n = p.notes.filter(x => x.src.bar === 0);
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatchObject({ at: 0, len: 3 * Q, reattack: true });
+  });
+  it("reattacks a note that began in the previous bar once, at the range start", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[quarter(0), quarter(0), quarter(0), { d: 4, notes: [{ s: 0, f: 5 }] }]];
+    s.tracks[0].bars[1] = [[{ d: 4, notes: [{ s: 0, f: 5, tie: true }] }, { d: 4, notes: [] }, { d: 4, notes: [] }, { d: 4, notes: [] }]];
+    const p = boundPlan(compilePlay(s), 4 * Q, 8 * Q);
+    expect(p.notes.filter(x => x.src.s === 0 && x.src.bar === 0 && x.reattack)).toEqual([expect.objectContaining({ at: 0, len: Q, reattack: true })]);
+    expect(p.notes.filter(x => x.reattack)).toHaveLength(1);
+  });
+  it("does not reattack a percussion hit that began before the start", () => {
+    const s = emptySong(); s.tracks[0].kind = "drums";
+    s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 38 }] }]];
+    expect(boundPlan(compilePlay(s), Q, 4 * Q).notes).toHaveLength(0);
+  });
+  it("truncates a tail crossing the range end at the boundary", () => {
+    const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }]];
+    const p = boundPlan(compilePlay(s), 0, 2 * Q);
+    expect(p.notes[0].len).toBe(2 * Q);
+    expect(p.durationTicks).toBe(2 * Q);
+  });
+  it("keeps notes inside the range and moves them so the start becomes zero", () => {
+    const s = emptySong(); s.tracks[0].bars[1] = [[quarter(2), quarter(3), quarter(4), quarter(5)]];
+    const p = boundPlan(compilePlay(s), 4 * Q + Q, 8 * Q);
+    expect(p.notes.filter(n => n.src.bar === 1).map(n => [n.at, n.len, n.reattack ?? false])).toEqual([[0, Q, false], [Q, Q, false], [2 * Q, Q, false]]);
+  });
+  it("clips and re-bases occurrences, tempo, meters, keys and marks", () => {
+    const s = demoSong();
+    const p = boundPlan(compilePlay(s), 11 * 4 * Q + 2 * Q, 13 * 4 * Q + 2 * Q);
+    expect(p.occurrences.map(o => [o.bar, o.start, o.len])).toEqual([[7, 0, 2 * Q], [8, 2 * Q, 4 * Q], [9, 6 * Q, 2 * Q]]);
+    expect(p.tempo.map(x => [x.at, x.len, x.bpm])).toEqual([[0, 2 * Q, 108], [2 * Q, 6 * Q, 116]]);
+    expect(p.meters).toEqual([{ at: 0, ts: [4, 4] }]);
+    expect(p.marks).toEqual([{ at: 2 * Q, name: "Ritornello", kind: "section" }]);
+    expect(p.durationTicks).toBe(8 * Q);
+    expect(p.leadTicks).toBe(0);
+  });
+  it("clips a ramp to the tempo reached at each cut", () => {
+    const s = emptySong(); s.bars[1].tempoRamp = 240;
+    const p = boundPlan(compilePlay(s), 4 * Q + 2 * Q, 4 * Q + 3 * Q);
+    expect(p.tempo[0].bpm).toBeCloseTo(180, 9);
+    expect(p.tempo[0].rampTo).toBeCloseTo(210, 9);
+    expect(p.occurrences[0].bpm).toBeCloseTo(180, 9);
+    expect(p.occurrences[0].rampTo).toBeCloseTo(210, 9);
+  });
+  it("carries the meter and key in force at the start to the start", () => {
+    const s = emptySong(); s.bars[2].ts = [3, 4]; s.bars[3].ts = [3, 4]; s.bars[2].key = 3;
+    const p = boundPlan(compilePlay(s), 8 * Q + Q, 14 * Q);
+    expect(p.meters).toEqual([{ at: 0, ts: [3, 4] }]);
+    expect(p.keys).toEqual([{ at: 0, key: 3 }, { at: 3 * Q - Q, key: 0 }]);
+  });
+  it("a negative start is clamped to the beginning", () => {
+    const p = boundPlan(compilePlay(emptySong()), -5 * Q, 4 * Q);
+    expect(p.durationTicks).toBe(4 * Q);
+    expect(p.occurrences.map(o => [o.start, o.len])).toEqual([[0, 4 * Q]]);
+  });
+  it("an empty range in the middle of a sounding note carries no note", () => {
+    const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }]];
+    expect(boundPlan(compilePlay(s), Q, Q).notes).toEqual([]);
+  });
+  it("numbers occurrences from the first kept one, also for a note that began before the range", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[quarter(0), quarter(0), quarter(0), { d: 4, notes: [{ s: 0, f: 5 }] }]];
+    s.tracks[0].bars[1] = [[{ d: 4, notes: [{ s: 0, f: 5, tie: true }] }, quarter(1), quarter(2), quarter(3)]];
+    s.tracks[0].bars[2] = [[quarter(9), quarter(9), quarter(9), quarter(9)]];
+    const p = boundPlan(compilePlay(s), 4 * Q, 12 * Q);
+    expect(p.notes.filter(n => n.src.bar === 0).map(n => [n.occ, n.reattack ?? false])).toEqual([[0, true]]);
+    expect(p.notes.filter(n => n.src.bar === 2).every(n => n.occ === 1)).toBe(true);
+    expect(p.notes.filter(n => n.src.bar === 1).every(n => n.occ === 0)).toBe(true);
+  });
+  it("steady tempo segments stay steady", () => {
+    const p = boundPlan(compilePlay(emptySong()), 2 * Q, 6 * Q);
+    expect(p.tempo[0]).not.toHaveProperty("rampTo");
+    expect(p.occurrences[0]).not.toHaveProperty("rampTo");
+  });
+  it("starting exactly on a meter change, a key change or a mark does not duplicate it", () => {
+    const s = emptySong(); s.bars[2].ts = [3, 4]; s.bars[2].key = 2; s.bars[2].marker = "Here";
+    const p = boundPlan(compilePlay(s), 8 * Q, 16 * Q);
+    expect(p.meters).toEqual([{ at: 0, ts: [3, 4] }, { at: 3 * Q, ts: [4, 4] }]);
+    expect(p.keys).toEqual([{ at: 0, key: 2 }, { at: 3 * Q, key: 0 }]);
+    expect(p.marks).toEqual([{ at: 0, name: "Here", kind: "marker" }]);
+  });
+  it("leaves out events and dynamics at or after the end", () => {
+    const s = emptySong(); s.bars[1].marker = "Late"; s.bars[1].ts = [3, 4];
+    s.tracks[0].bars[1] = [[{ d: 4, dyn: "ff", notes: [] }, quarter(0), quarter(0), quarter(0)]];
+    const p = boundPlan(compilePlay(s), 0, 4 * Q);
+    expect(p.marks).toEqual([]);
+    expect(p.meters).toEqual([{ at: 0, ts: [4, 4] }]);
+    expect(p.dyns).toEqual([{ at: 0, track: 0, level: 0.8 }]);
+  });
+  it("keeps structural problems of the flow whatever the range", () => {
+    const s = emptySong(); s.bars[6].repeatEnd = 2.5;
+    expect(boundPlan(compilePlay(s), 0, 4 * Q).diagnostics.map(d => d.code)).toContain("FLOW_MALFORMED");
+  });
+  it("a pickup start is not carried into a bounded plan", () => {
+    const s = emptySong(); s.bars[0].pickup = true; s.tracks[0].bars[0] = [[quarter(0)]];
+    expect(compilePlay(s).leadTicks).toBe(3 * Q);
+    expect(boundPlan(compilePlay(s), 0, 4 * Q).leadTicks).toBe(0);
+  });
+  it("an empty range yields a plan with zero notes and zero duration", () => {
+    expect(boundPlan(compilePlay(emptySong()), 5, 5).durationTicks).toBe(0);
+    expect(boundPlan(compilePlay(emptySong()), 9 * Q, 2 * Q)).toMatchObject({ durationTicks: 0, notes: [], occurrences: [] });
+  });
+  it("a range past the end is clamped to the plan", () => {
+    const p = boundPlan(compilePlay(emptySong()), 6 * 4 * Q, 99 * 4 * Q);
+    expect(p.durationTicks).toBe(2 * 4 * Q);
+  });
+  it("keeps the overfull flag only for bars inside the range", () => {
+    const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }, quarter(1)]];
+    expect(boundPlan(compilePlay(s), 0, 4 * Q).diagnostics.map(d => d.code)).toContain("bar.overfull");
+    expect(boundPlan(compilePlay(s), 4 * Q, 8 * Q).diagnostics.map(d => d.code)).not.toContain("bar.overfull");
+  });
+});
+
+describe("stateAt", () => {
+  it("reconstructs tempo and dynamics before the start", () => {
+    const p = compilePlay(demoSong());
+    const st = stateAt(p, 12 * 4 * Q);
+    expect(st.bpm).toBe(116);
+    expect(st.dyn[0]).toBeGreaterThan(0);
+  });
+  it("follows the ramp, the meter, the key and the dynamics by track", () => {
+    const s = emptySong(); s.bars[1].tempoRamp = 240; s.bars[2].ts = [3, 4]; s.bars[2].key = 2;
+    s.tracks[0].bars[0] = [[{ d: 4, dyn: "pp", notes: [] }, { d: 4, dyn: "ff", notes: [] }, quarter(0), quarter(0)]];
+    const p = compilePlay(s);
+    expect(stateAt(p, 6 * Q).bpm).toBeCloseTo(180, 9);
+    expect(stateAt(p, 8 * Q)).toMatchObject({ bpm: 240, ts: [3, 4], key: 2 });
+    expect(stateAt(p, 0).dyn[0]).toBe(0.35);
+    expect(stateAt(p, Q).dyn[0]).toBe(1.2);
+    expect(stateAt(p, 4 * Q + 5).dyn[0]).toBe(1.2);
+  });
+  it("a repeat jump restores the dynamic that was playing at the end of the repeated passage", () => {
+    const s = emptySong(); setRepeat(s.bars, 0, 1, 2);
+    s.tracks[0].bars[0] = [[{ d: 4, dyn: "pp", notes: [] }, quarter(0), quarter(0), quarter(0)]];
+    s.tracks[0].bars[1] = [[{ d: 4, dyn: "ff", notes: [] }, quarter(0), quarter(0), quarter(0)]];
+    const p = compilePlay(s);
+    const second = p.occurrences[2].start;
+    expect(stateAt(p, second - 1).dyn[0]).toBe(1.2);
+    expect(stateAt(p, second).dyn[0]).toBe(0.35);
+  });
+  it("emits one dynamic event per track when nothing changes it", () => {
+    expect(compilePlay(emptySong()).dyns).toEqual([{ at: 0, track: 0, level: 0.8 }]);
+  });
+  it("a dynamic on a beat that is skipped as overfull does not change the state", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }, { d: 4, dyn: "fff", notes: [{ s: 0, f: 1 }] }]];
+    expect(stateAt(compilePlay(s), 4 * Q).dyn[0]).toBe(0.8);
+  });
+  it("the dynamic in force at the next bar is the latest in time across voices", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[{ d: 2, notes: [] }, { d: 2, dyn: "ff", notes: [] }], [{ d: 4, notes: [] }, { d: 4, dyn: "pp", notes: [] }, { d: 2, notes: [] }]];
+    const p = compilePlay(s);
+    expect(stateAt(p, 4 * Q).dyn[0]).toBe(1.2);
+    expect(p.notes.length).toBe(0);
+  });
+  it("notes take the dynamic of the latest mark at or before them, in any voice", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[{ d: 4, dyn: "pp", notes: [] }, { d: 4, notes: [] }, { d: 4, notes: [{ s: 0, f: 1 }] }, quarter(2)], [{ d: 2, notes: [{ s: 1, f: 0 }] }, { d: 2, dyn: "ff", notes: [{ s: 1, f: 1 }] }]];
+    const byFret = Object.fromEntries(compilePlay(s).notes.map(n => [`${n.src.voice}:${n.src.s}:${n.src.beat}`, n.vel]));
+    expect(byFret["0:0:2"]).toBe(1.2);
+    expect(byFret["1:1:0"]).toBe(0.35);
+    expect(byFret["1:1:1"]).toBe(1.2);
+  });
+  it("before the first event the state is the first one", () => {
+    const s = emptySong(); s.bars[0].tempo = 100; s.bars[0].tempoRamp = 200; s.bars[0].ts = [3, 4]; s.bars[0].key = 2;
+    expect(stateAt(compilePlay(s), -4 * Q)).toMatchObject({ bpm: 100, ts: [3, 4], key: 2 });
+  });
+  it("is defined past both ends of the plan", () => {
+    const p = compilePlay(emptySong());
+    expect(stateAt(p, -10).bpm).toBe(120);
+    expect(stateAt(p, 999 * Q)).toMatchObject({ bpm: 120, ts: [4, 4], key: 0 });
   });
 });

@@ -3,7 +3,7 @@ import { type BarOccurrence, tickSeconds, toOccurrences } from "./core/playback"
 import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type BarIds } from "./experiments/anchor";
 import type { OutputState } from "./status";
 import { DRUM_KIT, Q, Song, Track, beatTicks } from "./model";
-import { DYN, harmonicShift, occLen } from "./perfplan";
+import { DYN, type PlayPlan, boundPlan, compilePlay, harmonicShift, occLen, secondsAt, stateAt } from "./perfplan";
 
 /** Quante battute al massimo un legato attraversa: oltre non è musica ma un file ostile. */
 const MAX_TIE_BARS = 16;
@@ -62,6 +62,8 @@ export class Player {
   private seqIds: string[] = [];
   private queue: Sound[] = [];
   private seq: Occurrence[] = [];
+  /** Il piano da cui nasce `seq`: serve alle dinamiche in vigore a inizio battuta e a ciò che suona a metà. */
+  private compiled: PlayPlan | null = null;
   private next = 0;
   private t0 = 0;
   private sched: { bar: number; at: number; dur: number; ticks: number; start: number }[] = [];
@@ -101,19 +103,30 @@ export class Player {
     if (key !== this.gains) { this.gains = key; engine.mix(gains); }
   }
 
+  private reseq(song: Song) { this.seq = performance_(song); this.compiled = null; }
+
+  /** Una nota già in corso al punto di partenza suona di nuovo subito, per la durata che le resta. */
+  private reattack(song: Song, launch: PlayPlan, r: PlayPlan["notes"][number], at: number) {
+    const tr = song.tracks[r.track], n = tr?.bars[r.src.bar]?.[r.src.voice]?.[r.src.beat]?.notes.find(q => q.s === r.src.s);
+    if (!tr || !n || n.dead) return;
+    this.queue.push({
+      ...voiceOf(tr, r.midi, !!n.palmMute), at, len: secondsAt(launch, r.len) / this.speed, gain: r.vel * 0.6, track: r.track,
+      bends: n.bend ? [[0, n.bend * 50]] : [], vibrato: n.vibrato ? (n.vibrato === "wide" ? 45 : 20) : 0,
+    });
+  }
+
   private click(at: number, strong: boolean) { this.queue.push({ kind: "click", midi: strong ? 1 : 0, muted: false, at, len: null, gain: 1, track: null, bends: [], vibrato: 0 }); }
 
-  private scheduleBar(o: Occurrence, at: number, fromTick: number) {
+  /** `launch` è il tratto che comincia dove parte la riproduzione: le note già in corso lì si riattaccano per ciò che resta. */
+  private scheduleBar(o: Occurrence, at: number, fromTick: number, launch: PlayPlan | null = null) {
     const song = this.song(), spt = o.spq / this.speed / Q, cap = occLen(song, o.bar);
     // dentro una rampa il tempo cambia lungo la battuta: oltre la sua fine un legato continua al tempo d'arrivo
     const sec = (x: number) => (o.bpmEnd === undefined ? x * spt : x <= cap ? tickSeconds(o, x) / this.speed : tickSeconds(o, cap) / this.speed + (x - cap) * (60 / o.bpmEnd / this.speed / Q));
     const base = at - sec(fromTick);
+    for (const r of launch?.notes ?? []) if (r.reattack) this.reattack(song, launch!, r, at);
     song.tracks.forEach((tr, ti) => {
-      let vel = 0.8;
-      for (let m = o.bar; m >= 0; m--) {
-        const d = [...(tr.bars[m]?.[0] ?? [])].reverse().find(b => b.dyn && m < o.bar);
-        if (d) { vel = DYN[d.dyn!]; break; }
-      }
+      const oi = this.seq.indexOf(o), plan = (this.compiled ??= compilePlay(song));
+      let vel = (oi >= 0 && plan.occurrences[oi] ? stateAt(plan, plan.occurrences[oi].start).dyn[ti] : undefined) ?? 0.8;
       (tr.bars[o.bar] ?? []).forEach((voice, vi) => {
         let t = 0;
         voice.forEach((b, bi) => {
@@ -215,7 +228,7 @@ export class Player {
     this.pending = null; this.queued = null;
     if (this.onSwitch(p.groupId, p.altId) === false) return; // rifiutato: il brano non è cambiato, si prosegue com'era
     const now = this.song();
-    this.seq = performance_(now);
+    this.reseq(now);
     this.seqIds = now.bars.map((b, i) => b.id ?? `#${i}`);
     this.range = this.rangeOf(this.seq);
     const at = targetIndex(old, this.seq, p.scope, p.anchor, p.ids);
@@ -226,7 +239,7 @@ export class Player {
     const carry = this.pending && { groupId: this.pending.groupId, altId: this.pending.altId };
     this.halt();
     const run = ++this.run, song = this.song();
-    this.seq = performance_(song);
+    this.reseq(song);
     this.seqIds = song.bars.map((b, i) => b.id ?? `#${i}`);
     this.range = this.rangeOf(this.seq);
     if (this.loop && (bar < this.loop[0] || bar > this.loop[1])) { bar = this.loop[0]; tick = 0; }
@@ -237,6 +250,9 @@ export class Player {
     this.at = { bar, tick };
     this.setAudio("starting");
     let from = tick;
+    const plan = (this.compiled ??= compilePlay(song)), at0 = plan.occurrences[this.next];
+    const start = at0 ? boundPlan(plan, at0.start + tick, plan.durationTicks) : null;
+    let launch = start;
     const ahead = () => {
       // a finestra nascosta i timer rallentano: si programma più in anticipo
       while (this.t0 < this.now + (document.hidden ? 3 : 0.4)) {
@@ -245,8 +261,8 @@ export class Player {
           else break;
         }
         if (this.pending && this.pending.anchor.kind !== "stop" && this.next === this.pending.anchor.index) this.cross();
-        this.t0 += this.scheduleBar(this.seq[this.next++], this.t0, from);
-        from = 0;
+        this.t0 += this.scheduleBar(this.seq[this.next++], this.t0, from, launch);
+        from = 0; launch = null;
       }
     };
     try {
@@ -257,7 +273,7 @@ export class Player {
       ahead();
       const voices = new Map(this.queue.map(({ kind, midi, muted }) => [`${kind}${midi}${muted}`, { kind, midi, muted }]));
       if (this.countIn || this.metronome) for (const midi of [0, 1]) voices.set(`click${midi}`, { kind: "click", midi, muted: false });
-      this.queue = []; this.sched.length = rest; this.next = first; from = tick;
+      this.queue = []; this.sched.length = rest; this.next = first; from = tick; launch = start;
       if (carry) this.arm(carry.groupId, carry.altId); // un cambio in coda sopravvive a una ripartenza: il punto si ricalcola dalla nuova posizione
       await engine.wake([...voices.values()]);
       const c = await this.flush();

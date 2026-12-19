@@ -64,7 +64,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Humanization | not started | no symbol |
 | Balance (master absent, per-track volume/pan/mute/solo, metronome toggle) | partial: no master volume, no metronome level, no preset choice | `app/src/audio.ts:Player.mix`, `model.ts:Track.volume/pan/mute/solo` |
 | Transport: play/stop, Ctrl+Space from start, Esc stop | partial: pause and resume exist (Plan 006); no selection start, no Shift+Space, stop does not return to launch | `app/src/commands.ts` ids `play`, `pause`, `playStart`; `audio.ts:Player.paused` |
-| Mid-start state reconstruction and reattack | not started: ties before start are skipped, dynamics scanned only from preceding bars | `app/src/audio.ts:scheduleBar` (`if (n.tie) return`) |
+| Mid-start state reconstruction and reattack | done for notes, tempo, dynamics; no controllers exist in the model | `app/src/perfplan.ts:boundPlan,stateAt`, `app/src/audio.ts:Player.play,reattack` |
 | Looping on bars (explicit F9, section, bar) | done for bar ranges; cleanup partial (native fade `Command::Halt` on stop only) | `commands.ts` ids `loop`, `loopSection`, `loopBar`; `crates/audio/src/mixer.rs:Command::Halt` |
 | Metronome and precount | partial: click per denominator, strong only on beat 1, precount is a boolean of one bar | `audio.ts:click`, `Player.countIn` |
 | Practice mode, MIDI input monitoring, panic command | not started | no symbol (Escape calls `Player.stop`) |
@@ -190,7 +190,7 @@ it("a range marker produces a single start mark", () => {
 ### Task 5: Bounded plan for mid-start, selection and range export
 **Files:** Modify `app/src/perfplan.ts`, `app/src/perfplan.test.ts`
 **Interfaces:** Consumes `compilePlay`. Produces `boundPlan(plan: PlayPlan, from: number, to: number): PlayPlan` (ticks on the unrolled timeline; positions re-based so `from` becomes 0, `leadTicks` set to 0) and `stateAt(plan: PlayPlan, tick: number): { bpm: number; ts: [number, number]; key: number; dyn: Record<number, number> }`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("reattacks a tied note crossing the range start for its remaining length", () => {
   const s = emptySong();
@@ -216,10 +216,11 @@ it("an empty range yields a plan with zero notes and zero duration", () => {
   expect(boundPlan(compilePlay(emptySong()), 5, 5).durationTicks).toBe(0);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `boundPlan is not a function`.
-- [ ] **Step 3: Implement `boundPlan` and `stateAt` in `app/src/perfplan.ts`**: notes that start before `from` and end after it are kept with `at = 0`, `reattack = true`, `len = end - from`; notes ending after `to` are cut to `to`; tempo/meter/key/mark events before `from` collapse into one event at 0 (state reconstruction); `Player.play` uses `boundPlan` for launch positions instead of only skipping tied notes.
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/perfplan.ts app/src/perfplan.test.ts app/src/audio.ts`; `feat: bound a performance plan with reattack and truncation`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `boundPlan is not a function`.
+- [x] **Step 3: Implement `boundPlan` and `stateAt` in `app/src/perfplan.ts`**: notes that start before `from` and end after it are kept with `at = 0`, `reattack = true`, `len = end - from`; notes ending after `to` are cut to `to`; tempo/meter/key/mark events before `from` collapse into one event at 0 (state reconstruction); `Player.play` uses `boundPlan` for launch positions instead of only skipping tied notes.
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/perfplan.ts app/src/perfplan.test.ts app/src/audio.ts`; `feat: bound a performance plan with reattack and truncation`
+**Evidence:** `app/src/perfplan.ts:boundPlan,stateAt,PlanDyn`, `app/src/audio.ts:Player.play,reattack,scheduleBar`, tests `perfplan.test.ts`, `audio.launch.test.ts`
 
 ### Task 6: Launch resolution and transport commands
 **Files:** Create `app/src/transport.ts`, `app/src/transport.test.ts`; Modify `app/src/commands.ts`, `app/src/audio.ts`, `app/src/main.ts`

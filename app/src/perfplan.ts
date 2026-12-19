@@ -20,13 +20,16 @@ export const harmonicShift = (n: Note) => (!n.harmonic ? 0 : n.harmonic !== "nat
 export interface PlanOccurrence { bar: number; pass: number; start: number; len: number; /** Tempo in semiminime al minuto all'inizio. */ bpm: number; /** Tempo alla fine, solo in una rampa. */ rampTo?: number }
 export interface TempoSeg { at: number; len: number; bpm: number; rampTo?: number; unit: { d: number; dots?: number } }
 export interface PlanMark { at: number; name: string; kind: "marker" | "section" }
-export interface PlanNote { track: number; occ: number; at: number; len: number; midi: number; vel: number; src: { bar: number; voice: number; beat: number; s: number }; reattack?: boolean }
-export interface PlanDiagnostic { code: string; scope: string; material: boolean; text: string }
+/** `perc` segna un colpo di percussione: suona e finisce, non si riattacca a metà. */
+export interface PlanNote { track: number; occ: number; at: number; len: number; midi: number; vel: number; src: { bar: number; voice: number; beat: number; s: number }; reattack?: boolean; perc?: true }
+/** Il livello dinamico di una traccia da `at` in poi. */
+export interface PlanDyn { at: number; track: number; level: number }
+export interface PlanDiagnostic { code: string; scope: string; material: boolean; text: string; /** Battuta scritta, quando il problema è di una battuta. */ bar?: number }
 export interface PlayPlan {
   occurrences: PlanOccurrence[]; tempo: TempoSeg[]; meters: { at: number; ts: [number, number] }[]; keys: { at: number; key: number }[];
-  marks: PlanMark[]; notes: PlanNote[]; durationTicks: number; leadTicks: number; diagnostics: PlanDiagnostic[];
+  marks: PlanMark[]; dyns: PlanDyn[]; notes: PlanNote[]; durationTicks: number; leadTicks: number; diagnostics: PlanDiagnostic[];
 }
-export type Timeline = Omit<PlayPlan, "notes">;
+export type Timeline = Omit<PlayPlan, "notes" | "dyns">;
 
 const QUARTER = { d: 4 } as const;
 const fill = (text: string, v: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m));
@@ -80,34 +83,31 @@ export function timeline(song: Song): Timeline {
   return { occurrences, tempo, meters, keys, marks, durationTicks: at, leadTicks, diagnostics };
 }
 
-/** Il piano completo: la linea del tempo e le note, con i legati uniti nella prima nota. */
+/** Il piano completo: la linea del tempo, le dinamiche e le note, con i legati uniti nella prima nota. */
 export function compilePlay(song: Song): PlayPlan {
-  const tl = timeline(song), notes: PlanNote[] = [], diagnostics = tl.diagnostics.slice(), overfull = new Set<number>();
-  // il livello dinamico con cui comincia ogni battuta scritta, per traccia: l'ultima dinamica della prima voce prima di lei
-  const startVel = song.tracks.map(tr => {
-    const out: number[] = [];
-    let v = 0.8;
-    for (let m = 0; m < song.bars.length; m++) {
-      out.push(v);
-      const d = [...(tr.bars[m]?.[0] ?? [])].reverse().find(b => b.dyn);
-      if (d) v = DYN[d.dyn!];
-    }
-    return out;
-  });
+  const tl = timeline(song), notes: PlanNote[] = [], dyns: PlanDyn[] = [], diagnostics = tl.diagnostics.slice(), overfull = new Set<number>();
+  const level = song.tracks.map(() => 0.8), emitted: (number | undefined)[] = song.tracks.map(() => undefined);
   tl.occurrences.forEach((o, oi) => {
     const cap = o.len;
     song.tracks.forEach((tr: Track, ti) => {
-      let vel = startVel[ti][o.bar];
-      (tr.bars[o.bar] ?? []).forEach((voice, vi) => {
+      const voices = tr.bars[o.bar] ?? [];
+      // le dinamiche di tutte le voci in ordine di tempo: valgono per ciò che suona dopo, in qualunque voce
+      const marks: { at: number; level: number }[] = [];
+      voices.forEach(voice => { let at = 0; for (const b of voice) { if (b.dyn && at < cap) marks.push({ at, level: DYN[b.dyn] }); at += beatTicks(b); } });
+      marks.sort((x, y) => x.at - y.at);
+      const start = level[ti];
+      if (emitted[ti] !== start) { dyns.push({ at: o.start, track: ti, level: start }); emitted[ti] = start; }
+      for (const m of marks) { dyns.push({ at: o.start + m.at, track: ti, level: m.level }); level[ti] = emitted[ti] = m.level; }
+      const levelAt = (at: number) => { let v = start; for (const m of marks) if (m.at <= at) v = m.level; return v; };
+      voices.forEach((voice, vi) => {
         let at = 0;
         voice.forEach((b, bi) => {
           const d = beatTicks(b);
-          if (b.dyn) vel = DYN[b.dyn];
           if (at < cap) {
             b.notes.forEach(n => {
               if (n.tie && tr.kind !== "drums") return;
-              const level = vel * (n.accent ? 1.25 : 1) * (n.ghost ? 0.5 : 1);
-              if (tr.kind === "drums") return void notes.push({ track: ti, occ: oi, at: o.start + at, len: Math.min(d, cap - at), midi: n.f, vel: level, src: { bar: o.bar, voice: vi, beat: bi, s: n.s } });
+              const vel = levelAt(at) * (n.accent ? 1.25 : 1) * (n.ghost ? 0.5 : 1);
+              if (tr.kind === "drums") return void notes.push({ track: ti, occ: oi, at: o.start + at, len: Math.min(d, cap - at), midi: n.f, vel, src: { bar: o.bar, voice: vi, beat: bi, s: n.s }, perc: true });
               let ring = Math.min(d, cap - at), j = bi + 1;
               for (; j < voice.length; j++) {
                 if (!voice[j].notes.some(q => q.s === n.s && q.tie)) break;
@@ -120,7 +120,7 @@ export function compilePlay(song: Song): PlayPlan {
                 while (m < next.length && next[m].notes.some(q => q.s === n.s && q.tie)) ring += beatTicks(next[m++]);
                 if (m < next.length) break;
               }
-              notes.push({ track: ti, occ: oi, at: o.start + at, len: ring, midi: midiOf(tr, n) + harmonicShift(n), vel: level, src: { bar: o.bar, voice: vi, beat: bi, s: n.s } });
+              notes.push({ track: ti, occ: oi, at: o.start + at, len: ring, midi: midiOf(tr, n) + harmonicShift(n), vel, src: { bar: o.bar, voice: vi, beat: bi, s: n.s } });
             });
           } else if (b.notes.length) overfull.add(o.bar);
           at += d;
@@ -128,8 +128,8 @@ export function compilePlay(song: Song): PlayPlan {
       });
     });
   });
-  for (const bar of [...overfull].sort((a, b) => a - b)) diagnostics.push({ code: "bar.overfull", scope: `bar ${bar + 1}`, material: false, text: fill(t("plan.overfull"), { bar: bar + 1 }) });
-  return { ...tl, notes, diagnostics };
+  for (const bar of [...overfull].sort((a, b) => a - b)) diagnostics.push({ code: "bar.overfull", scope: `bar ${bar + 1}`, material: false, bar, text: fill(t("plan.overfull"), { bar: bar + 1 }) });
+  return { ...tl, dyns, notes, diagnostics };
 }
 
 const cumulative = new WeakMap<TempoSeg[], number[]>();
@@ -148,4 +148,64 @@ export function secondsAt(plan: Pick<PlayPlan, "tempo">, tick: number): number {
   while (i < segs.length - 1 && tick >= segs[i + 1].at) i++;
   const s = segs[i];
   return s ? cum[i] + segSeconds(s, Math.max(0, Math.min(tick - s.at, s.len))) : 0;
+}
+
+/** Tempo in semiminime al minuto a `tick`: dentro una rampa è lineare nella posizione. */
+const bpmIn = (s: TempoSeg, tick: number) => (s.rampTo === undefined ? s.bpm : s.bpm + ((s.rampTo - s.bpm) * Math.max(0, Math.min(tick - s.at, s.len))) / s.len);
+const lastAtOrBefore = <T extends { at: number }>(xs: T[], tick: number) => { let r: T | undefined; for (const x of xs) if (x.at <= tick) r = x; return r; };
+
+/** Lo stato in vigore a `tick`: tempo, metro, tonalità e livello dinamico di ogni traccia. */
+export function stateAt(plan: Pick<PlayPlan, "tempo" | "meters" | "keys"> & { dyns?: PlanDyn[] }, tick: number): { bpm: number; ts: [number, number]; key: number; dyn: Record<number, number> } {
+  const seg = lastAtOrBefore(plan.tempo, tick) ?? plan.tempo[0];
+  const dyn: Record<number, number> = {};
+  for (const d of plan.dyns ?? []) if (d.at <= tick) dyn[d.track] = d.level;
+  return { bpm: seg ? bpmIn(seg, tick) : 120, ts: (lastAtOrBefore(plan.meters, tick) ?? plan.meters[0])?.ts ?? [4, 4], key: (lastAtOrBefore(plan.keys, tick) ?? plan.keys[0])?.key ?? 0, dyn };
+}
+
+/**
+ * Il tratto `from`..`to` del piano, con `from` che diventa 0. Le battute e i tratti di tempo si tagliano agli estremi
+ * (una rampa tagliata arriva ai tempi raggiunti in quei punti), metro, tonalità, tempo e dinamica in vigore a `from` si
+ * riportano a 0 e i segnaposto prima di `from` cadono. Una nota già in corso a `from` si riattacca per ciò che le resta,
+ * una che passa `to` si taglia a `to`; un colpo di percussione già partito non si riattacca.
+ */
+export function boundPlan(plan: PlayPlan, from: number, to: number): PlayPlan {
+  const f = Math.max(0, Math.min(from, plan.durationTicks)), e = Math.max(f, Math.min(to, plan.durationTicks));
+  const rebase = (x: number) => x - f;
+  const clip = <T extends { at: number; len: number; bpm: number; rampTo?: number }>(x: T): T | null => {
+    const a = Math.max(f, x.at), b = Math.min(e, x.at + x.len);
+    if (b <= a) return null;
+    const ramp = x.rampTo !== undefined, bpm0 = ramp ? x.bpm + ((x.rampTo! - x.bpm) * (a - x.at)) / x.len : x.bpm, bpm1 = ramp ? x.bpm + ((x.rampTo! - x.bpm) * (b - x.at)) / x.len : undefined;
+    return { ...x, at: rebase(a), len: b - a, bpm: bpm0, ...(bpm1 !== undefined ? { rampTo: bpm1 } : {}) };
+  };
+  const slots = new Map<number, number>(), occurrences: PlanOccurrence[] = [];
+  plan.occurrences.forEach((o, oi) => {
+    const c = clip({ ...o, at: o.start });
+    if (!c) return;
+    const { at, ...rest } = c;
+    slots.set(oi, occurrences.length);
+    occurrences.push({ ...rest, start: at });
+  });
+  const state = stateAt(plan, f), startOf = <T extends { at: number }>(xs: T[], make: (x: T) => T) => {
+    const here = lastAtOrBefore(xs, f) ?? xs[0];
+    return [...(here ? [{ ...make(here), at: 0 }] : []), ...xs.filter(x => x.at > f && x.at < e).map(x => ({ ...make(x), at: rebase(x.at) }))];
+  };
+  const notes: PlanNote[] = [];
+  for (const n of plan.notes) {
+    const end = n.at + n.len;
+    if (end <= f || n.at >= e || (n.perc && n.at < f)) continue;
+    const at = Math.max(n.at, f), len = Math.min(end, e) - at;
+    if (len <= 0) continue;
+    const occ = slots.get(n.occ) ?? 0;
+    notes.push({ ...n, occ, at: rebase(at), len, ...(n.at < f ? { reattack: true as const } : {}) });
+  }
+  const kept = new Set(occurrences.map(o => o.bar));
+  return {
+    occurrences,
+    tempo: plan.tempo.map(clip as (s: TempoSeg) => TempoSeg | null).filter((x): x is TempoSeg => !!x),
+    meters: startOf(plan.meters, x => x), keys: startOf(plan.keys, x => x),
+    marks: plan.marks.filter(m => m.at >= f && m.at < e).map(m => ({ ...m, at: rebase(m.at) })),
+    dyns: [...Object.entries(state.dyn).map(([track, level]) => ({ at: 0, track: Number(track), level })), ...plan.dyns.filter(d => d.at > f && d.at < e).map(d => ({ ...d, at: rebase(d.at) }))],
+    notes, durationTicks: e - f, leadTicks: 0,
+    diagnostics: plan.diagnostics.filter(d => d.bar === undefined || kept.has(d.bar)),
+  };
 }
