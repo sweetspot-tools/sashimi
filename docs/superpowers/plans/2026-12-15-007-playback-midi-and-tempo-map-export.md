@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Compile the score into a destination-neutral performance plan, drive transport and playback from it, and export it as multitrack Standard MIDI File type 1 and as a note-free tempo map, with a pre-export loss report and atomic output.
-**Architecture:** A new pure TypeScript module `app/src/perfplan.ts` turns the in-memory `Song` into a `PerformancePlan` (unrolled occurrences, integer ticks, tempo/meter/key/marker/section events, notes, diagnostics). The existing `Player` in `app/src/audio.ts` and new exporters in `app/src/midi.ts`, `app/src/midimap.ts` and `app/src/exportmidi.ts` are renderers of that plan; the final file write goes through a Rust atomic writer. The prototype model is TypeScript in memory (`app/src/model.ts`); plan types stay free of MIDI vocabulary so a later move to the Rust core (Spec 001) only replaces the compiler.
+**Architecture:** A new pure TypeScript module `app/src/perfplan.ts` turns the in-memory `Song` into a `PlayPlan` (unrolled occurrences, integer ticks, tempo/meter/key/marker/section events, notes, diagnostics). The existing `Player` in `app/src/audio.ts` and new exporters in `app/src/midi.ts`, `app/src/midimap.ts` and `app/src/exportmidi.ts` are renderers of that plan; the final file write goes through a Rust atomic writer. The prototype model is TypeScript in memory (`app/src/model.ts`); plan types stay free of MIDI vocabulary so a later move to the Rust core (Spec 001) only replaces the compiler.
 **Tech Stack:** TypeScript + Vitest (`pnpm --dir app test`), Tauri 2 commands, Rust (`crates/formats`, `crates/audio`), Standard MIDI File type 1 at 960 ticks per quarter.
 **Spec:** docs/specs/007-playback-midi-and-tempo-map-export.md
 
@@ -39,27 +39,41 @@
 4. A tempo ramp located in a bar that plays twice (repeat) must be sampled on both passes with exact endpoints: Task 9 test `ramp inside a repeated bar is sampled on both passes`.
 5. More than 16 channels or a chord with one bent string must never fall back to a channel-wide bend: Task 11 test `exhausted pool reports a loss instead of bending the shared channel`.
 
+## Realignment (2026-12-19, after Plans 001 to 006)
+Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, then Task 20. Tasks 1 and 2 are delivered and checked.
+- **The rational core exists.** `app/src/core/` (Plan 001) already has `rational.ts` (`Rat`, `lengthOf`), `measures.ts` (`performed`, `nominal`, pickup as `kind: "pickup"` with `declared`), `flow.ts:expandFlow` (repeats and endings, `order: {index, pass}`), `tempo.ts:secondsFor` (closed form, linear ramp in position) and `playback.ts:toOccurrences(song)` (song-wide flow in seconds, used by `audio.ts:performance_`, the performance view and experiments `safeAnchor`). Task 4 builds `perfplan.ts` on `expandFlow`, `performed` and `secondsFor`. It does not re-implement unrolling or ramp integration, and it does not go through `core/fromSong.ts` and `core/compile.ts`, because those build one flow per section while the prototype repeats across sections. Notes and techniques come from `Song`, since the core note model has no techniques.
+- **Name clash.** `core/compile.ts` already exports `PerformancePlan`. This plan's type is `PlayPlan` and its compiler `compilePlay`. `performance_` and `toOccurrences` keep their names and signatures, and both derive from the new plan, so `playback.test.ts`, `safeAnchor` and the performance view keep working.
+- **Effective tempo rule (Task 3, 4, 9).** A bar's own `tempo` wins. Otherwise the tempo is carried in written order from the nearest earlier bar: its `tempoRamp` target if it has one, else its `tempo`. A ramp runs from the effective tempo at the bar start to `tempoRamp` at the bar end. Each pass of a repeated bar restarts from the bar's explicit tempo. Default 120.
+- **Task 3 also extends `experiments/parse.ts:BAR_FIELDS`.** It is a whitelist with a validator per field. Without `tempoUnit`, `tempoRamp`, `pickup`, `marker` and `markerEnd`, an experiment containing them is rejected. Snapshots and `.score` already carry new `Bar` fields (the file stores the song as opaque text).
+- **Pickup.** `barContentTicks` returns the longest voice for a pickup bar. In the plan it maps to `core/measures.performed`: lead silence is nominal minus content, applied once at the file start. Occurrence length uses the content length.
+- **Task 6 reuses what Plan 006 delivered.** `Player.paused`, `pause()`, `resume()`, the `pause` command, `afterStop` (stopping never moves the insertion cursor) and the output badge exist. Task 6 adds only what is missing: `resolveLaunch`, `Shift+Space` interval play, stop returns to the launch position, `panic`, and the `playStart` and cursor jump wiring. It does not add a second pause path.
+- **Task 15 reuses `crates/formats/src/fsio.rs:write_atomic`.** Signature `write_atomic(dest, bytes, expected: Option<Fingerprint>, verify: &dyn Fn(&[u8]) -> Result<(), String>) -> Result<Fingerprint, WriteError>`, already used by `pdf.rs`. The verify closure checks the `MThd` header. Delete the plan's own `write_atomic` steps. Rust tests for the replace and keep-on-failed-verify behavior already exist for `fsio`; the new test is `check_midi`.
+- **Task 8, 10, 14 read tempo through Task 4.** The existing `tempo` command (form "Velocita", 20 to 400) and the tempo lane (`automation.ts:tempoSegments`, `setTempo`, `MIN_BPM`, `MAX_BPM`) store only `Bar.tempo`. Ramps and units reach the user through the new Task 20.
+- **Task 20 (added).** Without a way to author the new fields they would exist only in tests. Task 20 extends the `tempo` form with unit and ramp target, adds pickup and marker commands, and shows ramps and units in the tempo lane. Strings go through `t()` with keys in `locales/en.json` and `locales/it.json`.
+- **Strings.** New user-visible text goes through `t()`. Command labels in `commands.ts` keep Italian literals as the existing ones do. Tests assert the English catalog.
+- **Status table.** Rows updated below: unrolling now goes through the core flow and has `playback.test.ts`; pause exists; the tempo lane exists; `fsio.rs` is the atomic writer.
+
 ## Status
 
 | Spec requirement area | State | Evidence |
 | --- | --- | --- |
-| Repeat and ending unrolling | done (untested) | `app/src/audio.ts:performance_` |
+| Repeat and ending unrolling | done, tested | `app/src/core/playback.ts:toOccurrences`, `app/src/core/flow.ts:expandFlow`, `app/src/core/playback.test.ts` |
 | Internal sound without setup | partial: built-in plucked/drum synth only, no sample engine, no SF2/SF3, no catalog | `crates/audio/src/synth.rs:render`, `crates/audio/src/lib.rs:Engine` |
 | Semantic performance plan | not started: playback reads `Song` directly in `Player.scheduleBar`; no rational positions, no events | `app/src/audio.ts:scheduleBar` |
 | Sound banks, fallback, profiles, routing, latency | not started | no symbol in `app/src` or `crates/audio` |
 | Humanization | not started | no symbol |
 | Balance (master absent, per-track volume/pan/mute/solo, metronome toggle) | partial: no master volume, no metronome level, no preset choice | `app/src/audio.ts:Player.mix`, `model.ts:Track.volume/pan/mute/solo` |
-| Transport: play/stop, Ctrl+Space from start, Esc stop | partial: no selection start, no Shift+Space, no pause, stop does not return to launch | `app/src/commands.ts` ids `play`, `playStart` |
+| Transport: play/stop, Ctrl+Space from start, Esc stop | partial: pause and resume exist (Plan 006); no selection start, no Shift+Space, stop does not return to launch | `app/src/commands.ts` ids `play`, `pause`, `playStart`; `audio.ts:Player.paused` |
 | Mid-start state reconstruction and reattack | not started: ties before start are skipped, dynamics scanned only from preceding bars | `app/src/audio.ts:scheduleBar` (`if (n.tie) return`) |
 | Looping on bars (explicit F9, section, bar) | done for bar ranges; cleanup partial (native fade `Command::Halt` on stop only) | `commands.ts` ids `loop`, `loopSection`, `loopBar`; `crates/audio/src/mixer.rs:Command::Halt` |
 | Metronome and precount | partial: click per denominator, strong only on beat 1, precount is a boolean of one bar | `audio.ts:click`, `Player.countIn` |
 | Practice mode, MIDI input monitoring, panic command | not started | no symbol (Escape calls `Player.stop`) |
 | Overfull skipped, underfull silent | done | `audio.ts:scheduleBar` (`t < cap`) |
 | Temporal-fill symbols | not started | no symbol in `app/src/render.ts` |
-| Tempo: instantaneous per bar | done; ramps, metronomic unit not started | `model.ts:Bar.tempo`, `commands.ts` id `tempo` |
+| Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps, metronomic unit not started | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
 | Pickup, markers (apart from section names) | not started | `model.ts:Bar` has no pickup or marker field |
 | Multitrack MIDI export, tempo-map export, report | not started (menu entry is a stub) | `commands.ts` id `midi` has `soon: "Non ancora disponibile"` |
-| Atomic output | partial: pattern exists for the library file | `app/src-tauri/src/lib.rs:library_save`, commit ca054a5 |
+| Atomic output | partial: `fsio::write_atomic` exists (verified temp file, fingerprint check); no `export_file` command | `crates/formats/src/fsio.rs:write_atomic`, `crates/formats/src/pdf.rs` |
 | Sync validity of independent structures | not started, blocked on the group model of Spec 001 | no symbol |
 
 Out of scope for this plan, to be planned after the validation work in the spec's "Remaining design and validation work": embedding a sample engine and packaging a default bank, catalog download UI, routing and latency calibration UI, MIDI input monitoring, publishing profiles through review. Tasks 16 to 18 plan only their pure, testable logic.
@@ -117,87 +131,87 @@ export interface TempoSeg { at: number; len: number; bpm: number; rampTo?: numbe
 export interface PlanMark { at: number; name: string; kind: "marker" | "section" }
 export interface PlanNote { track: number; occ: number; at: number; len: number; midi: number; vel: number; src: { bar: number; voice: number; beat: number; s: number }; reattack?: boolean }
 export interface Diagnostic { code: string; scope: string; material: boolean; text: string }
-export interface PerformancePlan {
+export interface PlayPlan {
   occurrences: PlanOccurrence[]; tempo: TempoSeg[]; meters: { at: number; ts: [number, number] }[]; keys: { at: number; key: number }[];
   marks: PlanMark[]; notes: PlanNote[]; durationTicks: number; leadTicks: number; diagnostics: Diagnostic[];
 }
-export function compilePlan(song: Song): PerformancePlan;
-export function secondsAt(plan: PerformancePlan, tick: number): number; // integrates ramps in closed form
+export function compilePlay(song: Song): PlayPlan;
+export function secondsAt(plan: PlayPlan, tick: number): number; // integrates ramps in closed form
 ```
 Occurrence start and `len` are integers so positions stay exact; ticks `Q = 20160` are the prototype's rational positions (every beat length in `beatTicks` is integral except 11- and 13-tuplets, which `voiceTicks` already rounds).
 - [ ] **Step 1: Write the failing test** (`demoSong()` has 16 bars, repeat on bars 4-7 twice, tempo 108 then 116 at bar 8)
 ```ts
 it("unrolls the demo song to 20 occurrences in written order", () => {
-  const p = compilePlan(demoSong());
+  const p = compilePlay(demoSong());
   expect(p.occurrences.map(o => o.bar)).toEqual([0,1,2,3,4,5,6,7,4,5,6,7,8,9,10,11,12,13,14,15]);
   expect(p.occurrences.map(o => o.pass).slice(4, 12)).toEqual([1,1,1,1,2,2,2,2]);
   expect(p.durationTicks).toBe(20 * 4 * Q);
 });
 it("secondsAt follows the tempo change", () => {
-  const p = compilePlan(demoSong());
+  const p = compilePlay(demoSong());
   expect(secondsAt(p, 12 * 4 * Q)).toBeCloseTo(12 * 4 * 60 / 108, 6);
   expect(secondsAt(p, p.durationTicks)).toBeCloseTo(12 * 4 * 60 / 108 + 8 * 4 * 60 / 116, 6);
 });
 it("unrolls endings and keeps end-of-track equal to the sum of occurrences", () => {
   const s = emptySong(); setRepeat(s.bars, 0, 3, 2); s.bars[2].ending = [1]; s.bars[3].ending = [2];
-  const p = compilePlan(s);
+  const p = compilePlay(s);
   expect(p.occurrences.map(o => o.bar)).toEqual([0,1,2,0,1,3,4,5,6,7]);
   expect(p.durationTicks).toBe(p.occurrences.reduce((a, o) => a + o.len, 0));
 });
 it("section names repeat without numeric suffixes", () => {
-  const p = compilePlan(demoSong());
+  const p = compilePlay(demoSong());
   expect(p.marks.filter(m => m.kind === "section").map(m => m.name)).toEqual(["Intro","Strofa","Strofa","Ritornello","Solo"]);
 });
 it("pickup silence applies once before the first occurrence", () => {
   const s = emptySong(); s.bars[0].pickup = true; s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 0 }] }]];
   setRepeat(s.bars, 0, 1, 2);
-  const p = compilePlan(s);
+  const p = compilePlay(s);
   expect(p.leadTicks).toBe(3 * Q);
   expect(p.occurrences[2].start).toBe(Q + 4 * Q);   // second pass is not preceded by silence
 });
 it("overfull bar notes are skipped and flagged without a toast", () => {
   const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }, { d: 4, notes: [{ s: 0, f: 1 }] }]];
-  const p = compilePlan(s);
+  const p = compilePlay(s);
   expect(p.notes.filter(n => n.src.bar === 0)).toHaveLength(1);
   expect(p.diagnostics.map(d => d.code)).toContain("bar.overfull");
 });
 it("a range marker produces a single start mark", () => {
   const s = emptySong(); s.bars[1].marker = "Hook"; s.bars[1].markerEnd = 3;
-  expect(compilePlan(s).marks.filter(m => m.name === "Hook")).toHaveLength(1);
+  expect(compilePlay(s).marks.filter(m => m.name === "Hook")).toHaveLength(1);
 });
 ```
 - [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `Failed to resolve import "./perfplan"`.
-- [ ] **Step 3: Implement `compilePlan` and `secondsAt` in `app/src/perfplan.ts`**: move the pass-tracking loop from `audio.ts:performance_` (same pass/ending semantics), effective tempo carried forward from the last `tempo`, `bar.tempoRamp` produces a `TempoSeg` with `rampTo` over the bar, notes carry `vel` from `DYN` and tied notes are merged into the first note's `len` (same rule as `scheduleBar`), `leadTicks = pickup ? barTicks(bar0) - barContentTicks(bar0) : 0` applied once. `audio.ts` imports `compilePlan` and maps `PlanOccurrence` to its seconds-based `Occurrence`; delete `performance_`.
+- [ ] **Step 3: Implement `compilePlay` and `secondsAt` in `app/src/perfplan.ts`**: move the pass-tracking loop from `audio.ts:performance_` (same pass/ending semantics), effective tempo carried forward from the last `tempo`, `bar.tempoRamp` produces a `TempoSeg` with `rampTo` over the bar, notes carry `vel` from `DYN` and tied notes are merged into the first note's `len` (same rule as `scheduleBar`), `leadTicks = pickup ? barTicks(bar0) - barContentTicks(bar0) : 0` applied once. `audio.ts` imports `compilePlay` and maps `PlanOccurrence` to its seconds-based `Occurrence`; delete `performance_`.
 - [ ] **Step 4: Run test to verify it passes**: `pnpm --dir app test -- perfplan`; `pnpm --dir app exec tsc --noEmit`.
 - [ ] **Step 5: Commit** `git add app/src/perfplan.ts app/src/perfplan.test.ts app/src/audio.ts`; `feat: compile a destination-neutral performance plan`
 
 ### Task 5: Bounded plan for mid-start, selection and range export
 **Files:** Modify `app/src/perfplan.ts`, `app/src/perfplan.test.ts`
-**Interfaces:** Consumes `compilePlan`. Produces `boundPlan(plan: PerformancePlan, from: number, to: number): PerformancePlan` (ticks on the unrolled timeline; positions re-based so `from` becomes 0, `leadTicks` set to 0) and `stateAt(plan: PerformancePlan, tick: number): { bpm: number; ts: [number, number]; key: number; dyn: Record<number, number> }`.
+**Interfaces:** Consumes `compilePlay`. Produces `boundPlan(plan: PlayPlan, from: number, to: number): PlayPlan` (ticks on the unrolled timeline; positions re-based so `from` becomes 0, `leadTicks` set to 0) and `stateAt(plan: PlayPlan, tick: number): { bpm: number; ts: [number, number]; key: number; dyn: Record<number, number> }`.
 - [ ] **Step 1: Write the failing test**
 ```ts
 it("reattacks a tied note crossing the range start for its remaining length", () => {
   const s = emptySong();
   s.tracks[0].bars[0] = [[{ d: 2, notes: [{ s: 0, f: 3 }] }, { d: 2, notes: [{ s: 0, f: 3, tie: true }] }]];
-  const p = boundPlan(compilePlan(s), Q, 4 * Q);   // starts at the tied second half
+  const p = boundPlan(compilePlay(s), Q, 4 * Q);   // starts at the tied second half
   const n = p.notes.filter(x => x.src.bar === 0);
   expect(n).toHaveLength(1);
   expect(n[0]).toMatchObject({ at: 0, len: 3 * Q, reattack: true });
 });
 it("truncates a tail crossing the range end at the boundary", () => {
   const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }]];
-  const p = boundPlan(compilePlan(s), 0, 2 * Q);
+  const p = boundPlan(compilePlay(s), 0, 2 * Q);
   expect(p.notes[0].len).toBe(2 * Q);
   expect(p.durationTicks).toBe(2 * Q);
 });
 it("reconstructs tempo and dynamics before the start", () => {
-  const p = compilePlan(demoSong());
+  const p = compilePlay(demoSong());
   const st = stateAt(p, 12 * 4 * Q);             // first bar of Ritornello
   expect(st.bpm).toBe(116);
   expect(st.dyn[0]).toBeGreaterThan(0);
 });
 it("an empty range yields a plan with zero notes and zero duration", () => {
-  expect(boundPlan(compilePlan(emptySong()), 5, 5).durationTicks).toBe(0);
+  expect(boundPlan(compilePlay(emptySong()), 5, 5).durationTicks).toBe(0);
 });
 ```
 - [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `boundPlan is not a function`.
@@ -236,13 +250,13 @@ it("pause resumes from the paused position and stop returns to launch", () => {
 
 ### Task 7: Occurrence choice for repeated written material
 **Files:** Modify `app/src/perfplan.ts`, `app/src/perfplan.test.ts`, `app/src/audio.ts`
-**Interfaces:** Consumes `PerformancePlan`. Produces `pickOccurrence(plan: PerformancePlan, bar: number, context?: { pass?: number; fromOcc?: number }): number` (index into `plan.occurrences`) and a visible pass indicator `Player.onPass: (pass: number, of: number) => void`.
+**Interfaces:** Consumes `PlayPlan`. Produces `pickOccurrence(plan: PlayPlan, bar: number, context?: { pass?: number; fromOcc?: number }): number` (index into `plan.occurrences`) and a visible pass indicator `Player.onPass: (pass: number, of: number) => void`.
 - [ ] **Step 1: Write the failing test**
 ```ts
-it("starting inside a repeat picks the first occurrence", () => expect(pickOccurrence(compilePlan(demoSong()), 5)).toBe(5));
-it("with a structural context it picks the nearest occurrence", () => expect(pickOccurrence(compilePlan(demoSong()), 5, { fromOcc: 9 })).toBe(9));
-it("an explicit pass overrides both", () => expect(pickOccurrence(compilePlan(demoSong()), 5, { pass: 2 })).toBe(9));
-it("a bar that is never played yields -1", () => expect(pickOccurrence(compilePlan(songWithEnding()), 3, { pass: 1 })).toBe(-1));
+it("starting inside a repeat picks the first occurrence", () => expect(pickOccurrence(compilePlay(demoSong()), 5)).toBe(5));
+it("with a structural context it picks the nearest occurrence", () => expect(pickOccurrence(compilePlay(demoSong()), 5, { fromOcc: 9 })).toBe(9));
+it("an explicit pass overrides both", () => expect(pickOccurrence(compilePlay(demoSong()), 5, { pass: 2 })).toBe(9));
+it("a bar that is never played yields -1", () => expect(pickOccurrence(compilePlay(songWithEnding()), 3, { pass: 1 })).toBe(-1));
 ```
 - [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- perfplan` -> `pickOccurrence is not a function`.
 - [ ] **Step 3: Implement `pickOccurrence` in `app/src/perfplan.ts`**; `Player.play` calls it instead of `findIndex(o => o.bar === bar)` (`audio.ts`) and publishes the pass number to the LCD in `main.ts` (`#pos`), no dialog.
@@ -307,7 +321,7 @@ it("ramp sampling stays within the stated timing error against the continuous ra
 });
 it("ramp inside a repeated bar is sampled on both passes", () => {
   const s = emptySong(); s.bars[0].tempo = 100; s.bars[0].tempoRamp = 140; setRepeat(s.bars, 0, 0, 2);
-  const ev = tempoMapEvents(compilePlan(s));
+  const ev = tempoMapEvents(compilePlay(s));
   expect(ev.filter(e => e.at === 0 || e.at === PPQ * 4).map(e => e.usPerQuarter)).toEqual([600000, 600000]);
 });
 it("marker text is preserved byte for byte", () => expect(parseSmf(encodeSmf([[{ at: 0, type: "marker", text: "Ritornello" }, { at: 0, type: "end" }]])).tracks[0][0]).toMatchObject({ text: "Ritornello" }));
@@ -319,34 +333,34 @@ it("marker text is preserved byte for byte", () => expect(parseSmf(encodeSmf([[{
 
 ### Task 10: Tempo-map-only export
 **Files:** Create `app/src/tempomap.ts`, `app/src/tempomap.test.ts`
-**Interfaces:** Consumes `PerformancePlan`, `encodeSmf`, `tempoMapEvents`. Produces `exportTempoMap(plan: PerformancePlan): Uint8Array`.
+**Interfaces:** Consumes `PlayPlan`, `encodeSmf`, `tempoMapEvents`. Produces `exportTempoMap(plan: PlayPlan): Uint8Array`.
 - [ ] **Step 1: Write the failing test**
 ```ts
 it("contains no notes and one track", () => {
-  const p = parseSmf(exportTempoMap(compilePlan(demoSong())));
+  const p = parseSmf(exportTempoMap(compilePlay(demoSong())));
   expect(p.format).toBe(1);
   expect(p.tracks).toHaveLength(1);
   expect(p.tracks[0].some(e => e.type === "on" || e.type === "off")).toBe(false);
 });
 it("ends exactly at the unrolled duration", () => {
-  const plan = compilePlan(demoSong());
+  const plan = compilePlay(demoSong());
   const t = parseSmf(exportTempoMap(plan)).tracks[0];
   expect(t.at(-1)).toMatchObject({ type: "end", at: Math.round((plan.leadTicks + plan.durationTicks) * PPQ / Q) });
 });
 it("contains tempo, meter, key and section markers at performance positions", () => {
-  const t = parseSmf(exportTempoMap(compilePlan(demoSong()))).tracks[0];
+  const t = parseSmf(exportTempoMap(compilePlay(demoSong()))).tracks[0];
   expect(t.filter(e => e.type === "tempo").map(e => e.usPerQuarter)).toEqual([555556, 517241]);
   expect(t.filter(e => e.type === "marker").map(e => e.text)).toEqual(["Intro","Strofa","Strofa","Ritornello","Solo"]);
   expect(t.find(e => e.type === "key")).toMatchObject({ sf: 1 });
 });
 it("a pickup shifts everything by the missing silence", () => {
   const s = emptySong(); s.bars[0].pickup = true; s.bars[1].marker = "A"; s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 0 }] }]];
-  const t = parseSmf(exportTempoMap(compilePlan(s))).tracks[0];
+  const t = parseSmf(exportTempoMap(compilePlay(s))).tracks[0];
   expect(t.find(e => e.type === "marker")!.at).toBe(4 * PPQ); // 3 quarters silence + 1 quarter pickup
 });
 it("a range marker exports only its start", () => {
   const s = emptySong(); s.bars[1].marker = "Hook"; s.bars[1].markerEnd = 3;
-  expect(parseSmf(exportTempoMap(compilePlan(s))).tracks[0].filter(e => e.type === "marker")).toHaveLength(1);
+  expect(parseSmf(exportTempoMap(compilePlay(s))).tracks[0].filter(e => e.type === "marker")).toHaveLength(1);
 });
 ```
 - [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- tempomap` -> missing module.
@@ -392,19 +406,19 @@ it("exhausted pool reports a loss instead of bending the shared channel", () => 
 
 ### Task 12: Track rendering to MIDI with technique mapping
 **Files:** Create `app/src/midirender.ts`, `app/src/midirender.test.ts`
-**Interfaces:** Consumes `PerformancePlan`, `Allocation`, `MidiEvent`, `Track`. Produces `renderTracks(plan: PerformancePlan, song: Song, alloc: Allocation): { tracks: MidiEvent[][]; diagnostics: Diagnostic[] }` and `GM_PROGRAM: Record<string, number>` for `Track.kind` and `Track.instrument`.
+**Interfaces:** Consumes `PlayPlan`, `Allocation`, `MidiEvent`, `Track`. Produces `renderTracks(plan: PlayPlan, song: Song, alloc: Allocation): { tracks: MidiEvent[][]; diagnostics: Diagnostic[] }` and `GM_PROGRAM: Record<string, number>` for `Track.kind` and `Track.instrument`.
 Mapping (a documented approximation table): bend -> pitch-bend on the note's own (possibly borrowed) channel, range plus/minus 2 semitones; vibrato -> CC1; slide shift/legato -> pitch bend glide; dead note -> short note; palm mute -> shortened length; hairpin -> CC11 ramp; track volume -> CC7, pan -> CC10 at the start; unsupported (harmonics other than octave shift, trill, tap) -> approximated, reported as `technique.approximated`.
 - [ ] **Step 1: Write the failing test**
 ```ts
 it("emits one midi track per sashimi track with program, volume and pan", () => {
-  const song = demoSong(), plan = compilePlan(song);
+  const song = demoSong(), plan = compilePlay(song);
   const { tracks } = renderTracks(plan, song, allocate(song.tracks, { maxPorts: 1 }));
   expect(tracks).toHaveLength(song.tracks.length);
   expect(tracks[0].find(e => e.type === "program")).toBeDefined();
   expect(tracks[0].find(e => e.type === "cc" && e.cc === 7)).toBeDefined();
 });
 it("notes on and off pair up and the drum track uses channel 10", () => {
-  const song = demoSong(), plan = compilePlan(song);
+  const song = demoSong(), plan = compilePlay(song);
   const { tracks } = renderTracks(plan, song, allocate(song.tracks, { maxPorts: 1 }));
   const drums = tracks[4].filter(e => e.type === "on");
   expect(drums.every(e => e.type === "on" && e.ch === 9)).toBe(true);
@@ -412,16 +426,16 @@ it("notes on and off pair up and the drum track uses channel 10", () => {
 });
 it("a bend on one string of a chord goes to a borrowed channel, not to the chord", () => {
   const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 5, bend: 4 }, { s: 1, f: 5 }] }]];
-  const song = s, { tracks } = renderTracks(compilePlan(s), s, allocate(s.tracks, { maxPorts: 1 }));
+  const song = s, { tracks } = renderTracks(compilePlay(s), s, allocate(s.tracks, { maxPorts: 1 }));
   const on = tracks[0].filter(e => e.type === "on") as { ch: number }[];
   expect(new Set(on.map(e => e.ch)).size).toBe(2);
 });
 it("a harmonic other than an octave shift is reported as approximated", () => {
   const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 5, trill: true }] }]];
-  expect(renderTracks(compilePlan(s), s, allocate(s.tracks, { maxPorts: 1 })).diagnostics.map(d => d.code)).toContain("technique.approximated");
+  expect(renderTracks(compilePlay(s), s, allocate(s.tracks, { maxPorts: 1 })).diagnostics.map(d => d.code)).toContain("technique.approximated");
 });
 it("every note off precedes the end of the track", () => {
-  const song = demoSong(), plan = compilePlan(song);
+  const song = demoSong(), plan = compilePlay(song);
   const { tracks } = renderTracks(plan, song, allocate(song.tracks, { maxPorts: 1 }));
   const end = Math.round((plan.leadTicks + plan.durationTicks) * PPQ / Q);
   for (const t of tracks) expect(Math.max(...t.map(e => e.at))).toBeLessThanOrEqual(end);
@@ -434,26 +448,26 @@ it("every note off precedes the end of the track", () => {
 
 ### Task 13: Deterministic humanization
 **Files:** Create `app/src/humanize.ts`, `app/src/humanize.test.ts`; Modify `app/src/audio.ts` (playback honors the local amount)
-**Interfaces:** Produces `humanize(plan: PerformancePlan, amountPct: number, seed?: string): PerformancePlan` (`amountPct` 0 to 100, default 0 returns the same plan object).
+**Interfaces:** Produces `humanize(plan: PlayPlan, amountPct: number, seed?: string): PlayPlan` (`amountPct` 0 to 100, default 0 returns the same plan object).
 - [ ] **Step 1: Write the failing test**
 ```ts
-it("amount 0 returns the input unchanged", () => { const p = compilePlan(demoSong()); expect(humanize(p, 0)).toBe(p); });
+it("amount 0 returns the input unchanged", () => { const p = compilePlay(demoSong()); expect(humanize(p, 0)).toBe(p); });
 it("is deterministic for identical content and amount", () => {
-  const p = compilePlan(demoSong());
+  const p = compilePlay(demoSong());
   expect(humanize(p, 50)).toEqual(humanize(p, 50));
 });
 it("keeps simultaneous notes of a chord simultaneous", () => {
-  const p = humanize(compilePlan(demoSong()), 100);
+  const p = humanize(compilePlay(demoSong()), 100);
   const byAt = new Map<string, Set<number>>();
   for (const n of p.notes.filter(x => x.src.bar === 8 && x.track === 0)) { const k = `${n.src.beat}`; (byAt.get(k) ?? byAt.set(k, new Set()).get(k)!).add(n.at); }
   for (const set of byAt.values()) expect(set.size).toBe(1);
 });
 it("never moves occurrence boundaries or the duration", () => {
-  const p = compilePlan(demoSong()), h = humanize(p, 100);
+  const p = compilePlay(demoSong()), h = humanize(p, 100);
   expect(h.occurrences).toEqual(p.occurrences); expect(h.durationTicks).toBe(p.durationTicks);
 });
 it("variation is bounded", () => {
-  const p = compilePlan(demoSong()), h = humanize(p, 100);
+  const p = compilePlay(demoSong()), h = humanize(p, 100);
   p.notes.forEach((n, i) => { expect(Math.abs(h.notes[i].at - n.at)).toBeLessThanOrEqual(Q / 32); expect(Math.abs(h.notes[i].vel - n.vel)).toBeLessThanOrEqual(0.15); });
 });
 ```
@@ -464,7 +478,7 @@ it("variation is bounded", () => {
 
 ### Task 14: Export orchestration and loss report
 **Files:** Create `app/src/exportmidi.ts`, `app/src/exportmidi.test.ts`
-**Interfaces:** Consumes `compilePlan`, `boundPlan`, `humanize`, `allocate`, `renderTracks`, `encodeSmf`, `exportTempoMap`. Produces:
+**Interfaces:** Consumes `compilePlay`, `boundPlan`, `humanize`, `allocate`, `renderTracks`, `encodeSmf`, `exportTempoMap`. Produces:
 ```ts
 export interface ExportOptions { range?: { fromBar: number; toBar: number }; humanizePct?: number; maxPorts?: number }
 export interface ExportReport { items: { code: string; scope: string; material: boolean; text: string }[]; materialCount: number }
@@ -475,7 +489,7 @@ Report items required by the spec: unsupported techniques or controllers, channe
 - [ ] **Step 1: Write the failing test**
 ```ts
 it("complete export is type 1, unrolled, and ends at the plan duration", () => {
-  const song = demoSong(), plan = compilePlan(song);
+  const song = demoSong(), plan = compilePlay(song);
   const p = parseSmf(exportMidi(song).bytes);
   expect(p.format).toBe(1);
   expect(p.tracks).toHaveLength(1 + song.tracks.length);   // conductor + one per track
@@ -543,7 +557,7 @@ it("a full bar shows no fill", () => {
 });
 it("the fill is not part of the performance plan", () => {
   const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 2, notes: [{ s: 0, f: 0 }] }]];
-  expect(compilePlan(s).notes).toHaveLength(1);
+  expect(compilePlay(s).notes).toHaveLength(1);
 });
 it("converting to rests makes the voice full", () => {
   const s = emptySong(); s.tracks[0].bars[0] = [[{ d: 2, notes: [{ s: 0, f: 0 }] }]];
@@ -623,6 +637,15 @@ it("no destinations yields an empty map", () => expect(compensate([], 1).size).t
 - [ ] **Step 3: Implement `compensate` and `secondsToAudible` in `app/src/latency.ts`**; the single-destination path replaces the fixed `0.015` offset in `Player.play` (`audio.ts`) with the value from this module; visible "not calibrated" text in the Track panel is a follow-up of the routing UI, outside this plan.
 - [ ] **Step 4: Run test to verify it passes**
 - [ ] **Step 5: Commit** `git add app/src/latency.ts app/src/latency.test.ts app/src/audio.ts`; `feat: latency compensation across destinations`
+
+### Task 20: Authoring the new bar fields
+**Files:** Modify `app/src/commands.ts`, `app/src/automation.ts`, `app/src/locales/en.json`, `app/src/locales/it.json`; Create `app/src/barfields.ts`, `app/src/barfields.test.ts`
+**Interfaces:** Consumes `Bar.tempoUnit`, `Bar.tempoRamp`, `Bar.pickup`, `Bar.marker`, `Bar.markerEnd` (Task 3), `S.edit`, `automation.ts:tempoSegments`. Produces `setTempoRamp(song, from, to, target): void` (bar `from` gets `tempoRamp = target`, validated with `MIN_BPM` and `MAX_BPM`), `setTempoUnit(song, bar, unit)`, `setPickup(song, bar, on)` (only bar 0 or the first bar of a section, never inside the middle of a repeat), `setMarker(song, bar, name, endBar?)` (empty name clears, `endBar` at or after `bar`), and commands `tempoRamp`, `pickup`, `marker`.
+- [ ] **Step 1: Write the failing test** (each setter, validation, undo through `S.edit`, tempo lane shows ramp and unit)
+- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 3: Implement** the setters in `app/src/barfields.ts`, the three commands, a ramp arrow and unit glyph on the tempo lane segment, catalog keys in both locales
+- [ ] **Step 4: Run test to verify it passes**; e2e check in the existing keyboard script that `Shift+Space`, the tempo form and the marker command do not break navigation
+- [ ] **Step 5: Commit** `feat: author tempo ramps and units, pickup bars and markers`
 
 ## Open questions and ambiguities
 
