@@ -1,7 +1,8 @@
 // Canali e porte MIDI 1.0: ogni traccia ha il suo canale principale; un canale in prestito serve solo a una nota con
 // un'espressione propria (curvatura, vibrato) mentre altre suonano insieme. Se i canali finiscono si dichiara la perdita:
 // non si piega mai un canale intero che altre note condividono.
-import type { PlanDiagnostic } from "./perfplan";
+import { t } from "./i18n";
+import { type PlanDiagnostic, fill } from "./perfplan";
 import type { Track } from "./model";
 
 export type Diagnostic = PlanDiagnostic;
@@ -40,11 +41,11 @@ export function allocate(tracks: Track[], opts: { maxPorts: number }): Allocatio
   }
   pitched.forEach(({ i }, k) => {
     primary[i] = { ...slots[k % Math.max(1, slots.length)] };
-    if (k >= placed) losses.push({ code: "midi.tracks.shared", scope: `track ${i + 1}`, material: true, text: `Track ${i + 1} shares a MIDI channel with another track: there are no free channels left.` });
+    if (k >= placed) losses.push({ code: "midi.tracks.shared", scope: `track ${i + 1}`, material: true, text: fill(t("midi.tracksShared"), { track: i + 1 }) });
   });
   drums.forEach(({ i }, k) => {
     primary[i] = { port: k % maxPorts, ch: DRUM };
-    if (k >= maxPorts) losses.push({ code: "midi.drums.shared", scope: `track ${i + 1}`, material: true, text: `Percussion track ${i + 1} shares the percussion channel of another track: volume and pan are common.` });
+    if (k >= maxPorts) losses.push({ code: "midi.drums.shared", scope: `track ${i + 1}`, material: true, text: fill(t("midi.drumsShared"), { track: i + 1 }) });
   });
   const ports = Math.max(pitchedPorts, Math.min(maxPorts, drums.length), 1);
   const taken = new Set(primary.map(key)), booked = new Map<string, { from: number; until: number }[]>(), reported = new Set<number>();
@@ -65,7 +66,7 @@ export function allocate(tracks: Track[], opts: { maxPorts: number }): Allocatio
       }
       if (!reported.has(track)) {
         reported.add(track);
-        losses.push({ code: "midi.channels.exhausted", scope: `track ${track + 1}`, material: true, text: `No free MIDI channel for the expression of track ${track + 1}: the note is played without it.` });
+        losses.push({ code: "midi.channels.exhausted", scope: `track ${track + 1}`, material: true, text: fill(t("midi.channelsExhausted"), { track: track + 1 }) });
       }
       return null;
     },

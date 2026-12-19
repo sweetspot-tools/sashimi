@@ -191,6 +191,28 @@ describe("notes", () => {
   });
 });
 
+describe("boundPlan occurrence cut", () => {
+  it("says how much of a clipped occurrence was cut off in front", () => {
+    const p = boundPlan(compilePlay(emptySong()), Q + 5, 3 * Q);
+    expect(p.occurrences[0]).toMatchObject({ bar: 0, start: 0, len: 2 * Q - 5, cut: Q + 5 });
+  });
+  it("an occurrence that is whole or only cut at the end has no cut", () => {
+    const p = boundPlan(compilePlay(emptySong()), 4 * Q, 10 * Q);
+    expect(p.occurrences).toHaveLength(2);
+    expect(p.occurrences[0].cut).toBeUndefined();
+    expect(p.occurrences[1].cut).toBeUndefined();
+    expect(p.occurrences[1].len).toBe(2 * Q);
+  });
+  it("counts the cut from the start of that occurrence, not of the song", () => {
+    expect(boundPlan(compilePlay(emptySong()), 5 * Q, 10 * Q).occurrences[0]).toMatchObject({ bar: 1, cut: Q, len: 3 * Q });
+  });
+  it("a range inside one bar cuts the front only", () => {
+    const p = boundPlan(compilePlay(emptySong()), Q, 2 * Q);
+    expect(p.occurrences).toHaveLength(1);
+    expect(p.occurrences[0]).toMatchObject({ start: 0, len: Q, cut: Q });
+  });
+});
+
 describe("boundPlan", () => {
   it("reattacks a tied note crossing the range start for its remaining length", () => {
     const s = emptySong();

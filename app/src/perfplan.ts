@@ -17,7 +17,7 @@ export const DYN: Record<string, number> = { ppp: 0.25, pp: 0.35, p: 0.5, mp: 0.
 export const harmonicShift = (n: Note) => (!n.harmonic ? 0 : n.harmonic !== "natural" ? 12 : (({ 3: 31, 4: 28, 5: 24, 7: 19, 9: 28, 12: 12, 16: 28, 19: 19, 24: 24 } as Record<number, number>)[n.f] ?? n.f + 12) - n.f);
 
 /** Posizioni e lunghezze sono in unità `Q` sulla linea del tempo srotolata, senza il levare iniziale (`leadTicks`). */
-export interface PlanOccurrence { bar: number; pass: number; start: number; len: number; /** Tempo in semiminime al minuto all'inizio. */ bpm: number; /** Tempo alla fine, solo in una rampa. */ rampTo?: number; /** Quante volte suona la battuta con i ritornelli, solo se più di una. */ of?: number }
+export interface PlanOccurrence { bar: number; pass: number; start: number; len: number; /** Tempo in semiminime al minuto all'inizio. */ bpm: number; /** Tempo alla fine, solo in una rampa. */ rampTo?: number; /** Quante volte suona la battuta con i ritornelli, solo se più di una. */ of?: number; /** Quanto della battuta è stato tolto in testa da `boundPlan`, solo se qualcosa. */ cut?: number }
 export interface TempoSeg { at: number; len: number; bpm: number; rampTo?: number; unit: { d: number; dots?: number } }
 export interface PlanMark { at: number; name: string; kind: "marker" | "section" }
 /** `perc` segna un colpo di percussione: suona e finisce, non si riattacca a metà. */
@@ -32,7 +32,7 @@ export interface PlayPlan {
 export type Timeline = Omit<PlayPlan, "notes" | "dyns">;
 
 const QUARTER = { d: 4 } as const;
-const fill = (text: string, v: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m));
+export const fill = (text: string, v: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m));
 const MAX_TIE_BARS = 16;
 
 /** Quanto dura una battuta quando suona: il contenuto in un levare con note, altrimenti il metro scritto. */
@@ -190,7 +190,7 @@ export function boundPlan(plan: PlayPlan, from: number, to: number): PlayPlan {
     if (!c) return;
     const { at, ...rest } = c;
     slots.set(oi, occurrences.length);
-    occurrences.push({ ...rest, start: at });
+    occurrences.push({ ...rest, start: at, ...(f > o.start ? { cut: f - o.start } : {}) });
   });
   const state = stateAt(plan, f), startOf = <T extends { at: number }>(xs: T[], make: (x: T) => T) => {
     const here = lastAtOrBefore(xs, f) ?? xs[0];

@@ -417,7 +417,7 @@ it("exhausted pool reports a loss instead of bending the shared channel", () => 
 **Files:** Create `app/src/midirender.ts`, `app/src/midirender.test.ts`
 **Interfaces:** Consumes `PlayPlan`, `Allocation`, `MidiEvent`, `Track`. Produces `renderTracks(plan: PlayPlan, song: Song, alloc: Allocation): { tracks: MidiEvent[][]; diagnostics: Diagnostic[] }` and `GM_PROGRAM: Record<string, number>` for `Track.kind` and `Track.instrument`.
 Mapping (a documented approximation table): bend -> pitch-bend on the note's own (possibly borrowed) channel, range plus/minus 2 semitones; vibrato -> CC1; slide shift/legato -> pitch bend glide; dead note -> short note; palm mute -> shortened length; hairpin -> CC11 ramp; track volume -> CC7, pan -> CC10 at the start; unsupported (harmonics other than octave shift, trill, tap) -> approximated, reported as `technique.approximated`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("emits one midi track per sashimi track with program, volume and pan", () => {
   const song = demoSong(), plan = compilePlay(song);
@@ -450,10 +450,11 @@ it("every note off precedes the end of the track", () => {
   for (const t of tracks) expect(Math.max(...t.map(e => e.at))).toBeLessThanOrEqual(end);
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- midirender` -> missing module.
-- [ ] **Step 3: Implement `renderTracks` in `app/src/midirender.ts`**; pitch uses `PlanNote.midi` (already includes capo and harmonic shift from `audio.ts:harmonicShift`, moved into `perfplan.ts`).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/midirender.ts app/src/midirender.test.ts app/src/perfplan.ts`; `feat: render plan tracks to midi with documented technique fallbacks`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- midirender` -> missing module.
+- [x] **Step 3: Implement `renderTracks` in `app/src/midirender.ts`**; pitch uses `PlanNote.midi` (already includes capo and harmonic shift from `audio.ts:harmonicShift`, moved into `perfplan.ts`).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/midirender.ts app/src/midirender.test.ts app/src/perfplan.ts`; `feat: render plan tracks to midi with documented technique fallbacks`
+**Evidence:** `app/src/midirender.ts` (renderTracks, GM_PROGRAM), `PlanOccurrence.cut`; 2183 tests green, survivors only the ledgered equivalents.
 
 ### Task 13: Deterministic humanization
 **Files:** Create `app/src/humanize.ts`, `app/src/humanize.test.ts`; Modify `app/src/audio.ts` (playback honors the local amount)
