@@ -44,7 +44,7 @@
 | Cursor distinction | done | `main.ts:view.tint/view.over`, `player.onStop` calls `afterStop(..., false)`; `cursorToPlayback` moves it on request; `e2e/workspace.mjs` |
 | Contextual indicators, status line beat | done | `indicators.ts:indicatorsAt`, drawn by `main.ts:drawCluster` at the focused bar; `status.ts:statusParts` (Task 13) |
 | Repeat count editing, sections from selection | done | tasks 6 and 7 |
-| Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
+| Composition tabs, session memory | done | `sessions.ts` (pure tab operations), `doccontext.ts` (swap in place: `takeContext/putContext/blankContext`), `docs.ts` (open, switch, close, move, `makeRoom`, `closeAll`), `doctabs.ts` (strip and drag), `tabactions.ts`, `#doctabs` in `index.html`; per-tab track, scroll and zoom; commands closeTab, nextTab, prevTab; e2e in `e2e/workspace.mjs` (Task 10) |
 | Independent structure, written/performance multitrack | done as a prototype | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); performance multitrack done (Task 18: `performance.ts`, `viewPerformance`, `editAtWritten`, read-only guard in `state.ts:edit/swap`); written lanes and exploded overview prototype done (Task 19: `lanes.ts`, `overview.ts:lanesHtml`, `prefs.collapsedGroups`, findings in `notes/prototype-exploded-overview.md`); the group data itself still waits for the core (Spec 001); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
 | Automation lanes | done for tempo, closed by default | `automation.ts` (`tempoSegments`, `laneSummary`, `setTempo`), `overview.ts:tempoLaneHtml`, `Prefs.lanesOpen`, click handler in `main.ts`; stepped tempo only, no curve; not shown in the exploded lane map |
 | Print/PDF | done | Task 20 settings and pagination; Task 21 `preview.ts` (modal preview, `printform.ts`, `printpages.ts`), `export_pdf` and `choose_pdf_path` in `lib.rs`, `pdf.rs` on svg2pdf and pdf-writer; command `pdf` and `printPreview` open it; the simulated page view is removed |
@@ -193,7 +193,7 @@ it("setShow does not touch the document-side supports", () => {
 
 ### Task 10: Composition tabs and per-session memory
 **Dependency:** saving and reopening files (Spec 003). Last task of the plan (see Realignment): Step 0 introduces the document context.
-- [ ] **Step 0: Document context.** One `DocContext` object holds what is per document today (song, cursor, undo and redo, `file`, history session, save-session flags, experiments, recovery key). `state.ts`, `savefile.ts`, `history/session.ts`, `recoverysession.ts` and `experiments` read the active one. Tests first: two contexts keep their own history and flags after a swap; a swap never runs a write.
+- [x] **Step 0: Document context.** One `DocContext` object holds what is per document today (song, cursor, undo and redo, `file`, history session, save-session flags, experiments, recovery key). `state.ts`, `savefile.ts`, `history/session.ts`, `recoverysession.ts` and `experiments` read the active one. Tests first: two contexts keep their own history and flags after a swap; a swap never runs a write.
 **Files:** Create `app/src/sessions.ts`, `app/src/sessions.test.ts`; Modify `app/index.html` (`<div id="doctabs" role="tablist">` above `#toolbar`), `app/src/state.ts` (`st` fields swap per session), `app/src/main.ts`, `app/src/style.css`
 **Interfaces:** Produces
 ```ts
@@ -204,7 +204,7 @@ export const closeTab: (w: Workspace, id: string, confirmed: boolean) => { w: Wo
 export const moveTab: (w: Workspace, id: string, to: number) => Workspace;
 export const activate: (w: Workspace, id: string, leaving: Pick<Session, "track" | "scrollTop" | "zoom">) => Workspace;
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("remembers track, scroll and zoom per tab", () => {
   let w = openTab(openTab({ tabs: [], active: "" }, s("a")), s("b"));
@@ -219,10 +219,11 @@ it("closing a dirty tab asks first and does not close", () => {
 });
 it("moveTab reorders without losing state", () => { /* a,b,c -> move a to 2 gives b,c,a */ });
 ```
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test sessions`: module not found.
-- [ ] **Step 3: Implement** the four pure functions; `state.ts` holds `sessions: Workspace` and `activate` makes the context of that tab the active one (not only `st.song`, `st.cur` and the undo stacks); tab strip shows title, a dot for `dirty`, a sync glyph and a count for `pendingReview` with no repository wording; drag to reorder; middle click and `Ctrl+w` close through `confirmDialog` and `closeAndKeep` for the document being closed. Keep the tab component free of window assumptions so a tab can later move to another window.
-- [ ] **Step 4: Run test to verify it passes** then Playwright: open two scores, edit one, confirm the dot on that tab only and that scroll and zoom come back per tab.
-- [ ] **Step 5: Commit** `feat: composition tabs with per-session track, scroll and zoom`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test sessions`: module not found.
+- [x] **Step 3: Implement** the four pure functions; `state.ts` holds `sessions: Workspace` and `activate` makes the context of that tab the active one (not only `st.song`, `st.cur` and the undo stacks); tab strip shows title, a dot for `dirty`, a sync glyph and a count for `pendingReview` with no repository wording; drag to reorder; middle click and `Ctrl+w` close through `confirmDialog` and `closeAndKeep` for the document being closed. Keep the tab component free of window assumptions so a tab can later move to another window.
+- [x] **Step 4: Run test to verify it passes** then Playwright: open two scores, edit one, confirm the dot on that tab only and that scroll and zoom come back per tab.
+- [x] **Step 5: Commit** `feat: composition tabs with per-session track, scroll and zoom`
+doccontext, sessions, docs, doctabs, tabactions, e2e two tabs, vitest 1786, 7 e2e
 
 ### Task 11: Sidebar tabs (Track tab), tab order, hints, search results
 **Files:** Modify `app/src/main.ts:TABS,drawSidebar` (ids now `notation`, `song`, `review`; `song` becomes `composition`, stored value migrated in `normalizePrefs`), `app/src/workspace.ts`, `app/src/dialogs.ts:openSearch`, `app/src/commands.ts` (optional `desc?: string`), `app/src/track.ts` (extract the field list from `trackDialog` into an inline form); Test `app/src/workspace.test.ts`

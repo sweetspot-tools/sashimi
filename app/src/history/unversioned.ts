@@ -53,6 +53,9 @@ export class SessionRecovery implements RecoveryStore {
   }
   list(): { id: string; at: number; reason: string; song: Song }[] { return this.kept; }
   clear(): void { this.kept = []; }
+  /** I recuperi di un documento tenuto da parte, e il loro rimpiazzo quando si riprende. */
+  take(): { id: string; at: number; reason: string; song: Song }[] { return this.kept; }
+  put(kept: { id: string; at: number; reason: string; song: Song }[]): void { this.kept = kept; }
 }
 
 /** Tutte le voci di verifica della discussione, dalla più vecchia; a pari momento resta l'ordine in cui sono state scritte (l'ordinamento è stabile). Una copia. */

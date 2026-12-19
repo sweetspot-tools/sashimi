@@ -125,6 +125,30 @@ const full = (bar: number) => voiceTicks(voice(bar)) >= barTicks(st.song.bars[ba
 export let ask = (_t: string, _x: string, _ok: string, _yes: () => void) => { };
 export const onAsk = (f: typeof ask) => (ask = f);
 
+/**
+ * Tutto ciò che appartiene a un documento aperto, preso così com'è (nessuna copia): il documento che si lascia da parte e quello che si riprende.
+ * `play` e `hint` non ne fanno parte: la riproduzione si ferma a ogni cambio e l'avviso vale per chi sta guardando.
+ */
+export interface DocSlice {
+  song: Song; cur: Cursor; anchor: { bar: number; beat: number } | null; structural: Structural | null; gap: typeof st.gap; only: typeof st.only;
+  saved: Song | null; rev: number; file: typeof st.file; undo: Entry[]; redo: Entry[]; perSystem: number; mode: ViewMode; perfCell: number | null;
+  snap: Song; original: Song; exp: Experiments; expHistory: RevisionRecord[]; savedExp: Experiments;
+}
+export const takeDoc = (): DocSlice => ({
+  song: st.song, cur: st.cur, anchor: st.anchor, structural: st.structural, gap: st.gap, only: st.only, saved: st.saved, rev: st.rev, file: st.file,
+  undo: st.undo, redo: st.redo, perSystem: st.perSystem, mode: st.mode, perfCell: st.perfCell, snap, original: ex.original, exp: ex.exp, expHistory: ex.history, savedExp,
+});
+/** Mette al posto del documento di adesso quello dato. Non scrive nulla e non ridisegna: chi chiama ridisegna. */
+export function putDoc(d: DocSlice): void {
+  Object.assign(st, { song: d.song, cur: d.cur, anchor: d.anchor, structural: d.structural, gap: d.gap, only: d.only, saved: d.saved, rev: d.rev, file: d.file, undo: d.undo, redo: d.redo, perSystem: d.perSystem, mode: d.mode, perfCell: d.perfCell, play: null });
+  snap = d.snap; ex.original = d.original; ex.exp = d.exp; ex.history = d.expHistory; savedExp = d.savedExp;
+}
+/** Un documento appena nato, mostrato finché chi lo crea non gli dà il suo contenuto: senza passi, senza esperimenti, nessun punto salvato. */
+export function blankDoc(song: Song): DocSlice {
+  const s = snapshot(song, null), exp: Experiments = { groups: [] };
+  return { song, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 5 }, anchor: null, structural: null, gap: null, only: null, saved: s, rev: 0, file: null, undo: [], redo: [], perSystem: 0, mode: "written", perfCell: null, snap: s, original: s, exp, expHistory: [], savedExp: exp };
+}
+
 /** Il motivo per cui l'ultima modifica è stata rifiutata, se lo è stata: lo legge chi deve dire se è riuscita. */
 let rejected: string | null = null;
 /** Vero mentre si ripete una modifica dopo che l'utente ha accettato di estendere l'esperimento. */

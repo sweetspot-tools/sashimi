@@ -7,8 +7,7 @@ import { INSTRUMENTS, presetsFor } from "./track";
 import { blank, changeLibrary, library, put, readLibrary, reason } from "./library";
 import { player } from "./player";
 import { resetSession } from "./savefile";
-import { docKey, recovery } from "./recoverysession";
-import { closeAndKeep } from "./history/keep";
+import { makeRoom } from "./docs";
 import { beginHistory } from "./history/lifecycle";
 import { exportSource } from "./experiments/exportSource";
 
@@ -27,7 +26,7 @@ const opts = (list: [string, string][]) => list.map(([v, l]) => `<option value="
 export async function newScoreDialog() {
   let failure = "";
   try { await readLibrary(); } catch (e) { failure = reason(e); }
-  const { fm, get, fail } = open(st.dirty ? "Nuovo brano: le modifiche attuali andranno perse" : "Nuovo brano", `
+  const { fm, get, fail } = open("Nuovo brano", `
     <label>Titolo<input name="title" value="Senza titolo"></label>
     <label>Parti da<select name="from"></select></label>
     <div class="one"><label>Strumento<select name="ins">${opts(INSTRUMENTS.map(i => [i.id, i.label]))}</select></label>
@@ -71,10 +70,9 @@ export async function newScoreDialog() {
     }
     if (player.playing) player.stop();
     player.loop = null;
-    void recovery.closed(docKey());
-    void closeAndKeep(); // la cronologia del documento di prima va nel suo file, prima che `st.file` cambi
+    try { makeRoom(); } catch (e) { return fail(e); } // un documento intatto si sostituisce, uno con lavoro resta nella sua scheda
     resetSession();
-    Object.assign(st, { file: null, song: s, undo: [], redo: [], anchor: null, play: null, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: s.tracks[0].strings.length - 1 } });
+    Object.assign(st, { file: null, song: s, undo: [], redo: [], anchor: null, play: null, perSystem: 0, mode: "written", perfCell: null, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: s.tracks[0].strings.length - 1 } });
     (document.getElementById("dialog") as HTMLDialogElement).close();
     S.resetExperiments();
     S.refresh(true);

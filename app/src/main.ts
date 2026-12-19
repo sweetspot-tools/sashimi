@@ -29,6 +29,11 @@ import { trackDialog } from "./track";
 import { Box, ScoreView } from "./view";
 import { CELL, drawOverview, markOverview, playOverview, resetOverview, stripHtml } from "./overview";
 import { initOpen, load } from "./open";
+import { resetTabs, setHooks, syncTab, tabs as docTabs } from "./docs";
+import { bindTabs, tabsHtml } from "./doctabs";
+import { activateTab, moveTabTo, onSwapped, requestClose } from "./tabactions";
+import { holdLock } from "./savefile";
+import * as docs from "./docs";
 import { customizing, fold, initCustomize, paletteHtml as customPalette, resetTools, setIcons, toggleCustomize, toolMenu } from "./customize";
 import { drawPanel, followPanel, rollAtPoint } from "./panel";
 import { type Item, MENU, openContext } from "./context";
@@ -37,6 +42,7 @@ import { performance_ } from "./audio";
 import { applySwitch, switchPlan } from "./experiments/playback";
 import { drawScopeCue, initExperimentUi, updateSquare } from "./experiments/ui";
 import { getLocalePref, setLocale, t, type LocalePref } from "./i18n";
+import { isTauri } from "@tauri-apps/api/core";
 import { Play, Search, Settings, Square, createElement, type IconNode } from "lucide";
 import { LUCIDE, lucide } from "./icons";
 import { mascotSrc } from "./mascot";
@@ -87,7 +93,7 @@ const btns = (...ids: string[]) => ids.map(btn).join("");
 
 /* ---------- menu ---------- */
 const MENUS: [string, string[]][] = [
-  ["menu.file", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "printPreview", "pdf", "midi"]],
+  ["menu.file", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "printPreview", "pdf", "midi", "-", "closeTab"]],
   ["menu.edit", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "pasteBlock", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
 ];
 function setLang(locale: LocalePref) {
@@ -727,13 +733,23 @@ function drawTools() {
     if (on !== null && x.getAttribute("aria-pressed") !== on) x.setAttribute("aria-pressed", on);
   });
 }
-let tbKey = "";
+let tbKey = "", tabsKey = "";
+/** La barra delle schede si ridisegna solo se ciò che mostra è cambiato. */
+function drawTabs() {
+  syncTab();
+  const w = docTabs(), key = JSON.stringify(w) + getLocalePref();
+  if (key === tabsKey) return;
+  tabsKey = key;
+  put("doctabs", tabsHtml(w));
+  $("doctabs").hidden = w.tabs.length < 2;
+}
 function refreshUi(doc: boolean) {
   const tk = prefs.topHidden.join() + customizing(); if (tk !== tbKey) { tbKey = tk; drawToolbar(); }
   const mark = document.getElementById("app-mascot") as HTMLImageElement | null, want = mascotSrc(prefs.theme);
   if (mark && !mark.src.endsWith(want)) mark.src = want;
   if (doc) seq = performance_(st.song); // prima di tutto: i tempi delle sezioni dipendono da qui
   layoutChrome();
+  drawTabs();
   put("doc", `<b>${h(st.song.title)}</b>${st.dirty ? `<span title="Modifiche non salvate">●</span>` : ""}${st.file?.issues.length ? `<button type="button" data-tab="review" title="Alcuni elementi del file non sono riprodotti fedelmente">${st.file.issues.length} avvisi</button>` : ""}`);
   // finché il cursore corre, pulsanti e pannello laterale aspettano: si aggiornano una volta sola, quando si ferma
   const at = JSON.stringify([st.cur, st.anchor]), moving = !doc && at !== lastAt;
@@ -769,6 +785,26 @@ function refreshUi(doc: boolean) {
   st.hint = "";
 }
 S.onChange(refreshUi);
+
+// Le schede. Cambiare documento rimette zoom e traccia subito, lo scorrimento solo dopo il ridisegno (prima non c'è altezza da scorrere).
+resetTabs();
+$("doctabs").setAttribute("aria-label", t("doctab.list"));
+let scrollBack: number | null = null;
+setHooks({
+  place: () => ({ track: st.cur.track, scrollTop: scroller.scrollTop, zoom: prefs.zoom }),
+  restore: p => {
+    if (prefs.zoom !== p.zoom) { prefs.zoom = p.zoom; S.savePrefs(); }
+    scrollBack = p.scrollTop;
+    lastScroll = here();
+    if (isTauri()) void holdLock(st.file?.source ?? null);
+  },
+});
+onSwapped(() => {
+  S.refresh(true);
+  if (scrollBack !== null) scroller.scrollTop = scrollBack;
+  scrollBack = null;
+});
+bindTabs($("doctabs"), { activate: activateTab, close: requestClose, move: moveTabTo });
 
 let openMenu = -1;
 function setMenu(i: number, focus = false) {
@@ -883,4 +919,4 @@ document.fonts.load("32px Bravura").then(() => {
   scroller.focus({ preventScroll: true });
   initOpen();
 });
-if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage }, buildPrint } });
+if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage }, buildPrint, docs, tabs: docTabs } });

@@ -13,6 +13,8 @@ import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
 import { openPrintPreview } from "./preview";
+import { requestClose, stepTab } from "./tabactions";
+import { tabs as openTabs } from "./docs";
 import { runSave } from "./savefile";
 import { openArrange } from "./arrange";
 import { isFrozen, sections } from "./sections";
@@ -222,6 +224,9 @@ add("File",
   { id: "pdf", label: "Esporta PDF…", run: () => openPrintPreview(), words: "stampa pagine carta anteprima" },
   { id: "printPreview", label: "Anteprima di stampa…", run: () => openPrintPreview(), words: "stampa pagine carta foglio impaginazione pdf" },
   { id: "midi", label: "Esporta MIDI…", soon: "Non ancora disponibile" },
+  { id: "closeTab", label: "Chiudi scheda", key: "Ctrl+w", run: () => requestClose(openTabs().active), words: "composizione documento chiudi" },
+  { id: "nextTab", label: "Scheda successiva", key: "Ctrl+PageDown", run: () => stepTab(1), off: () => openTabs().tabs.length < 2, words: "composizione documento cambia" },
+  { id: "prevTab", label: "Scheda precedente", key: "Ctrl+PageUp", run: () => stepTab(-1), off: () => openTabs().tabs.length < 2, words: "composizione documento cambia" },
 );
 add("Esperimenti",
   { id: "exp-new", label: "Nuovo esperimento o alternativa", key: "Ctrl+Alt+n", run: X.newExperiment, words: "alternativa variante prova versione gruppo ambito" },

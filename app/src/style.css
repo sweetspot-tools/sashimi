@@ -3177,3 +3177,101 @@ dialog.printpreview .pp-note.bad {
 .ovtempo:hover {
   background: var(--hover);
 }
+
+/* Le schede dei documenti aperti. */
+#doctabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 4px 8px 0;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+#doctabs[hidden] {
+  display: none;
+}
+
+#doctabs .doctab {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  min-width: 90px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  touch-action: none;
+}
+
+#doctabs .doctab:hover {
+  background: var(--hover);
+}
+
+#doctabs .doctab.on {
+  background: var(--raise);
+  border-color: var(--line);
+  color: var(--ink);
+  margin-bottom: -1px;
+}
+
+#doctabs [data-doctab] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 4px 5px 9px;
+  color: inherit;
+  text-align: left;
+}
+
+#doctabs .ttl {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#doctabs .dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+#doctabs .badge {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: .8em;
+}
+
+#doctabs .sync {
+  opacity: .7;
+}
+
+#doctabs .sync.behind {
+  color: #b3541e;
+  opacity: 1;
+}
+
+#doctabs .tabx {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: inherit;
+  opacity: .6;
+}
+
+#doctabs .tabx:hover {
+  background: var(--on);
+  opacity: 1;
+}
+
+#doctabs.dragging {
+  cursor: grabbing;
+}

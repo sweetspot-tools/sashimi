@@ -20,12 +20,19 @@ const noIo: RecoveryIo = { capture: async () => {}, saved: async () => {}, close
 const defaultIo = () => (isTauri() ? tauriIo : noIo);
 
 let tracker: Tracker = newTracker();
-const session = Math.random().toString(36).slice(2, 10);
+const newUntitled = () => Math.random().toString(36).slice(2, 10);
+let untitled = newUntitled();
+
+/** Ciò che il recupero sa di un documento: da quando è cambiato, quando si è catturato, e come si chiama finché non ha un file. */
+export interface RecoverySlice { tracker: Tracker; untitled: string }
+export const takeRecovery = (): RecoverySlice => ({ tracker, untitled });
+export const putRecovery = (r: RecoverySlice): void => { tracker = r.tracker; untitled = r.untitled; };
+export const blankRecovery = (): RecoverySlice => ({ tracker: newTracker(), untitled: newUntitled() });
 
 /** Chi è il documento per il recupero: l'identità se c'è, poi il percorso, altrimenti la sessione (un documento senza file). */
 export function docKey(): string {
   const s = st.file?.source;
-  return s?.identity ? `id:${s.identity}` : s?.path ? `path:${s.path}` : `untitled:${session}`;
+  return s?.identity ? `id:${s.identity}` : s?.path ? `path:${s.path}` : `untitled:${untitled}`;
 }
 
 /** Un controllo: da chiamare a intervalli. Un errore di recupero non deve mai disturbare chi scrive. */

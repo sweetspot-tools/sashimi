@@ -14,6 +14,16 @@ import { SourceProfile } from "./score";
 const source: SourceProfile = { path: "/tmp/a.gp5", format: "gp5", version: "5.10", fingerprint: "ab".repeat(32), identity: null, readOnly: true };
 
 describe("load", () => {
+  it("leaves the last repaint with a clean document, so the tab does not keep a dot from the document before", () => {
+    S.edit("nota", () => { st.song.title = "sporco"; });
+    expect(st.dirty).toBe(true);
+    const seen: boolean[] = [];
+    S.onChange(() => void seen.push(st.dirty));
+    load({ name: "a.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 5", issues: [], source, opaque: [] }, undefined, { tab: true });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen[seen.length - 1]).toBe(false);
+    S.onChange(() => {});
+  });
   it("keeps the opaque blocks of a native file on the song", () => {
     const block = { source: "gp5@5.10", track: 0, bar: 0, barHash: "ab", payload: "AQ==", valid: true };
     load({ name: "b.score", song: songOf([[[[bt(4, "6/0")]]]]), format: "x", issues: [], source, opaque: [block] });

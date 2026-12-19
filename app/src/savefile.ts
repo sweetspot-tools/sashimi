@@ -18,6 +18,9 @@ import { st } from "./state";
 /** Stato della sessione che il pianificatore legge. Chi apre un file, rileva un cambiamento esterno o un blocco lo aggiorna. */
 export const session: SessionFlags = { lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false };
 export const resetSession = () => Object.assign(session, { lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false });
+/** Le impostazioni della sessione di un documento, da tenere da parte quando se ne guarda un altro, e da rimettere. */
+export const takeFlags = (): SessionFlags => ({ ...session });
+export const putFlags = (f: SessionFlags): void => void Object.assign(session, f);
 
 /** `history`: per ogni revisione mandata, l'id con cui il file la tiene, o `null` se l'ha tolta (la finestra di pulizia). */
 export interface SavedInfo { path: string; fingerprint: string; identity: string; history?: (string | null)[] | null }
@@ -100,6 +103,8 @@ const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 let busy = false, inFlight: Promise<void> | null = null;
 /** Finisce quando finisce il salvataggio in corso, se ce n'è uno; mai in errore. Chi scrive il file per un'altra strada aspetta qui. */
+/** C'è un salvataggio in corso: finché dura non si cambia documento, perché il suo esito va scritto in quello che l'ha chiesto. */
+export const saving = (): boolean => busy;
 export const saveSettled = (): Promise<void> => inFlight ?? Promise.resolve();
 /** Un solo salvataggio alla volta: il tasto tenuto premuto non avvia due scritture sullo stesso file. */
 export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {

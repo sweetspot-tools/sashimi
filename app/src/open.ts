@@ -10,6 +10,7 @@ import type { SourceProfile } from "./score";
 import type { OpaqueBlock } from "./opaque";
 import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { player } from "./player";
+import { anyDirty, closeAll, makeRoom, tabs } from "./docs";
 import { checkExternal, holdLock, onReload, resetSession, session } from "./savefile";
 import { docKey, recovery, startRecovery } from "./recoverysession";
 import { beginHistory } from "./history/lifecycle";
@@ -27,12 +28,19 @@ export interface Opened {
   history?: Exported[] | null;
 }
 
-export function load(o: Opened, keep?: HistoryIo) {
+/**
+ * `tab`: il documento arriva in una scheda sua (o al posto di un documento intatto) e quello di prima resta aperto. Senza, sostituisce quello davanti
+ * nella sua scheda: serve a ricaricare un file dal disco.
+ */
+export function load(o: Opened, keep?: HistoryIo, opts: { tab?: boolean } = {}) {
   const bad = shapeError(o.song);
   if (bad) throw new Error(bad); // prima di toccare il documento che l'utente ha davanti
   const stored = o.history ? storedOf(o.history) : undefined; // anche questo prima: una cronologia illeggibile non deve lasciare a metà
-  void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
-  void closeAndKeep(keep); // la sua cronologia va nel suo file, prima che `st.file` cambi
+  if (opts.tab) makeRoom(keep);
+  else {
+    void recovery.closed(docKey()); // il documento di prima si chiude: i suoi stati di recupero seguono la sua sorte
+    void closeAndKeep(keep); // la sua cronologia va nel suo file, prima che `st.file` cambi
+  }
   if (player.playing) player.stop();
   player.loop = null;
   resetSession();
@@ -48,6 +56,7 @@ export function load(o: Opened, keep?: HistoryIo) {
   const n = linkTwins(st.song, S.snap);
   if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
   S.markSaved();
+  S.refresh(); // l'ultimo ridisegno vede il documento pulito: senza, la scheda terrebbe il punto delle modifiche del documento di prima
   beginHistory(Date.now(), stored);
   if (isTauri()) void holdLock(o.source);
 }
@@ -55,27 +64,23 @@ export function load(o: Opened, keep?: HistoryIo) {
 /** Apre uno stato recuperato dopo una chiusura anomala: un documento senza file, ancora da salvare. */
 export function loadRecovered(song: Song, opaque: OpaqueBlock[]) {
   const o: Opened = { name: "Recuperato", song, format: "Recupero automatico", issues: [], source: null as unknown as SourceProfile, opaque };
-  load(o);
+  load(o, undefined, { tab: true });
   st.file = { name: o.name, format: o.format, issues: [], source: null };
   S.markUnsaved();
   st.hint = "Stato recuperato: salvalo con nome per tenerlo";
   S.refresh();
 }
 
-/** Chiede conferma se ci sono modifiche non salvate. `action` completa la frase "… perderai le modifiche". */
-export const guard = (action: string, ok: string, go: () => void) =>
-  st.dirty ? confirmDialog("Modifiche non salvate", `${action} perderai le modifiche non salvate a «${st.song.title}». Per tenerle, annulla e salva con Ctrl+S.`, ok, go) : go();
-
-async function run(cmd: string, args: Record<string, unknown> = {}) {
+async function run(cmd: string, args: Record<string, unknown> = {}, tab = true) {
   try {
     const o = await invoke<Opened | null>(cmd, args);
-    if (o) load(o);
+    if (o) load(o, undefined, { tab });
   } catch (e) { message("Il file non si apre", String(e)); }
 }
 
 export async function openChooser() {
   if (!isTauri()) return message("Apri", "L'apertura dei file funziona nell'applicazione, non nel browser.");
-  guard("Aprendo un altro brano", "Apri lo stesso", () => void run("choose_and_open"));
+  void run("choose_and_open"); // il documento di prima resta aperto nella sua scheda
 }
 
 interface PendingState { dir: string; n: number; states: number; capturedSecs: number; title: string }
@@ -103,7 +108,7 @@ async function offerRecovery() {
 export function initOpen() {
   if (!isTauri()) return;
   startRecovery();
-  onReload(path => void run("open_path", { path }));
+  onReload(path => void run("open_path", { path }, false));
   void getCurrentWindow().onFocusChanged(e => {
     if (!e.payload) return;
     void checkExternal().then(changed => { if (changed) { st.hint = "Il file è cambiato fuori da Sashimi: il salvataggio è sospeso"; S.refresh(); } });
@@ -112,13 +117,14 @@ export function initOpen() {
   // chiudere la finestra con modifiche non salvate chiede conferma, come aprire un altro file
   void getCurrentWindow().onCloseRequested(e => {
     e.preventDefault();
-    const close = () => void Promise.all([closeAndKeep(), recovery.closed(docKey())]).then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
-    guard("Chiudendo Sashimi", "Chiudi lo stesso", close);
+    const close = () => void closeAll().then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
+    if (!anyDirty()) return close();
+    const names = tabs().tabs.filter(x => x.dirty).map(x => `«${x.title || "Senza titolo"}»`).join(", ");
+    confirmDialog("Modifiche non salvate", `Chiudendo Sashimi perderai le modifiche non salvate a ${names}. Per tenerle, annulla e salva con Ctrl+S.`, "Chiudi lo stesso", close);
   });
   void getCurrentWebview().onDragDropEvent(e => {
     document.body.classList.toggle("drop", e.payload.type === "enter" || e.payload.type === "over");
     if (e.payload.type !== "drop" || !e.payload.paths.length) return;
-    const path = e.payload.paths[0];
-    guard(`Aprendo «${path.split(/[\\/]/).pop()}»`, "Apri lo stesso", () => void run("open_path", { path }));
+    void run("open_path", { path: e.payload.paths[0] });
   });
 }

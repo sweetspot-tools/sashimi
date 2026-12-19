@@ -388,6 +388,52 @@ try {
   await page.keyboard.press("Enter");
   const tShut = await tl();
   if (tShut.expanded !== "false" || tShut.saved.length !== 0 || !tShut.sum) problems.push(`corsia del tempo: richiudere da tastiera ${JSON.stringify(tShut)}`);
+
+  // Le schede dei documenti: una per composizione, con punto delle modifiche, traccia, zoom e scorrimento propri.
+  await page.setViewportSize({ width: 1100, height: 520 });
+  await page.evaluate(() => { const { S, st, prefs } = window.sashimi; prefs.view = "score"; prefs.zoom = 200; S.goTo(0, 0); S.edit("titolo", () => { st.song.title = "Primo"; }); S.refresh(true); });
+  const maxScroll = await page.evaluate(() => { const sc = document.getElementById("score-scroll"); sc.scrollTop = 140; return sc.scrollTop; });
+  if (maxScroll < 100) problems.push(`schede: la pagina non scorre abbastanza per provare lo scorrimento (${maxScroll})`);
+  const strip = () => page.evaluate(() => ({ hidden: document.getElementById("doctabs").hidden, tabs: [...document.querySelectorAll("#doctabs .doctab")].map(x => ({ title: x.querySelector(".ttl").textContent, dot: !!x.querySelector(".dot"), on: x.classList.contains("on") })) }));
+  const oneTab = await strip();
+  if (!oneTab.hidden) problems.push("schede: con un solo documento la barra dovrebbe stare nascosta");
+  await page.evaluate(() => { const { st, prefs, load } = window.sashimi; const song = structuredClone(st.song); song.title = "Secondo"; load({ name: "secondo.score", song, format: "score", issues: [], source: { path: "/tmp/secondo.score", format: "score", version: "1", fingerprint: "00" } }, undefined, { tab: true }); prefs.zoom = 100; window.sashimi.S.refresh(true); });
+  const twoTabs = await strip();
+  if (twoTabs.hidden || twoTabs.tabs.length !== 2 || twoTabs.tabs[0].title !== "Primo" || twoTabs.tabs[1].title !== "Secondo" || !twoTabs.tabs[0].dot || twoTabs.tabs[1].dot || !twoTabs.tabs[1].on) problems.push(`schede: aperte due, barra sbagliata ${JSON.stringify(twoTabs)}`);
+  await page.click('#doctabs .doctab:nth-child(1) [data-doctab]');
+  const back1 = await page.evaluate(() => ({ zoom: window.sashimi.prefs.zoom, top: document.getElementById("score-scroll").scrollTop, title: window.sashimi.st.song.title }));
+  if (back1.title !== "Primo" || back1.zoom !== 200 || Math.abs(back1.top - maxScroll) > 2) problems.push(`schede: tornando alla prima non tornano titolo, zoom e scorrimento ${JSON.stringify(back1)} contro ${maxScroll}`);
+  await page.click('#doctabs .doctab:nth-child(2) [data-doctab]');
+  const back2 = await page.evaluate(() => ({ zoom: window.sashimi.prefs.zoom, title: window.sashimi.st.song.title }));
+  if (back2.title !== "Secondo" || back2.zoom !== 100) problems.push(`schede: tornando alla seconda ${JSON.stringify(back2)}`);
+  // trascinare la seconda a sinistra della prima
+  const box = sel => page.locator(sel).boundingBox();
+  const b1 = await box('#doctabs .doctab:nth-child(1)'), b2 = await box('#doctabs .doctab:nth-child(2)');
+  await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b2.x + b2.width / 2 - 20, b2.y + b2.height / 2, { steps: 4 });
+  await page.mouse.move(b1.x + 6, b1.y + b1.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const swapped = await strip();
+  if (swapped.tabs.map(x => x.title).join() !== "Secondo,Primo" || !swapped.tabs[0].on) problems.push(`schede: trascinare non cambia l'ordine ${JSON.stringify(swapped)}`);
+  // Ctrl+w sulla scheda con modifiche chiede conferma; annullare la lascia, confermare la chiude
+  await page.click('#doctabs .doctab:nth-child(2) [data-doctab]');
+  await page.keyboard.press("Control+w");
+  if (!(await page.locator("dialog[open]").count())) problems.push("schede: Ctrl+w su un documento modificato non chiede conferma");
+  await page.click("dialog[open] button:not(.primary)");
+  if ((await strip()).tabs.length !== 2) problems.push("schede: annullare la chiusura non lascia la scheda");
+  await page.keyboard.press("Control+w");
+  await page.click("dialog[open] [data-yes]");
+  const closedOne = await strip();
+  if (closedOne.tabs.length !== 1 || closedOne.tabs[0].title !== "Secondo" || !closedOne.hidden) problems.push(`schede: dopo la chiusura ${JSON.stringify(closedOne)}`);
+  // il clic centrale chiude subito una scheda senza modifiche, e chiusa l'ultima ne resta una nuova
+  await page.evaluate(() => { const { st, load } = window.sashimi; const song = structuredClone(st.song); song.title = "Terzo"; load({ name: "terzo.score", song, format: "score", issues: [], source: { path: "/tmp/terzo.score", format: "score", version: "1", fingerprint: "01" } }, undefined, { tab: true }); });
+  await page.click('#doctabs .doctab:nth-child(2) [data-doctab]', { button: "middle" });
+  const midClose = await page.evaluate(() => ({ n: window.sashimi.tabs().tabs.length, title: window.sashimi.st.song.title, dialogs: document.querySelectorAll("dialog[open]").length }));
+  if (midClose.n !== 1 || midClose.title !== "Secondo" || midClose.dialogs) problems.push(`schede: clic centrale ${JSON.stringify(midClose)}`);
+  await page.keyboard.press("Control+w");
+  const lastGone = await page.evaluate(() => ({ n: window.sashimi.tabs().tabs.length, dialogs: document.querySelectorAll("dialog[open]").length, title: window.sashimi.st.song.title }));
+  if (lastGone.n !== 1 || lastGone.title === "Secondo") problems.push(`schede: chiusa l'ultima non ne nasce una nuova ${JSON.stringify(lastGone)}`);
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

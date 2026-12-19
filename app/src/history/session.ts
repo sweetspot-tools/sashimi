@@ -94,3 +94,5 @@ let current = new Session();
 export const docHistory = (): Session => current;
 /** Un altro documento: si riparte da una cronologia vuota. */
 export const resetHistory = (): Session => (current = new Session());
+/** Mette al posto della cronologia di adesso quella di un documento tenuto da parte. */
+export const putHistory = (s: Session): void => { current = s; };
