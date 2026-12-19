@@ -53,11 +53,14 @@ describe("normalizePrefs", () => {
     expect(normalizePrefs([1, 2])).toEqual(DEFAULT_PREFS);
   });
   it("a value that is not one of the allowed ones falls back to the default", () => {
-    const q = normalizePrefs({ theme: "sepia", panel: "x", layout: "tall", view: "all", entryStep: "jump", dimVoices: "yes", sidebarOpen: 1, overviewOpen: "no" });
+    const q = normalizePrefs({ theme: "sepia", panel: "x", view: "all", entryStep: "jump", dimVoices: "yes", sidebarOpen: 1, overviewOpen: "no" });
     expect(q).toEqual(DEFAULT_PREFS);
   });
+  it("the old simulated page view is gone: a stored layout is dropped", () => {
+    expect("layout" in normalizePrefs({ layout: "page" })).toBe(false);
+  });
   it("keeps what is valid, author and language included", () => {
-    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", allowIndependent: true, collapsedGroups: ["g1"], layout: "page", entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
+    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", allowIndependent: true, collapsedGroups: ["g1"], entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, locale: "it", author: { name: "Ada", email: "ada@example.org" } };
     expect(normalizePrefs(raw)).toEqual(raw);
   });
   it("is stable: normalizing its own result changes nothing", () => {

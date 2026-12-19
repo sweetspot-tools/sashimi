@@ -317,6 +317,51 @@ try {
   if ((await laneState()).saved.length !== 0) problems.push("riaprire la corsia non la toglie dall'elenco");
   await page.evaluate(() => { const { st, S } = window.sashimi; delete st.song.groups; delete st.song.anchors; S.refresh(true); });
   await page.waitForSelector("#ovgrid");
+  // anteprima di stampa: le pagine seguono l'impaginazione, le scelte entrano nel documento e si annullano, il file non si scrive nel browser
+  await page.evaluate(() => window.sashimi.cmd("printPreview").run());
+  await page.waitForSelector("dialog.printpreview[open] .pp-page");
+  const pp = () => page.evaluate(() => {
+    const figs = [...document.querySelectorAll(".pp-page svg")], { st, buildPrint } = window.sashimi;
+    return {
+      pages: figs.length, count: document.querySelector(".pp-count").textContent, print: st.song.print ? JSON.parse(JSON.stringify(st.song.print)) : null,
+      expected: buildPrint(st.song, st.song.print ?? { paper: "A4", orientation: "portrait", margins: { top: 15, right: 15, bottom: 15, left: 15 }, scale: 1, header: { title: true, artist: true, pageNumbers: true }, scope: "all", show: {} }, st.cur.track).pages.length,
+      boxes: figs.map(f => f.getAttribute("viewBox")), bad: figs.filter(f => !f.querySelector("path,text,line,rect:not(:first-child)")).length,
+      parsed: figs.map(f => new DOMParser().parseFromString(f.outerHTML, "image/svg+xml").querySelector("parsererror") === null).every(Boolean),
+      empty: !!document.querySelector(".pp-empty"), exportOff: document.querySelector('[data-pp="export"]').disabled,
+    };
+  });
+  const ppFirst = await pp();
+  if (ppFirst.pages < 1 || ppFirst.pages !== ppFirst.expected || ppFirst.bad || !ppFirst.parsed) problems.push(`anteprima: ${JSON.stringify(ppFirst)}`);
+  if (!ppFirst.boxes.every(b => b === "0 0 595.28 841.89")) problems.push(`anteprima: la pagina A4 non misura 595.28 x 841.89: ${ppFirst.boxes[0]}`);
+  if (process.env.PP_OUT) {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    mkdirSync(process.env.PP_OUT, { recursive: true });
+    const svgs = await page.evaluate(() => [...document.querySelectorAll(".pp-page svg")].map(f => f.outerHTML));
+    svgs.forEach((x, i) => writeFileSync(`${process.env.PP_OUT}/page${i + 1}.svg`, x));
+  }
+  const undoPre = await page.evaluate(() => window.sashimi.st.undo.length);
+  await page.selectOption('dialog.printpreview select[name="orientation"]', "landscape");
+  const ppLand = await pp();
+  if (ppLand.print?.orientation !== "landscape" || !ppLand.boxes.every(b => b === "0 0 841.89 595.28") || ppLand.pages !== ppLand.expected) problems.push(`anteprima in orizzontale: ${JSON.stringify(ppLand)}`);
+  await page.fill('dialog.printpreview input[name="scale"]', "200");
+  await page.press('dialog.printpreview input[name="scale"]', "Tab");
+  const ppBig = await pp();
+  if (ppBig.print?.scale !== 2 || ppBig.pages < ppLand.pages || ppBig.pages !== ppBig.expected) problems.push(`anteprima a scala doppia: ${JSON.stringify(ppBig)}`);
+  if ((await page.evaluate(() => window.sashimi.st.undo.length)) <= undoPre) problems.push("anteprima: le scelte non entrano nella cronologia");
+  await page.selectOption('dialog.printpreview select[name="scope"]', "tracks");
+  const ppNone = await pp();
+  if (!ppNone.empty || !ppNone.exportOff || ppNone.pages !== 0 || ppNone.print?.scope?.tracks?.length !== 0) problems.push(`anteprima senza tracce: ${JSON.stringify(ppNone)}`);
+  await page.check('dialog.printpreview input[name="track"][value="0"]');
+  await page.selectOption('dialog.printpreview select[name="show-0"]', "tab");
+  const ppOne = await pp();
+  if (ppOne.pages < 1 || ppOne.print?.scope?.tracks?.join() !== "0" || ppOne.print?.show?.[0] !== "tab" || ppOne.exportOff) problems.push(`anteprima su una traccia: ${JSON.stringify(ppOne)}`);
+  await page.click('[data-pp="export"]');
+  const note = await page.textContent("dialog.printpreview .pp-note");
+  if (!/app, not in the browser/.test(note ?? "")) problems.push(`anteprima: nel browser l'esportazione dice ${JSON.stringify(note)}`);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("dialog.printpreview", { state: "detached", timeout: 2000 }).catch(() => problems.push("anteprima: Esc non la chiude"));
+  await page.evaluate(() => { const { S } = window.sashimi; for (let i = 0; i < 20; i++) S.undo(); });
+  if ((await page.evaluate(() => window.sashimi.st.song.print ?? null)) !== null) problems.push("anteprima: annullando le scelte il documento non torna senza impostazioni di stampa");
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

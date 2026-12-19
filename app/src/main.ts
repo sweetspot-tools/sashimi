@@ -6,6 +6,7 @@ import { st, prefs } from "./state";
 import { setScoreDark } from "./ink";
 import { appliedScale, applyUiScale } from "./uiscale";
 import { TAB_IDS, afterStop, hintTabs, moveTab, overviewPx, resizeOverview, scoreZoom, showOf, sideMode, sidebarTab, stepOverview, supportsOf, toggleOverview, trackDropIndex, visibleTabs, withTabHidden } from "./workspace";
+import { buildPrint } from "./printpages";
 import { commentsAt, nearby } from "./nearby";
 import { type Category, type Indicator, indicatorsAt } from "./indicators";
 import { groupsAt } from "./experiments/selector";
@@ -85,7 +86,7 @@ const btns = (...ids: string[]) => ids.map(btn).join("");
 
 /* ---------- menu ---------- */
 const MENUS: [string, string[]][] = [
-  ["menu.file", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "pdf", "midi"]],
+  ["menu.file", ["new", "open", "-", "save", "saveAs", "saveTemplate", "-", "printPreview", "pdf", "midi"]],
   ["menu.edit", ["undo", "redo", "-", "cut", "copy", "copyAll", "paste", "pasteBlock", "-", "selectBar", "selectAll", "-", "insBeat", "delBeat"]],
 ];
 function setLang(locale: LocalePref) {
@@ -245,7 +246,7 @@ const drawToolbar = () => {
   const left = sep(group(["sidebar"]), group(["undo", "redo"]), group(["cut", "copy", "paste"]),
     pick([["viewTrack", t("toolbar.track")], ["viewScore", t("toolbar.score")]]) + pick([["showStaff", t("toolbar.notes")], ["showBoth", t("toolbar.notesTab")], ["showTab", t("toolbar.tab")]]),
     group(["panel-roll", "panel-instrument", "panel-keyboard"]));
-  const right = sep(pick([["layWide", t("toolbar.wide")], ["layPage", t("toolbar.page")]]) + pick([["profSide", t("toolbar.sidebar")], ["profTop", t("toolbar.horizontal")]]));
+  const right = sep(group(["printPreview"]) + pick([["profSide", t("toolbar.sidebar")], ["profTop", t("toolbar.horizontal")]]));
   $("toolbar").innerHTML = `${left}<span class="grow"></span><span id="edithint" hidden>Clic su un pulsante per mostrarlo o nasconderlo</span><button type="button" data-resettools id="resettools" class="txt" hidden>${t("toolbar.reset")}</button><button type="button" data-cmd="customize" id="endcustom" class="txt" hidden>Fine</button>${right}${right ? '<i class="sep"></i>' : ""}<button type="button" data-cmd="settings" aria-label="Impostazioni" title="${h(tip(cmd("settings")))}">${ico(Settings)}</button><button type="button" class="searchbtn" data-cmd="search" title="${h(tip(cmd("search")))}">${ico(Search)}<span>${t("search.command")}</span><kbd>${keyLabel("Ctrl+k")}</kbd></button>`;
 };
 const drawTransport = () => {
@@ -264,11 +265,10 @@ const ids = () => (prefs.view === "score" ? st.song.tracks.map((_, i) => i).filt
 const view = new ScoreView(scoreEl, scroller, $("page") as HTMLCanvasElement);
 initExperimentUi(view);
 function drawScore() {
-  const z = scoreZoom(prefs.zoom, appliedScale()), list = ids(), wide = prefs.layout === "wide";
-  app.dataset.layout = prefs.layout;
-  const w = Math.max(420, wide ? scroller.clientWidth / z : Math.min(prefs.view === "score" ? 1500 : 1180, (scroller.clientWidth - 48) / z));
+  const z = scoreZoom(prefs.zoom, appliedScale()), list = ids();
+  const w = Math.max(420, scroller.clientWidth / z);
   voiceFocus.v = prefs.dimVoices ? st.cur.voice : null;
-  view.update(st.mode === "performance" ? performanceSong(S.snap) : S.snap, list.length ? list : [st.cur.track], Math.floor(w / 8) * 8, z, wide, st.perSystem); // a passi: trascinando la barra non si reimpagina a ogni pixel
+  view.update(st.mode === "performance" ? performanceSong(S.snap) : S.snap, list.length ? list : [st.cur.track], Math.floor(w / 8) * 8, z, true, st.perSystem); // a passi: trascinando la barra non si reimpagina a ogni pixel
 }
 const TAB = 11;
 const boxBottom = (b: Box) => (b.tabTop !== null ? b.tabTop + (st.song.tracks[b.track].strings.length - 1) * TAB : b.staffTop! + 32);
@@ -868,4 +868,4 @@ document.fonts.load("32px Bravura").then(() => {
   scroller.focus({ preventScroll: true });
   initOpen();
 });
-if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage } } });
+if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage }, buildPrint } });

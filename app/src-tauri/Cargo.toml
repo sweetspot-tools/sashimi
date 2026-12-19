@@ -26,6 +26,8 @@ sashimi-audio = { path = "../../crates/audio" }
 sashimi-formats = { path = "../../crates/formats" }
 sashimi-changes = { path = "../../crates/changes" }
 tauri-plugin-dialog = "2"
+svg2pdf = { version = "0.13", default-features = false, features = ["text"] }
+pdf-writer = "0.12"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

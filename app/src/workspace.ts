@@ -10,7 +10,6 @@ export interface Prefs {
   profile: Profile;
   tab: string; sidebarOpen: boolean; sidebar: number; zoom: number; view: "track" | "score";
   theme: "auto" | "light" | "dark"; panel: "none" | "instrument" | "keyboard" | "roll"; overview: number; overviewOpen: boolean;
-  layout: "wide" | "page";
   /** Scala dell'interfaccia, da 0.8 a 2. Non tocca lo zoom della partitura né la scala di stampa. */
   uiScale: number;
   /** La partitura si vede scura. Spento (di partenza) resta chiara anche con l'interfaccia scura. */
@@ -43,7 +42,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  layout: "wide", uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
+  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
 };
 
 const NAME_MAX = 1000;
@@ -91,7 +90,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     sidebarOpen: flag(r.sidebarOpen, d.sidebarOpen), sidebar: between(r.sidebar, 180, 600, d.sidebar), zoom: between(r.zoom, 50, 200, d.zoom),
     view: oneOf(r.view, ["track", "score"], d.view), theme: oneOf(r.theme, ["auto", "light", "dark"], d.theme),
     panel: oneOf(r.panel, ["none", "instrument", "keyboard", "roll"], d.panel), overview: between(r.overview, 80, 1000, d.overview), overviewOpen: flag(r.overviewOpen, d.overviewOpen),
-    layout: oneOf(r.layout, ["wide", "page"], d.layout), uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), allowIndependent: flag(r.allowIndependent, d.allowIndependent), collapsedGroups: [...new Set(strings(r.collapsedGroups).filter(x => x.length > 0 && x.length <= MAX_GROUP_ID))].slice(0, MAX_COLLAPSED), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
+    uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), allowIndependent: flag(r.allowIndependent, d.allowIndependent), collapsedGroups: [...new Set(strings(r.collapsedGroups).filter(x => x.length > 0 && x.length <= MAX_GROUP_ID))].slice(0, MAX_COLLAPSED), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
     tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),

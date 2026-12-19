@@ -1,3 +1,4 @@
+mod pdf;
 use sashimi_audio::{Clock, Engine, Sound, Voice};
 use sashimi_changes::package::{Limits, Package};
 use sashimi_formats::history::Incoming;
@@ -156,6 +157,22 @@ fn choose_save_path(app: tauri::AppHandle, suggested: String) -> Result<Option<S
         Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
         None => Ok(None),
     }
+}
+
+/// Shows the system "save as" chooser for a PDF; `None` when it is cancelled.
+#[tauri::command(async)]
+fn choose_pdf_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
+    let picked = app.dialog().file().set_title("Esporta PDF").set_file_name(&suggested).add_filter("PDF", &["pdf"]).blocking_save_file();
+    match picked {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+/// Writes the printed pages (one SVG each) as one PDF. `fonts` are font files the pages need and the system may lack (the music font).
+#[tauri::command(async)]
+fn export_pdf(path: String, svg_pages: Vec<String>, fonts: Option<Vec<Vec<u8>>>) -> Result<(), String> {
+    pdf::write_pdf(Path::new(&path), &svg_pages, &fonts.unwrap_or_default())
 }
 
 // Single-writer lock of the open `.score` and detection of foreign writes.
@@ -428,7 +445,7 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

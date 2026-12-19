@@ -24,9 +24,15 @@ export const DEFAULT_PRINT: PrintSettings = {
 const PAPER_MM = { A4: [210, 297], Letter: [215.9, 279.4] } as const;
 const tenth = (x: number) => Math.round(x * 10) / 10;
 
+/** La pagina intera in millimetri, com'è stampata. */
+export function pageSize(s: PrintSettings): { w: number; h: number } {
+  const [pw, ph] = PAPER_MM[s.paper];
+  return s.orientation === "landscape" ? { w: ph, h: pw } : { w: pw, h: ph };
+}
+
 /** L'area stampabile in millimetri, dopo i margini e l'orientamento. */
 export function pageBox(s: PrintSettings): { w: number; h: number } {
-  const [pw, ph] = PAPER_MM[s.paper], [w, h] = s.orientation === "landscape" ? [ph, pw] : [pw, ph];
+  const { w, h } = pageSize(s);
   return { w: Math.max(0, tenth(w - s.margins.left - s.margins.right)), h: Math.max(0, tenth(h - s.margins.top - s.margins.bottom)) };
 }
 

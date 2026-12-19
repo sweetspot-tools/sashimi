@@ -12,6 +12,7 @@ import { player } from "./player";
 import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
+import { openPrintPreview } from "./preview";
 import { runSave } from "./savefile";
 import { openArrange } from "./arrange";
 import { isFrozen, sections } from "./sections";
@@ -218,7 +219,8 @@ add("File",
   { id: "save", label: "Salva", key: "Ctrl+s", run: () => void runSave("save"), words: "scrivi file score" },
   { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", run: () => void runSave("saveAs"), words: "nuovo file score" },
   { id: "saveCopy", label: "Salva una copia…", run: () => void runSave("saveCopy"), words: "duplica file senza cambiare il documento aperto" },
-  { id: "pdf", label: "Esporta PDF…", soon: "Non ancora disponibile" },
+  { id: "pdf", label: "Esporta PDF…", run: () => openPrintPreview(), words: "stampa pagine carta anteprima" },
+  { id: "printPreview", label: "Anteprima di stampa…", run: () => openPrintPreview(), words: "stampa pagine carta foglio impaginazione pdf" },
   { id: "midi", label: "Esporta MIDI…", soon: "Non ancora disponibile" },
 );
 add("Esperimenti",
@@ -278,8 +280,6 @@ add("Visualizza",
   { id: "sidebar", label: "Pannello laterale", key: "F7", run: pref(() => (prefs.sidebarOpen = !prefs.sidebarOpen)), on: () => prefs.sidebarOpen },
   { id: "overview", label: "Pannello tracce", key: "F8", run: pref(() => (prefs.overviewOpen = !prefs.overviewOpen)), on: () => prefs.overviewOpen },
   { id: "customize", label: "Modifica strumenti", run: toggleCustomize, on: customizing, words: "personalizza preferiti nascondi sposta pulsanti barra" },
-  { id: "layWide", label: "Vista a tutto spazio", run: pref(() => (prefs.layout = "wide")), on: () => prefs.layout === "wide", words: "larga estesa schermo" },
-  { id: "layPage", label: "Vista pagina", run: pref(() => (prefs.layout = "page")), on: () => prefs.layout === "page", words: "foglio carta stampa" },
   { id: "profSide", label: "Profilo laterale", run: pref(() => { Object.assign(prefs, applyProfile(prefs, "sidebar")); }), on: () => prefs.profile === "sidebar" },
   { id: "profTop", label: "Profilo orizzontale", run: pref(() => { Object.assign(prefs, applyProfile(prefs, "horizontal")); }), on: () => prefs.profile === "horizontal" },
   { id: "themeAuto", label: "Tema del sistema", run: pref(() => (prefs.theme = "auto")), on: () => prefs.theme === "auto" },

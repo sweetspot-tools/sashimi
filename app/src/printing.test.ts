@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRINT, normalizePrint, pageBox, paginate, printTracks, type PrintSettings } from "./printing";
+import { DEFAULT_PRINT, normalizePrint, pageBox, pageSize, paginate, printTracks, type PrintSettings } from "./printing";
 
 describe("pageBox", () => {
   it("A4 portrait with 15mm margins prints 180 x 267 mm", () => expect(pageBox(DEFAULT_PRINT)).toEqual({ w: 180, h: 267 }));
@@ -14,6 +14,14 @@ describe("pageBox", () => {
     expect(pageBox({ ...DEFAULT_PRINT, margins: { top: 200, right: 200, bottom: 200, left: 200 } })).toEqual({ w: 0, h: 0 });
   });
   it("never reads the scale", () => expect(pageBox({ ...DEFAULT_PRINT, scale: 2 })).toEqual(pageBox(DEFAULT_PRINT)));
+});
+
+describe("pageSize", () => {
+  it("is the whole page, turned by the orientation", () => {
+    expect(pageSize(DEFAULT_PRINT)).toEqual({ w: 210, h: 297 });
+    expect(pageSize({ ...DEFAULT_PRINT, orientation: "landscape" })).toEqual({ w: 297, h: 210 });
+    expect(pageSize({ ...DEFAULT_PRINT, paper: "Letter" })).toEqual({ w: 215.9, h: 279.4 });
+  });
 });
 
 describe("paginate", () => {

@@ -47,7 +47,7 @@
 | Composition tabs, session memory | not started | single global `st.song`, and per-document singletons: `st.file`, `docHistory()`, `session` in `savefile.ts`, `S.ex`, recovery `docKey()`, the write queue |
 | Independent structure, written/performance multitrack | done as a prototype | flag and rules done (Task 17: `workspace.ts:structureCommands/returnToShared`, `Song.structure`, `prefs.allowIndependent`, commands `enableIndependent/detachTrack/returnToShared`, settings checkbox, kept by `snapshot.ts` and `score.ts`); performance multitrack done (Task 18: `performance.ts`, `viewPerformance`, `editAtWritten`, read-only guard in `state.ts:edit/swap`); written lanes and exploded overview prototype done (Task 19: `lanes.ts`, `overview.ts:lanesHtml`, `prefs.collapsedGroups`, findings in `notes/prototype-exploded-overview.md`); the group data itself still waits for the core (Spec 001); `Song.bars` is shared, `audio.ts:performance_` is the only expansion |
 | Automation lanes | not started | tempo lives in `Bar.tempo` only |
-| Print/PDF | partial | settings and pagination model done (Task 20: `printing.ts`, `Song.print` kept by `snapshot.ts`, read by `score.ts`); preview and PDF export open (Task 21), command `pdf` still has `soon` |
+| Print/PDF | done | Task 20 settings and pagination; Task 21 `preview.ts` (modal preview, `printform.ts`, `printpages.ts`), `export_pdf` and `choose_pdf_path` in `lib.rs`, `pdf.rs` on svg2pdf and pdf-writer; command `pdf` and `printPreview` open it; the simulated page view is removed |
 
 ---
 
@@ -483,11 +483,12 @@ vitest 1601/1601, tsc clean, vite build, e2e ok, mutation checks killed (1 equiv
 ### Task 21: Print preview mode and PDF export
 **Files:** Create `app/src/preview.ts`; Modify `app/src/view.ts` (offscreen render of systems at print scale using the existing `Ink` drawing), `app/src/commands.ts` (`pdf` loses `soon`; `layPage` is replaced by "Anteprima di stampa"), `app/src/main.ts`, `app/src-tauri/src/lib.rs` (command `export_pdf(path, pages)`), `app/index.html`, `app/src/dialogs.ts` (print dialog)
 **Interfaces:** Consumes `paginate`, `printTracks`, `pageBox`. Produces `openPrintPreview(): void` and the Tauri command `export_pdf(path: String, svg_pages: Vec<String>) -> Result<(), String>`.
-- [ ] **Step 1: Write the failing test** (Rust, `cargo test` in `app/src-tauri`): `export_pdf` of two one-line SVG pages writes a file that starts with `%PDF-` and reports two pages (`/Count 2`).
-- [ ] **Step 2: Run test to verify it fails** `cargo test export_pdf` fails: function not defined.
-- [ ] **Step 3: Implement** preview as a separate mode (a read-only page stack; the editing score never shows page boundaries), dialog fields from `PrintSettings`, a per-track notation/tab choice, "Esporta PDF…" writing through `export_pdf`. Choose the PDF writer crate in this step and record it in the commit message.
-- [ ] **Step 4: Run test to verify it passes**; Playwright: open preview on the demo song, assert page count from `paginate`, export, open the PDF and check page count.
-- [ ] **Step 5: Commit** `feat: print preview and pdf export`
+- [x] **Step 1: Write the failing test** (Rust, `cargo test` in `app/src-tauri`): `export_pdf` of two one-line SVG pages writes a file that starts with `%PDF-` and reports two pages (`/Count 2`).
+- [x] **Step 2: Run test to verify it fails** `cargo test export_pdf` fails: function not defined.
+- [x] **Step 3: Implement** preview as a separate mode (a read-only page stack; the editing score never shows page boundaries), dialog fields from `PrintSettings`, a per-track notation/tab choice, "Esporta PDF…" writing through `export_pdf`. Choose the PDF writer crate in this step and record it in the commit message.
+- [x] **Step 4: Run test to verify it passes**; Playwright: open preview on the demo song, assert page count from `paginate`, export, open the PDF and check page count.
+- [x] **Step 5: Commit** `feat: print preview and pdf export`
+Done: vitest 1664, tsc clean, vite build, cargo test --lib pdf 8 passed plus the ignored real-pages test, all 7 e2e green. PDF writer: svg2pdf 0.13 on pdf-writer 0.12.
 
 ### Task 22: Musical automation lanes (tempo), closed by default
 **Files:** Create `app/src/automation.ts`, `app/src/automation.test.ts`; Modify `app/src/overview.ts` (a composition lane under the section strip), `app/src/workspace.ts` (`Prefs.lanesOpen: string[]`, default empty)

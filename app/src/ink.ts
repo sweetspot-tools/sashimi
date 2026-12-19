@@ -66,6 +66,21 @@ export function setScoreDark(dark: boolean) {
   }
 }
 
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Un colore #rrggbb o #rrggbbaa come colore e opacità separati, che è ciò che l'SVG capisce ovunque. */
+const svgPaint = (c: string | undefined): { color: string; opacity: string } => {
+  const m = c && HEX.exec(c);
+  if (!m) return { color: c ?? "none", opacity: "" };
+  return { color: `#${m[1]}`, opacity: m[2] ? String(+(parseInt(m[2], 16) / 255).toFixed(2)) : "" };
+};
+const FONT = /^(italic )?(?:(\d{3}) )?([\d.]+)px (.+)$/;
+/** Il carattere di un testo (`600 11.5px system-ui, "Noto Sans"`) come attributi SVG. Le virgolette dei nomi diventano apici. */
+const svgFont = (font: string): string => {
+  const m = FONT.exec(font);
+  if (!m) return `font-family="sans-serif" font-size="12"`;
+  return `font-family="${m[4].replace(/"/g, "'")}" font-size="${m[3]}"${m[2] ? ` font-weight="${m[2]}"` : ""}${m[1] ? ' font-style="italic"' : ""}`;
+};
+
 type Anchor = "start" | "middle" | "end";
 export class Ink {
   private paths: Partial<Record<LineName, string>> = {};
@@ -87,10 +102,35 @@ export class Ink {
   aside(x: number, y: number, s: string) { this.side = { x, y, s }; }
   add(part: Ink, dy: number) { this.parts.push([part, dy]); }
 
+  /**
+   * Lo stesso disegno come SVG, per la stampa: sempre con la tavolozza chiara, anche se a schermo la partitura è scura.
+   * Le coordinate sono quelle del disegno: chi lo usa le colloca con una trasformazione. `skip` sono le linee che non si scrivono.
+   */
+  toSvg(skip: readonly LineName[] = []): string {
+    let out = "";
+    for (const [n, s] of LINES) {
+      const d = this.paths[n];
+      if (!d || skip.includes(n)) continue;
+      const o = originals.get(s) ?? s, fill = svgPaint(o.fill), stroke = svgPaint(o.stroke);
+      out += `<path d="${d}" fill="${fill.color}"${fill.opacity !== "" ? ` fill-opacity="${fill.opacity}"` : ""}`;
+      if (o.stroke) out += ` stroke="${stroke.color}"${stroke.opacity !== "" ? ` stroke-opacity="${stroke.opacity}"` : ""} stroke-width="${s.width}"${s.dash ? ` stroke-dasharray="${s.dash.join(" ")}"` : ""}`;
+      out += "/>";
+    }
+    for (const [p, dy] of this.parts) out += `<g transform="translate(0 ${dy})">${p.toSvg(skip)}</g>`;
+    for (const { style, anchor, list } of this.texts.values()) {
+      const f = svgFont(style.font), fill = svgPaint((originals.get(style) ?? style).fill);
+      for (let i = 0; i < list.length; i += 3) out += `<text x="${list[i]}" y="${list[i + 1]}" text-anchor="${anchor}" ${f} fill="${fill.color}"${fill.opacity !== "" ? ` fill-opacity="${fill.opacity}"` : ""}>${esc(String(list[i + 2]))}</text>`;
+    }
+    if (this.side) {
+      const { x, y, s } = this.side, f = svgFont(TEXT.trk.font), fill = svgPaint((originals.get(TEXT.trk) ?? TEXT.trk).fill);
+      out += `<text transform="translate(${x} ${y}) rotate(-90)" text-anchor="middle" ${f} fill="${fill.color}">${esc(s)}</text>`;
+    }
+    return out;
+  }
+
   draw(c: CanvasRenderingContext2D) {
     if (!this.ready) {
       this.ready = LINES.filter(([n]) => this.paths[n]).map(([n, s]) => [s, new Path2D(this.paths[n])]);
-      this.paths = {};
     }
     for (const [s, p] of this.ready) {
       if (s.fill) { c.fillStyle = s.fill; c.fill(p); }
