@@ -61,7 +61,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Internal sound without setup | partial: built-in plucked/drum synth only, no sample engine, no SF2/SF3, no catalog | `crates/audio/src/synth.rs:render`, `crates/audio/src/lib.rs:Engine` |
 | Semantic performance plan | partial: `perfplan.ts` compiles occurrences, tempo, meters, keys, marks and notes; the player still schedules notes from `Song` | `app/src/perfplan.ts:compilePlay`, `app/src/audio.ts:scheduleBar` |
 | Sound banks, fallback, profiles, routing, latency | not started | no symbol in `app/src` or `crates/audio` |
-| Humanization | not started | no symbol |
+| Humanization | done for playback and as a pure function for export; export option in Task 14 | `app/src/humanize.ts`, `audio.ts:Player.humanize`, command `humanize` |
 | Balance (master absent, per-track volume/pan/mute/solo, metronome toggle) | partial: no master volume, no metronome level, no preset choice | `app/src/audio.ts:Player.mix`, `model.ts:Track.volume/pan/mute/solo` |
 | Transport: play/stop, Ctrl+Space from start, Esc stop | partial: pause and resume exist (Plan 006); no selection start, no Shift+Space, stop does not return to launch | `app/src/commands.ts` ids `play`, `pause`, `playStart`; `audio.ts:Player.paused` |
 | Mid-start state reconstruction and reattack | done for notes, tempo, dynamics; no controllers exist in the model | `app/src/perfplan.ts:boundPlan,stateAt`, `app/src/audio.ts:Player.play,reattack` |
@@ -459,7 +459,7 @@ it("every note off precedes the end of the track", () => {
 ### Task 13: Deterministic humanization
 **Files:** Create `app/src/humanize.ts`, `app/src/humanize.test.ts`; Modify `app/src/audio.ts` (playback honors the local amount)
 **Interfaces:** Produces `humanize(plan: PlayPlan, amountPct: number, seed?: string): PlayPlan` (`amountPct` 0 to 100, default 0 returns the same plan object).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("amount 0 returns the input unchanged", () => { const p = compilePlay(demoSong()); expect(humanize(p, 0)).toBe(p); });
 it("is deterministic for identical content and amount", () => {
@@ -481,10 +481,11 @@ it("variation is bounded", () => {
   p.notes.forEach((n, i) => { expect(Math.abs(h.notes[i].at - n.at)).toBeLessThanOrEqual(Q / 32); expect(Math.abs(h.notes[i].vel - n.vel)).toBeLessThanOrEqual(0.15); });
 });
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- humanize` -> missing module.
-- [ ] **Step 3: Implement `humanize` in `app/src/humanize.ts`** (seeded integer hash of track, bar, beat; timing bound `Q / 32` and velocity bound 0.15 at 100 percent, scaled linearly; drums keep timing).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/humanize.ts app/src/humanize.test.ts app/src/audio.ts`; `feat: deterministic humanization amount`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- humanize` -> missing module.
+- [x] **Step 3: Implement `humanize` in `app/src/humanize.ts`** (seeded integer hash of track, bar, beat; timing bound `Q / 32` and velocity bound 0.15 at 100 percent, scaled linearly; drums keep timing).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/humanize.ts app/src/humanize.test.ts app/src/audio.ts`; `feat: deterministic humanization amount`
+**Evidence:** `app/src/humanize.ts`, `Player.humanize`, command `humanize`; 2224 tests green, mutants killed except ledgered equivalents.
 
 ### Task 14: Export orchestration and loss report
 **Files:** Create `app/src/exportmidi.ts`, `app/src/exportmidi.test.ts`

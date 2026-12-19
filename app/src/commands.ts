@@ -303,6 +303,7 @@ function launch(mode: "continue" | "selectionOnly", pass?: number) {
   const l = resolveLaunch(sx ? { start: sx.from, end: sx.to } : null, transport.playCursor(cursorKey(st.cur), { bar: st.cur.bar, tick: tickAt() }), mode);
   transport.begin(l);
   player.precount = S.precountOf(st.song.title);
+  player.humanize = S.humanizeAmount();
   void player.play(l.from.bar, l.from.tick, { until: l.to, ...(pass === undefined ? {} : { pass }) }).then(() => S.refresh());
 }
 const flag = (k: "metronome") => () => { player[k] = !player[k]; S.refresh(); };
@@ -352,7 +353,7 @@ add("Suono",
       Object.assign(st.cur, next); st.anchor = null; S.follow(); S.refresh(true);
     } },
   { id: "playPass", label: "Riproduci da una passata…", desc: "Parte dalla battuta del cursore alla passata scelta di un ritornello", words: "ripetizione ritornello volta giro passata", run: () => form("Passata", [{ id: "n", label: "Numero della passata", type: "number", min: 1, max: 99, value: String(player.passNow?.pass ?? 1) }], v => launch("continue", +v.n)) },
-  { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => { transport.begin({ from: { bar: 0, tick: 0 }, to: null }); player.precount = S.precountOf(st.song.title); void player.play(0, 0, { until: null }).then(() => S.refresh()); } },
+  { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => { transport.begin({ from: { bar: 0, tick: 0 }, to: null }); player.precount = S.precountOf(st.song.title); player.humanize = S.humanizeAmount(); void player.play(0, 0, { until: null }).then(() => S.refresh()); } },
   { id: "toStart", label: "Vai all'inizio", text: "⏮", key: "Ctrl+Home", run: () => S.moveBar(-1e6) },
   { id: "prevBar", label: "Battuta precedente", text: "◀", key: "Ctrl+ArrowLeft", run: () => S.moveBar(-1) },
   { id: "nextBar", label: "Battuta successiva", text: "▶", key: "Ctrl+ArrowRight", run: () => S.moveBar(1) },
@@ -366,6 +367,7 @@ add("Suono",
   { id: "loopBar", label: "Ripeti in loop la battuta", on: () => String(player.loop) === `${st.cur.bar},${st.cur.bar}`, run: () => { const b = st.cur.bar; player.loop = String(player.loop) === `${b},${b}` ? null : [b, b]; S.refresh(); } },
   { id: "metro", label: "Metronomo", text: "△", key: "F10", run: flag("metronome"), on: () => player.metronome },
   { id: "countIn", label: "Conteggio iniziale…", text: "1234", desc: "Quante battute di conteggio prima di partire; zero lo spegne. Vale per questo brano e non entra nel file", words: "precount battute click metronomo", run: () => form("Conteggio iniziale", [{ id: "n", label: "Battute di conteggio", type: "number", min: 0, max: S.MAX_PRECOUNT, value: String(S.precountOf(st.song.title)) }], v => { S.setPrecount(st.song.title, +v.n); S.refresh(); }), on: () => S.precountOf(st.song.title) > 0 },
+  { id: "humanize", label: "Umanizzazione…", desc: "Piccoli scarti ripetibili su attacchi e forza, da 0 a 100 per cento; vale in riproduzione su questa macchina e non entra nel file", words: "umanizza naturale scarti swing precisione", run: () => form("Umanizzazione", [{ id: "n", label: "Percentuale", type: "number", min: 0, max: 100, value: String(S.humanizeAmount()) }], v => { S.setHumanize(+v.n); S.refresh(); }), on: () => S.humanizeAmount() > 0 },
   { id: "clickLevel", label: "Volume del metronomo…", desc: "Il livello del metronomo e del conteggio, a parte dalle tracce", words: "click livello volume", run: () => form("Volume del metronomo", [{ id: "n", label: "Percentuale", type: "number", min: 0, max: 100, value: String(Math.round(player.clickGain * 100)) }], v => { player.clickGain = Math.max(0, Math.min(100, +v.n || 0)) / 100; S.refresh(); }) },
 );
 add("Aiuto",

@@ -4,6 +4,7 @@ import { safeAnchor, sameShape, targetIndex, waitingReason, type Anchor, type Ba
 import type { OutputState } from "./status";
 import type { Pos } from "./transport";
 import { DRUM_KIT, Q, Song, Track, barTicks, beatTicks } from "./model";
+import { humanize as humanizePlan } from "./humanize";
 import { type Accent, clicksForBar, precountBars, precountTicks } from "./metronome";
 import { DYN, type PlayPlan, boundPlan, compilePlay, harmonicShift, occLen, pickOccurrence, secondsAt, stateAt } from "./perfplan";
 
@@ -41,6 +42,9 @@ export class Player {
   metronome = false;
   /** Quante battute di conteggio prima di partire: zero, una o più. Non entra nel brano. */
   precount = 0;
+  /** Quanta umanizzazione si sente, da 0 a 100: scarti piccoli e ripetibili sugli attacchi e sulla forza. */
+  humanize = 0;
+  private human: { plan: PlayPlan; pct: number; shifts: Map<string, { dt: number; ratio: number }> } | null = null;
   /** Il livello del metronomo e del conteggio, indipendente dalle tracce: da 0 a 1. */
   clickGain = 1;
   loop: [number, number] | null = null;
@@ -122,6 +126,15 @@ export class Player {
     if (key !== this.gains) { this.gains = key; engine.mix(gains); }
   }
 
+  /** Lo scarto di ogni nota del piano umanizzato, per occorrenza, traccia, voce, movimento e corda. */
+  private humanShifts(plan: PlayPlan) {
+    if (this.human?.plan === plan && this.human.pct === this.humanize) return this.human.shifts;
+    const h = humanizePlan(plan, this.humanize), shifts = new Map<string, { dt: number; ratio: number }>();
+    plan.notes.forEach((n, i) => shifts.set(`${n.occ}:${n.track}:${n.src.voice}:${n.src.beat}:${n.src.s}`, { dt: h.notes[i].at - n.at, ratio: n.vel > 0 ? h.notes[i].vel / n.vel : 1 }));
+    this.human = { plan, pct: this.humanize, shifts };
+    return shifts;
+  }
+
   private reseq(song: Song) { this.seq = performance_(song); this.compiled = null; }
 
   /** Una nota già in corso al punto di partenza suona di nuovo subito, per la durata che le resta. */
@@ -157,7 +170,8 @@ export class Player {
           if (t >= fromTick && t < lim) {
             const on = base + sec(t);
             b.notes.forEach((n, k) => {
-              const g = vel * (n.accent ? 1.25 : 1) * (n.ghost ? 0.5 : 1) * 0.6;
+              const h = this.humanize > 0 && oi >= 0 ? this.humanShifts(plan).get(`${oi}:${ti}:${vi}:${bi}:${n.s}`) : undefined;
+              const g = vel * (n.accent ? 1.25 : 1) * (n.ghost ? 0.5 : 1) * 0.6 * (h?.ratio ?? 1);
               if (tr.kind === "drums") return void this.queue.push({ ...voiceOf(tr, n.f), at: on, len: null, gain: g * 1.3, track: ti, bends: [], vibrato: 0 });
               if (n.tie) return;
               let ring = Math.min(d, cap - t), j = bi + 1;
@@ -176,13 +190,15 @@ export class Player {
               if (endTicks !== undefined) ring = Math.min(ring, endTicks - t);
               if (n.staccato) ring /= 2;
               const midi = tr.strings[n.s] + tr.capo + n.f + harmonicShift(n), end = base + sec(t + ring);
+              // l'attacco si sposta, il rilascio resta sulla griglia; mai prima del punto di partenza, mai oltre la fine della nota
+              const early = h ? base + sec(Math.max(fromTick, Math.min(t + h.dt, t + Math.max(0, ring - 1)))) : on;
               const strum = b.notes.length > 1 ? (b.stroke === "up" ? k : b.notes.length - 1 - k) * 0.006 : 0;
-              const len = end - on, bends: [number, number][] = [];
+              const len = end - early, bends: [number, number][] = [];
               if (n.bend) bends.push([0, 0], [Math.min(0.25, len * 0.4), n.bend * 50]);
               const nx = voice[bi + 1]?.notes.find(q => q.s === n.s), from = n.bend ? n.bend * 50 : 0;
               if ((n.slide === "shift" || n.slide === "legato") && nx) bends.push([len * 0.6, from], [len, (nx.f - n.f) * 100]);
               this.queue.push({
-                ...voiceOf(tr, midi, !!n.palmMute || !!n.dead), at: on + strum, len: n.dead ? 0.06 : len, gain: n.dead ? g * 0.6 : g, track: ti,
+                ...voiceOf(tr, midi, !!n.palmMute || !!n.dead), at: early + strum, len: n.dead ? 0.06 : len, gain: n.dead ? g * 0.6 : g, track: ti,
                 bends, vibrato: n.vibrato ? (n.vibrato === "wide" ? 45 : 20) : 0,
               });
             });

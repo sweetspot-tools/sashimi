@@ -36,6 +36,15 @@ const precounts: Record<string, number> = (() => {
     return out;
   } catch { return {}; /* illeggibile: nessun conteggio */ }
 })();
+/** Quanta umanizzazione si sente in riproduzione, da 0 a 100: sta su questa macchina, mai nel documento. */
+let humanizePct = (() => {
+  try { const v = Number(JSON.parse(localStorage.getItem("sashimi.humanize") ?? "0")); return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 0; } catch { return 0; /* illeggibile: nessuna */ }
+})();
+export const humanizeAmount = () => humanizePct;
+export function setHumanize(pct: number) {
+  humanizePct = Math.max(0, Math.min(100, Math.round(Number.isFinite(pct) ? pct : 0)));
+  try { localStorage.setItem("sashimi.humanize", JSON.stringify(humanizePct)); } catch { /* nessuna memoria locale: vale per questa sessione */ }
+}
 export const precountOf = (title: string) => precounts[title] ?? 0;
 export function setPrecount(title: string, bars: number) {
   const n = Math.max(0, Math.min(MAX_PRECOUNT, Math.round(Number.isFinite(bars) ? bars : 0)));
