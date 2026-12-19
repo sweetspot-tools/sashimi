@@ -61,7 +61,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Internal sound without setup | partial: built-in plucked/drum synth only, no sample engine, no SF2/SF3, no catalog | `crates/audio/src/synth.rs:render`, `crates/audio/src/lib.rs:Engine` |
 | Semantic performance plan | partial: `perfplan.ts` compiles occurrences, tempo, meters, keys, marks and notes; the player still schedules notes from `Song` | `app/src/perfplan.ts:compilePlay`, `app/src/audio.ts:scheduleBar` |
 | Sound banks, fallback, profiles, routing, latency | not started | no symbol in `app/src` or `crates/audio` |
-| Humanization | done for playback and as a pure function for export; export option in Task 14 | `app/src/humanize.ts`, `audio.ts:Player.humanize`, command `humanize` |
+| Humanization | done for playback and for export (explicit `humanizePct`, reported) | `app/src/humanize.ts`, `exportmidi.ts:ExportOptions.humanizePct`, `audio.ts:Player.humanize`, command `humanize` |
 | Balance (master absent, per-track volume/pan/mute/solo, metronome toggle) | partial: no master volume, no metronome level, no preset choice | `app/src/audio.ts:Player.mix`, `model.ts:Track.volume/pan/mute/solo` |
 | Transport: play/stop, Ctrl+Space from start, Esc stop | partial: pause and resume exist (Plan 006); no selection start, no Shift+Space, stop does not return to launch | `app/src/commands.ts` ids `play`, `pause`, `playStart`; `audio.ts:Player.paused` |
 | Mid-start state reconstruction and reattack | done for notes, tempo, dynamics; no controllers exist in the model | `app/src/perfplan.ts:boundPlan,stateAt`, `app/src/audio.ts:Player.play,reattack` |
@@ -72,7 +72,7 @@ Execution order: Tasks 3, 4, 5, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 
 | Temporal-fill symbols | not started | no symbol in `app/src/render.ts` |
 | Tempo: instantaneous per bar | done, with a tempo lane (Plan 006); ramps and unit play and compile, authoring in Task 20 | `model.ts:Bar.tempo`, `commands.ts` id `tempo`, `automation.ts:tempoSegments` |
 | Pickup, markers (apart from section names) | not started | `model.ts:Bar` has no pickup or marker field |
-| Multitrack MIDI export, tempo-map export, report | partial: `smf.ts` writer and `tempomap.ts` exist; multitrack rendering, report and menu wiring open | `commands.ts` id `midi` has `soon: "Non ancora disponibile"` |
+| Multitrack MIDI export, tempo-map export, report | partial: `exportmidi.ts` composes export and report; atomic file output and menu wiring open (Task 15) | `commands.ts` id `midi` has `soon: "Non ancora disponibile"` |
 | Atomic output | partial: `fsio::write_atomic` exists (verified temp file, fingerprint check); no `export_file` command | `crates/formats/src/fsio.rs:write_atomic`, `crates/formats/src/pdf.rs` |
 | Sync validity of independent structures | not started, blocked on the group model of Spec 001 | no symbol |
 
@@ -497,7 +497,7 @@ export function exportMidi(song: Song, opts?: ExportOptions): { bytes: Uint8Arra
 export function analyzeExport(song: Song, opts?: ExportOptions): ExportReport;  // same report without encoding, for the confirmation dialog
 ```
 Report items required by the spec: unsupported techniques or controllers, channel or port exhaustion, bank-specific articulation loss (none until banks exist), humanization inclusion, range-marker end loss, pickup silence with offset, excluded active experiments (always 0 until Spec 004 lands; the field is reported as informational).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 ```ts
 it("complete export is type 1, unrolled, and ends at the plan duration", () => {
   const song = demoSong(), plan = compilePlay(song);
@@ -526,10 +526,11 @@ it("material losses are counted, repeat expansion is informational", () => {
 });
 it("two exports of the same song are byte-identical", () => expect(exportMidi(demoSong()).bytes).toEqual(exportMidi(demoSong()).bytes));
 ```
-- [ ] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- exportmidi` -> missing module.
-- [ ] **Step 3: Implement `exportMidi` and `analyzeExport` in `app/src/exportmidi.ts`** (range bars map to unrolled ticks with the first compatible occurrence, `pickOccurrence` from Task 7; range export drops the pickup lead only when the range does not start at bar 0).
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit** `git add app/src/exportmidi.ts app/src/exportmidi.test.ts`; `feat: midi export orchestration with pre-export loss analysis`
+- [x] **Step 2: Run test to verify it fails**: `pnpm --dir app test -- exportmidi` -> missing module.
+- [x] **Step 3: Implement `exportMidi` and `analyzeExport` in `app/src/exportmidi.ts`** (range bars map to unrolled ticks with the first compatible occurrence, `pickOccurrence` from Task 7; range export drops the pickup lead only when the range does not start at bar 0).
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit** `git add app/src/exportmidi.ts app/src/exportmidi.test.ts`; `feat: midi export orchestration with pre-export loss analysis`
+**Evidence:** `app/src/exportmidi.test.ts` 31 tests, RED by missing module, 28 mutants checked.
 
 ### Task 15: Atomic file output and export commands
 **Files:** Create `crates/formats/src/fsio.rs`; Modify `crates/formats/src/lib.rs`, `app/src-tauri/src/lib.rs`, `app/src/commands.ts`, `app/src/dialogs.ts`, `app/src/main.ts`; Test in `crates/formats/src/fsio.rs`
