@@ -33,6 +33,10 @@ import { trackDialog } from "./track";
 import { Box, ScoreView } from "./view";
 import { CELL, drawOverview, markOverview, playOverview, resetOverview, stripHtml } from "./overview";
 import { initOpen, load } from "./open";
+import { installConsolidationHost } from "./closehost";
+import { drawSessionMarks, groupMarkers, markers, markersHtml } from "./markers";
+import { exportSource } from "./experiments/exportSource";
+import { session } from "./savefile";
 import { resetTabs, setHooks, syncTab, tabs as docTabs } from "./docs";
 import { bindTabs, tabsHtml } from "./doctabs";
 import { activateTab, moveTabTo, onSwapped, requestClose } from "./tabactions";
@@ -154,7 +158,7 @@ function drawSidebar() {
       <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key" title="${h(KEY_NAMES.find(k => k[0] === b.key)![1])}">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">${h(tempoText(st.cur.bar))}</button></div></section><section class="card"><h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: ogni modifica vale anche per le altre occorrenze; si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}"><span><b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></section>
       </div>`;
   }
-  if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${issuesHtml(st.file.issues)}` : ""}${reviewHtml()}</div>`;
+  if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${issuesHtml(st.file.issues)}` : ""}${sessionMarksHtml()}${reviewHtml()}</div>`;
   const editing = customizing(), shown = new Set(tabs), off = editing ? TAB_IDS.filter(id => !shown.has(id) && (id !== "notation" || prefs.profile === "sidebar")) : [];
   const tools = (id: string, on: boolean) => editing ? `<span class="tabtools"><button type="button" data-tabmove="${id}:-1" aria-label="${h(t("tabs.left"))}" title="${h(t("tabs.left"))}">‹</button><button type="button" data-tabmove="${id}:1" aria-label="${h(t("tabs.right"))}" title="${h(t("tabs.right"))}">›</button><button type="button" data-tabhide="${id}:${on ? 1 : 0}" aria-label="${h(t(on ? "tabs.hide" : "tabs.show"))}" title="${h(t(on ? "tabs.hide" : "tabs.show"))}">${on ? "−" : "+"}</button></span>` : "";
   const html = `<div class="tabs${editing ? " editing" : ""}" role="tablist">${off.map(id => `<span class="tabslot off"><button type="button" role="tab" data-tab="${id}" aria-selected="false" disabled>${t(TAB_LABEL[id])}</button>${tools(id, false)}</span>`).join("")}${tabs.map(id => `<span class="tabslot"><button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}"${hints.has(id) ? ' class="hint"' : ""}>${t(TAB_LABEL[id])}${hints.has(id) ? `<i class="dot" aria-hidden="true"></i><span class="sr">${h(t("tab.hint"))}</span>` : ""}</button>${tools(id, true)}</span>`).join("")}</div><div class="body">${body}</div>`;
@@ -191,6 +195,8 @@ $("sidebar").addEventListener("click", e => {
     if (!was || !was.bars.length) message("Confronto", "Non c'è ancora uno stato salvato con cui confrontare.");
     else openCompare(was, S.originalNow(), ["Ultimo salvataggio", "Ora"]);
   }
+  const mk = t.closest<HTMLElement>("[data-bar][data-track]");
+  if (mk && !is && !g) { S.goTo(+mk.dataset.track!, +mk.dataset.bar!); return; }
   if (is) {
     const at = st.file!.issues[+is.dataset.issue!].at;
     const nx = at.find(([a, b]) => a > st.cur.track || (a === st.cur.track && b > st.cur.bar)) ?? at[0];
@@ -357,6 +363,16 @@ function drawCluster(c: CanvasRenderingContext2D, b: Box) {
   }
   c.restore();
 }
+/** I segni di sessione: dove il brano dice qualcosa che il file esterno, già scritto da Sashimi, non dice. Nessuno prima di un'accettazione. */
+let marksFor: { verified: unknown; song: unknown; accepted: boolean; groups: ReturnType<typeof groupMarkers> } | null = null;
+function sessionGroups(): ReturnType<typeof groupMarkers> {
+  const d = session.direct;
+  if (!d) return [];
+  const song = exportSource();
+  if (!marksFor || marksFor.verified !== d.verified || marksFor.song !== song || marksFor.accepted !== d.accepted) marksFor = { verified: d.verified, song, accepted: d.accepted, groups: groupMarkers(markers(d, song)) };
+  return marksFor.groups;
+}
+const sessionMarksHtml = () => markersHtml(sessionGroups());
 /** Un segno piccolo nell'angolo delle battute dove il file importato ha perso qualcosa che incide sulla musica. Il testo sta nell'elenco degli avvisi. */
 const marksOf = new WeakMap<object, Map<string, number>>();
 function drawCompatMarks(c: CanvasRenderingContext2D) {
@@ -383,6 +399,7 @@ view.over = c => {
   updateSquare();
   drawScopeCue(c, (track, bar) => { const q = view.box(track, bar); return q && { x0: q.x0, x1: q.x1, y: boxBottom(q) + 12 }; }, view.visibleBars());
   drawCompatMarks(c);
+  drawSessionMarks(c, sessionGroups(), (track, bar) => view.box(track, bar) ?? null, view.visibleBars());
   const b = view.box(st.cur.track, st.cur.bar);
   if (b) drawCluster(c, b); else cluster = [];
   if (b) {
@@ -974,5 +991,6 @@ document.fonts.load("32px Bravura").then(() => {
   beginHistory(); // il brano con cui si parte è la prima versione della cronologia
   scroller.focus({ preventScroll: true });
   initOpen();
+  installConsolidationHost();
 });
 if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage }, buildPrint, docs, tabs: docTabs, playedRows } });

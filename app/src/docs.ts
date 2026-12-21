@@ -9,6 +9,8 @@ import { docKey, recovery } from "./recoverysession";
 import { releaseLock, saving as savingNow, session } from "./savefile";
 import { prefs, st } from "./state";
 import { t } from "./i18n";
+import type { Song } from "./model";
+import type { DirectSession } from "./save";
 
 /** Ciò che il resto dell'applicazione sa fare per il cambio di scheda: dire dov'è, tornarci, fermare la musica, sapere se si sta salvando. */
 export interface Hooks {
@@ -57,6 +59,13 @@ export function showOpen(path: string): boolean {
   if (tab.id === ws.active) return true;
   if (!switchTo(tab.id)) throw new Error(t("doctab.busy"));
   return true;
+}
+
+/** La sessione su un formato esterno di una scheda e il brano da confrontare con il file riletto: quello di adesso se la scheda è davanti, altrimenti quello tenuto da parte. */
+export function directOf(id: string, current: () => Song): { session: DirectSession; song: Song } | null {
+  if (id === ws.active) return session.direct ? { session: session.direct, song: current() } : null;
+  const c = parked.get(id);
+  return c?.flags.direct ? { session: c.flags.direct, song: c.slice.original } : null;
 }
 
 /** Un documento che nessuno ha toccato: senza file, senza modifiche né passi, e unico. Aprire un file lo sostituisce invece di aprire una scheda. */

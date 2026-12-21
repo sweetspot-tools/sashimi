@@ -437,12 +437,13 @@ Rust `pub fn run_isolated(cmd: &Path, input: &[u8], limits: &Limits) -> Result<V
 - [x] **Step 5: Commit** `git commit -m "feat: compact opaque payload policy for native migration"`
 
 ### Task 23: Wire Save, Save As, Save a Copy
+**Evidence:** savedirect.test.ts 33, closehost.test.ts 10, candidates.rs 10, e2e/savedirect.mjs OK
 **Files:** Modify `app/src/commands.ts` (replace `soon: IMPORT` on `save`, `saveAs`, add `saveCopy`), `app/src/main.ts`, `app/src/state.ts` (`st.session`), `app/src/open.ts`, `app/src-tauri/src/lib.rs`; Test `app/src/save.test.ts` plus a Playwright script
 **Interfaces:** Consumes Tasks 7, 11, 12, 14 to 17, 20. Produces `async function saveDocument(mode: "save"|"saveAs"|"saveCopy"): Promise<void>` in `app/src/save.ts`, Tauri commands `write_candidate(song, family, version) -> {tmp, reread, fingerprint}` and `commit_candidate(tmp, dest, expected) -> fingerprint`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   Vitest with mocked `invoke`: `save_on_lossless_candidate_commits_once`, `save_on_material_loss_shows_decision_then_commits_on_accept`, `cancel_leaves_destination_untouched` (`commit_candidate` not called), `second_save_in_session_does_not_prompt`, `dirty_flag_clears_only_after_commit`.
   Playwright script: open a generated gp5 fixture in `pnpm --dir app tauri dev`, add a bend, press Ctrl+S, expect the "Confronto semantico" dialog, choose "Salva nel formato esterno", press Ctrl+S again, expect no dialog and the corner marker with accessible name containing "assente dal file".
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- save`
-- [ ] **Step 3: Implement `saveDocument`** calling `write_candidate`, `compareSongs`, `planSave`/`planCopy`, `commit_candidate`, then `afterSave`/`afterSaveAs`; `st.dirty` reflects external-saved vs native-only state with distinct text in the document tab.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test && pnpm --dir app exec tsc --noEmit && pnpm --dir app exec vite build`
-- [ ] **Step 5: Commit** `git commit -m "feat: save, save as and save a copy through the verified transaction"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- save`
+- [x] **Step 3: Implement `saveDocument`** calling `write_candidate`, `compareSongs`, `planSave`/`planCopy`, `commit_candidate`, then `afterSave`/`afterSaveAs`; `st.dirty` reflects external-saved vs native-only state with distinct text in the document tab.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test && pnpm --dir app exec tsc --noEmit && pnpm --dir app exec vite build`
+- [x] **Step 5: Commit** `git commit -m "feat: save, save as and save a copy through the verified transaction"`
