@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bt, songOf } from "./fixtures";
 import { Song, ensureIds } from "./model";
-import { attachOpaque, emit, revalidate } from "./opaque";
+import { attachOpaque, emit, provenanceLog, revalidate } from "./opaque";
 import { restore, snapshot } from "./snapshot";
 import * as S from "./state";
 import { st } from "./state";
@@ -117,5 +117,34 @@ describe("opaque data in the live document", () => {
     const s = song();
     expect(serializeScore(s)).not.toContain("opaque");
     expect(parseScore(serializeScore(s)).opaque).toBeUndefined();
+  });
+
+  it("edit_elsewhere_keeps_payload, anchor edits invalidate only that payload", () => {
+    const s = song(), before = s.opaque!.map(b => ({ ...b }));
+    s.tracks[0].bars[3][0][0].notes[0].f = 9;
+    revalidate(s);
+    expect(provenanceLog(before, s.opaque!)).toEqual({ preserved: 3, invalidated: 0 });
+    s.tracks[0].bars[1][0][0].notes[0].f = 9;
+    revalidate(s);
+    expect(s.opaque!.map(b => b.valid)).toEqual([false, true, true]);
+  });
+  it("invalidated_is_not_emitted but provenanceLog counts it", () => {
+    const s = song(), before = s.opaque!.map(b => ({ ...b }));
+    s.tracks[1].bars[2][0][0].notes[0].f = 9;
+    revalidate(s);
+    expect(emit(s, gp5)).toHaveLength(2);
+    expect(provenanceLog(before, s.opaque!)).toEqual({ preserved: 2, invalidated: 1 });
+  });
+  it("a block that vanished counts as invalidated, and an empty log is empty", () => {
+    const s = song();
+    expect(provenanceLog(s.opaque!, s.opaque!.slice(1))).toEqual({ preserved: 2, invalidated: 1 });
+    expect(provenanceLog([], s.opaque!)).toEqual({ preserved: 0, invalidated: 0 });
+    expect(provenanceLog(s.opaque!, [])).toEqual({ preserved: 0, invalidated: 3 });
+  });
+  it("a block counts only against the same payload on the same track", () => {
+    const s = song(), moved = s.opaque!.map(b => ({ ...b, payload: "Zm9v" }));
+    expect(provenanceLog(s.opaque!, moved)).toEqual({ preserved: 0, invalidated: 3 });
+    const other = s.opaque!.map(b => ({ ...b, track: b.track + 5 }));
+    expect(provenanceLog(s.opaque!, other)).toEqual({ preserved: 0, invalidated: 3 });
   });
 });

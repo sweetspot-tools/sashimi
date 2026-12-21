@@ -1,6 +1,12 @@
 //! Read-only adapters: source bytes in, interchange document and report out.
 //! Input is untrusted: every read is bounded and no failure may panic.
 
+mod b64;
+/// The base64 helper, exposed so tests can read opaque payloads.
+#[doc(hidden)]
+pub mod b64_for_tests {
+    pub use crate::b64::{decode, encode};
+}
 mod gp5;
 pub mod gp5_write;
 pub mod detach;
@@ -137,5 +143,5 @@ pub fn read(bytes: &[u8]) -> Result<Loaded> {
     }
     let opened = open(bytes)?;
     let song = serde_json::to_value(&opened.song).map_err(|e| e.to_string())?;
-    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, provenance: Some(opened.provenance), opaque: Vec::new(), level: opened.level, recovery_reason: opened.recovery_reason, damaged: opened.damaged, history: None })
+    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, provenance: Some(opened.provenance), opaque: opened.opaque, level: opened.level, recovery_reason: opened.recovery_reason, damaged: opened.damaged, history: None })
 }

@@ -7,7 +7,7 @@ import { st } from "./state";
 import { Song, ensureIds, shapeError } from "./model";
 import { linkTwins } from "./sections";
 import type { SourceProfile } from "./score";
-import type { OpaqueBlock } from "./opaque";
+import { type OpaqueBlock, attachOpaque } from "./opaque";
 import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { hasConsolidation, settleClose } from "./closecheck";
 import { player } from "./player";
@@ -55,7 +55,12 @@ export function load(o: Opened, keep?: HistoryIo, opts: { tab?: boolean } = {}):
   session.recoveryLevel = o.level === "recovery";
   if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
   ensureIds(o.song);
-  if (o.opaque?.length) o.song.opaque = o.opaque;
+  if (o.opaque?.length) {
+    // un file nativo porta blocchi già legati; un file esterno li porta senza impronta, che si calcola qui, sulla battuta com'è all'apertura
+    o.song.opaque = o.opaque.filter(b => b.barHash);
+    const fresh = o.opaque.filter(b => !b.barHash).map(({ source, track, bar, payload }) => ({ source, track, bar, payload }));
+    if (fresh.length) attachOpaque(o.song, fresh);
+  }
   Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, perSystem: 0, mode: "written", perfCell: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source, ...(o.provenance ? { provenance: o.provenance } : {}) }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.resetExperiments();

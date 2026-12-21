@@ -27,15 +27,37 @@ pub fn gp5_minimal(lyrics: &[u8]) -> Vec<u8> {
 
 /// The same file under another version header and time signature. The body keeps the 5.10 layout.
 pub fn gp5_with(version: &str, lyrics: &[u8], ts: [u8; 2]) -> Vec<u8> {
+    gp5_build(version, lyrics, ts, &Blocks::default())
+}
+
+/// Content for the blocks of a gp5 file that Sashimi does not model.
+#[derive(Default, Clone)]
+pub struct Blocks {
+    pub subtitle: &'static str,
+    pub notice: &'static str,
+    pub album: &'static str,
+    /// First byte of the master effects block, and the page header text.
+    pub master: u8,
+    pub page_text: &'static str,
+    /// First byte of the track's instrument block, and its first name.
+    pub instrument: u8,
+    pub instrument_name: &'static str,
+}
+
+pub fn gp5_build(version: &str, lyrics: &[u8], ts: [u8; 2], b: &Blocks) -> Vec<u8> {
     let mut o = Vec::new();
     fixed(&mut o, &format!("FICHIER GUITAR PRO v{version}"), 30);
     string(&mut o, "Titolo");
-    string(&mut o, "");
+    string(&mut o, b.subtitle);
     string(&mut o, "Artista");
-    for _ in 0..6 {
+    string(&mut o, b.album);
+    for _ in 0..5 {
         string(&mut o, "");
     }
-    i32le(&mut o, 0); // notices
+    i32le(&mut o, if b.notice.is_empty() { 0 } else { 1 }); // notices
+    if !b.notice.is_empty() {
+        string(&mut o, b.notice);
+    }
     i32le(&mut o, 0);
     for i in 0..5 {
         i32le(&mut o, 0);
@@ -43,9 +65,11 @@ pub fn gp5_with(version: &str, lyrics: &[u8], ts: [u8; 2]) -> Vec<u8> {
         i32le(&mut o, text.len() as i32);
         o.extend_from_slice(text);
     }
-    o.extend_from_slice(&[0; 19]);
+    o.push(b.master);
+    o.extend_from_slice(&[0; 18]);
     o.extend_from_slice(&[0; 30]);
-    for _ in 0..11 {
+    string(&mut o, b.page_text);
+    for _ in 0..10 {
         string(&mut o, "");
     }
     i32le(&mut o, 120); // tempo
@@ -80,8 +104,9 @@ pub fn gp5_with(version: &str, lyrics: &[u8], ts: [u8; 2]) -> Vec<u8> {
     o.extend_from_slice(&[0; 8]);
     i32le(&mut o, 0); // capo
     o.extend_from_slice(&[10, 20, 30, 0]);
-    o.extend_from_slice(&[0; 49]);
-    string(&mut o, "");
+    o.push(b.instrument);
+    o.extend_from_slice(&[0; 48]);
+    string(&mut o, b.instrument_name);
     string(&mut o, "");
     o.push(0);
     // bar 0, track 0: two empty voices

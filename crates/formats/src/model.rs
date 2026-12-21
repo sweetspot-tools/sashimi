@@ -208,6 +208,8 @@ pub struct Opened {
     pub provenance: Provenance,
     /// Why the document opened at the recovery level, when the cause is not damage (a recognized future version).
     pub recovery_reason: Option<String>,
+    /// Source data the adapter could not interpret, bound to the bars it came from. Hashes are filled in by the interface.
+    pub opaque: Vec<crate::native::OpaqueEntry>,
 }
 
 /// Collects everything the interchange document cannot carry exactly.

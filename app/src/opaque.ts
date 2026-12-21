@@ -62,3 +62,16 @@ export function emit(song: Song, target: TargetFormat): OpaqueBlock[] {
     return b.valid && family === target.family && major(version) === major(target.version);
   }).map(b => ({ ...b }));
 }
+
+/**
+ * Che ne è stato dei blocchi di prima: per ognuno, ancora valido oppure no. Un blocco che non c'è più, o che non vale più, conta come non valido:
+ * non viene riscritto, e il rapporto dice che cosa si è perso.
+ */
+export function provenanceLog(before: OpaqueBlock[], after: OpaqueBlock[]): { preserved: number; invalidated: number } {
+  let preserved = 0, invalidated = 0;
+  for (const b of before) {
+    const now = after.find(x => x.source === b.source && x.payload === b.payload && x.track === b.track);
+    if (now?.valid) preserved++; else invalidated++;
+  }
+  return { preserved, invalidated };
+}

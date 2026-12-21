@@ -1,6 +1,7 @@
 //! Guitar Pro 5 binary documents.
 
 use crate::Result;
+use crate::gp5_write::{LYRICS, META, PAGE, SUBTITLE, TRACK, default_block};
 use crate::gpif::{bend, slides};
 use crate::model::*;
 
@@ -80,9 +81,14 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
     if future {
         rep.approx(&format!("Versione {} del formato non riconosciuta: letta con le regole della 5.10", &tag[1..]), None);
     }
+    // blocks the reader does not model are kept as raw bytes, bound to the first bar, for a same-family write to put back
+    let mut raw: Vec<(u8, usize, usize, usize)> = Vec::new();
     let title = r.string()?;
+    let at = r.p;
     r.string()?;
+    raw.push((SUBTITLE, 0, at, r.p));
     let artist = r.string()?;
+    let at = r.p;
     for _ in 0..6 {
         r.string()?;
     }
@@ -93,6 +99,8 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
     for _ in 0..notices {
         r.string()?;
     }
+    raw.push((META, 0, at, r.p));
+    let at = r.p;
     r.i32()?;
     for _ in 0..5 {
         r.i32()?;
@@ -101,6 +109,8 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
             rep.missing("Testo cantato", None);
         }
     }
+    raw.push((LYRICS, 0, at, r.p));
+    let at = r.p;
     if v510 {
         r.skip(19)?;
     }
@@ -109,6 +119,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         r.string()?;
     }
     r.string()?;
+    raw.push((PAGE, 0, at, r.p));
     let tempo = r.i32()?;
     if v510 {
         r.skip(1)?;
@@ -208,10 +219,12 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         let capo = r.i32()?.clamp(0, 24);
         let c = r.take(4)?;
         let color = if c[..3] == [255, 0, 0] { ["#7b5cc4", "#d9705a", "#3f8fb5", "#c99a2e", "#4d9a6a", "#b8578f"][i % 6].into() } else { format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) };
+        let at = r.p;
         r.skip(if v510 { 49 } else { 44 })?;
         if v510 {
             r.string()?;
             r.string()?;
+            raw.push((TRACK, i, at, r.p));
         }
         let drums = flags & 1 != 0 || channel == 10;
         let slot = usize::try_from((port - 1) * 16 + channel - 1).ok().and_then(|c| programs.get(c)).copied().unwrap_or((27, 13, 8));
@@ -286,7 +299,23 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         to_keys(t);
         rep.approx("Pianoforte: solo pentagramma, senza corde e tasti", Some([i, 0]));
     }
-    Ok(Opened { song: Song { title, artist, bars, tracks, ..Default::default() }, format: if future { format!("Guitar Pro 5 (.gp5, {} non riconosciuta)", &tag[1..]) } else { format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }) }, issues: rep.finish_capped(budget.limits.max_diagnostics), level: if future { Level::Recovery } else { Level::Normal }, damaged: Vec::new(), provenance: Default::default(), recovery_reason: future.then(|| format!("La versione {} non è riconosciuta: il file è stato letto con cautela e si può salvare solo in un file nuovo.", &tag[1..])) })
+    // only the 5.10 layout is captured, and only what differs from what a fresh write puts there
+    let opaque: Vec<_> = if v510 && !future {
+        raw.iter()
+            .filter(|(kind, _, from, to)| bytes[*from..*to] != default_block(*kind)[..])
+            .map(|(kind, track, from, to)| crate::native::OpaqueEntry {
+                source: "gp5@5.10".into(),
+                track: *track,
+                bar: 0,
+                bar_hash: String::new(),
+                payload: crate::b64::encode(&[&[*kind][..], &bytes[*from..*to]].concat()),
+                valid: true,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Opened { song: Song { title, artist, bars, tracks, ..Default::default() }, format: if future { format!("Guitar Pro 5 (.gp5, {} non riconosciuta)", &tag[1..]) } else { format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }) }, issues: rep.finish_capped(budget.limits.max_diagnostics), level: if future { Level::Recovery } else { Level::Normal }, damaged: Vec::new(), provenance: Default::default(), opaque, recovery_reason: future.then(|| format!("La versione {} non è riconosciuta: il file è stato letto con cautela e si può salvare solo in un file nuovo.", &tag[1..])) })
 }
 
 /// Only the first bar of an alternate ending is marked in the file: it lasts until its repeat sign.

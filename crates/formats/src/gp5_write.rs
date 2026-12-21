@@ -17,6 +17,14 @@ use crate::transaction::Writer;
 
 pub struct Gp5Writer;
 
+/// Blocks of the file this crate does not model. A same-family write puts back what an opened file had there, and a fresh write
+/// puts the default. They are kept as raw bytes: the first byte of an opaque payload names the kind.
+pub(crate) const SUBTITLE: u8 = 1;
+pub(crate) const META: u8 = 2;
+pub(crate) const LYRICS: u8 = 3;
+pub(crate) const PAGE: u8 = 4;
+pub(crate) const TRACK: u8 = 5;
+
 const DYNAMICS: [&str; 8] = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"];
 const PALETTE: [&str; 6] = ["#7b5cc4", "#d9705a", "#3f8fb5", "#c99a2e", "#4d9a6a", "#b8578f"];
 /// Mixer slots: four ports of sixteen channels. Channel 10 of each port is the drum channel and is never given to a pitched track.
@@ -263,6 +271,59 @@ fn fixed(o: &mut Vec<u8>, s: &str, size: usize) {
     o.extend_from_slice(&b);
 }
 
+/// What a fresh write puts in each unmodelled block.
+pub(crate) fn default_block(kind: u8) -> Vec<u8> {
+    let mut o = Vec::new();
+    match kind {
+        SUBTITLE => string(&mut o, ""),
+        META => {
+            for _ in 0..6 {
+                string(&mut o, "");
+            }
+            i32le(&mut o, 0); // notices
+        }
+        LYRICS => {
+            i32le(&mut o, 0);
+            for _ in 0..5 {
+                i32le(&mut o, 0);
+                i32le(&mut o, 0);
+            }
+        }
+        PAGE => {
+            o.extend_from_slice(&[0; 49]);
+            for _ in 0..11 {
+                string(&mut o, "");
+            }
+        }
+        _ => {
+            o.extend_from_slice(&[0; 49]);
+            string(&mut o, "");
+            string(&mut o, "");
+        }
+    }
+    o
+}
+
+/// The unmodelled blocks a song carries from the file it was opened from (or from a native file that kept them): valid payloads of
+/// this family and major version, bound to the first bar. Anything else is not copied.
+fn kept(song: &Song) -> Vec<(u8, usize, Vec<u8>)> {
+    let Some(list) = song.extra.get("opaque").and_then(|v| v.as_array()) else { return Vec::new() };
+    list.iter()
+        .filter_map(|e| {
+            let src = e.get("source")?.as_str()?;
+            let (family, version) = src.split_once('@')?;
+            if family != "gp5" || version.split('.').next() != Some("5") || e.get("valid")?.as_bool()? != true || e.get("bar")?.as_u64()? != 0 {
+                return None;
+            }
+            let raw = crate::b64::decode(e.get("payload")?.as_str()?)?;
+            let (kind, body) = raw.split_first()?;
+            // a payload is only trusted at the size its kind has when it is empty or longer: a truncated one would shift everything after it
+            let track = e.get("track")?.as_u64()? as usize;
+            (body.len() >= default_block(*kind).len()).then(|| (*kind, track, body.to_vec()))
+        })
+        .collect()
+}
+
 fn write_mix(o: &mut Vec<u8>, bpm: f64) {
     o.extend_from_slice(&[0xff; 4]);
     o.extend_from_slice(&[0; 13]);
@@ -377,25 +438,18 @@ impl Writer for Gp5Writer {
     fn serialize(&self, song: &Song) -> Result<Vec<u8>> {
         let p = project(song)?;
         let slot = slots(p.tracks.len());
+        let kept = kept(song);
+        let block = |kind: u8, track: usize| -> Vec<u8> {
+            kept.iter().rev().find(|(k, t, _)| *k == kind && *t == track).map_or_else(|| default_block(kind), |(_, _, b)| b.clone())
+        };
         let mut o = Vec::new();
         fixed(&mut o, "FICHIER GUITAR PRO v5.10", 30);
         string(&mut o, &p.title);
-        string(&mut o, "");
+        o.extend(block(SUBTITLE, 0));
         string(&mut o, &p.artist);
-        for _ in 0..6 {
-            string(&mut o, "");
-        }
-        i32le(&mut o, 0); // notices
-        i32le(&mut o, 0);
-        for _ in 0..5 {
-            i32le(&mut o, 0);
-            i32le(&mut o, 0);
-        }
-        o.extend_from_slice(&[0; 19]);
-        o.extend_from_slice(&[0; 30]);
-        for _ in 0..11 {
-            string(&mut o, "");
-        }
+        o.extend(block(META, 0));
+        o.extend(block(LYRICS, 0));
+        o.extend(block(PAGE, 0));
         i32le(&mut o, p.bars[0].tempo.unwrap_or(120.0) as i32);
         o.push(0);
         o.push(p.bars[0].key as i8 as u8);
@@ -503,9 +557,7 @@ impl Writer for Gp5Writer {
             i32le(&mut o, t.capo);
             let c = rgb(&t.color).unwrap_or([255, 0, 0]);
             o.extend_from_slice(&[c[0], c[1], c[2], 0]);
-            o.extend_from_slice(&[0; 49]);
-            string(&mut o, "");
-            string(&mut o, "");
+            o.extend(block(TRACK, i));
         }
         o.push(0);
 

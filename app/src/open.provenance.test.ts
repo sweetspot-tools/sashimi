@@ -36,4 +36,25 @@ describe("load keeps where a document came from", () => {
     load({ name: "d.gp", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 7", issues: [], source: { ...source, path: "/tmp/d.gp" }, opaque: [], level: "recovery", damaged: [[0, 1], [0, 2]] });
     expect(st.hint).toMatch(/2 battute lasciate vuote/);
   });
+  it("opaque blocks of an external file are bound to the bars as they were opened, and an edit there invalidates them", () => {
+    resetTabs();
+    const song = songOf([[[[bt(4, "6/0")]], [[bt(4, "6/2")]]]]);
+    const blocks = [{ source: "gp5@5.10", track: 0, bar: 0, barHash: "", payload: "AQ==", valid: true }, { source: "gp5@5.10", track: 0, bar: 1, barHash: "", payload: "Ag==", valid: true }];
+    load({ name: "a.gp5", song, format: "Guitar Pro 5", issues: [], source: { ...source, path: "/tmp/b.gp5" }, opaque: blocks });
+    expect(st.song.opaque).toHaveLength(2);
+    expect(st.song.opaque!.every(b => b.barHash !== "" && b.valid)).toBe(true);
+    S.edit("nota", () => { st.song.tracks[0].bars[1][0][0].notes[0].f = 7; });
+    expect(st.song.opaque!.map(b => b.valid)).toEqual([true, false]);
+  });
+  it("blocks already bound, as a native file brings them, keep their hash", () => {
+    resetTabs();
+    const song = songOf([[[[bt(4, "6/0")]]]]);
+    load({ name: "a.score", song, format: "Sashimi", issues: [], source: { ...source, path: "/tmp/c.score", format: "score", readOnly: false }, opaque: [{ source: "gp5@5.10", track: 0, bar: 0, barHash: "deadbeefdeadbeef", payload: "AQ==", valid: true }] });
+    expect(st.song.opaque).toEqual([{ source: "gp5@5.10", track: 0, bar: 0, barHash: "deadbeefdeadbeef", payload: "AQ==", valid: true }]);
+  });
+  it("a file without blocks has no opaque list", () => {
+    resetTabs();
+    load({ name: "a.gp5", song: songOf([[[[bt(4, "6/0")]]]]), format: "Guitar Pro 5", issues: [], source: { ...source, path: "/tmp/d.gp5" }, opaque: [] });
+    expect(st.song.opaque).toBeUndefined();
+  });
 });

@@ -352,6 +352,7 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: target chooser with recommended destination"`
 
 ### Task 18: Opaque payloads and conservative round trip
+**Evidence:** gp5 capture of unmodelled blocks (subtitle, metadata, lyrics, page, instrument) in Opened.opaque; Gp5Writer re-emits valid gp5@5 blocks bound to bar 0; opaque.ts provenanceLog; open.ts binds external blocks; tests/opaque.rs 11, opaque.test.ts +4, open.provenance +3, b64 unit
 **Files:** Create `app/src/opaque.ts`; Modify `app/src/model.ts` (`Bar.uid?: string`), `app/src/open.ts` (assign uids), `crates/formats/src/{model,gp5}.rs` (`opaque: Vec<Opaque>` on `Opened`); Test `app/src/opaque.test.ts`, `crates/formats/tests/opaque.rs`
 **Interfaces:** Consumes `Provenance`. Produces
 `interface Opaque { id: string; family: string; barUid: string; digest: string; state: "preserved"|"invalidated"; payloadRef: string }`,
@@ -359,17 +360,17 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 `revalidate(p: Opaque[], song: Song): Opaque[]`,
 `emittable(p: Opaque[], target: {family: string}): Opaque[]`,
 `provenanceLog(before: Opaque[], after: Opaque[]): {preserved: number; invalidated: number}`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `edit_elsewhere_keeps_payload`: payload on bar uid `b3`; edit bar `b5`; `revalidate` leaves `preserved`.
   `edit_of_anchor_invalidates_only_that_payload`: edit bar `b3`; only its payload becomes `invalidated`.
   `inserting_a_bar_before_keeps_payload` (uid, not index, is the anchor).
   `invalidated_is_not_emitted`: `emittable` omits it but `provenanceLog` counts it.
   `cross_family_never_copies`: `emittable(p, {family:"other"})` is `[]`.
   Rust `unread_gp5_blocks_are_kept_as_opaque`: opening a gp5 with a non-empty unknown block yields an `Opaque` whose bytes are retained and fewer than the file size.
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- opaque`; `cd crates/formats && cargo test --test opaque`
-- [ ] **Step 3: Implement the functions and the gp5 capture; `Gp5Writer` re-emits only `emittable` payloads for family `gp5`.**
-- [ ] **Step 4: Run test to verify it passes** both commands plus `cargo test`.
-- [ ] **Step 5: Commit** `git commit -m "feat: preserve opaque source data for same-family round trips"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- opaque`; `cd crates/formats && cargo test --test opaque`
+- [x] **Step 3: Implement the functions and the gp5 capture; `Gp5Writer` re-emits only `emittable` payloads for family `gp5`.**
+- [x] **Step 4: Run test to verify it passes** both commands plus `cargo test`.
+- [x] **Step 5: Commit** `git commit -m "feat: preserve opaque source data for same-family round trips"`
 
 ### Task 19: Experimental and external adapters, trust and isolation
 **Files:** Create `app/src/trust.ts`, `crates/formats/src/host.rs`; Modify `app/src/customize.ts` (advanced preference); Test `app/src/trust.test.ts`, `crates/formats/tests/host.rs`
