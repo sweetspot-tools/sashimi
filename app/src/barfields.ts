@@ -34,6 +34,9 @@ export function setTempoRamp(song: Song, from: number, to: number, target: numbe
   if (!isBar(song, from) || !isBar(song, to) || to < from) return "barfield.bars";
   if (!Number.isFinite(target) || target < MIN_BPM || target > MAX_BPM) return "barfield.bpmRange";
   for (let i = from + 1; i <= to; i++) if (song.bars[i].tempo !== undefined) return "barfield.rampTempo";
+  // se la rampa sostituisce una più lunga che partiva dalla stessa battuta, le battute che restano oltre la nuova fine perdono la loro: sarebbero un pezzo orfano
+  let replaces = true;
+  for (let i = from; i <= to; i++) if (song.bars[i].tempoRamp === undefined) replaces = false;
   const seg = tempoSegments(song.bars).find(x => x.fromBar <= from && from <= x.toBar)!, unit = seg.unit, count = to - from + 1, end = Math.round(target);
   for (let k = 1; k <= count; k++) {
     const b = song.bars[from + k - 1];
@@ -42,6 +45,7 @@ export function setTempoRamp(song: Song, from: number, to: number, target: numbe
     if (unit && b.tempoRamp !== undefined) b.tempoUnit = { ...unit };
     else if (b.tempo === undefined) delete b.tempoUnit; // senza tempo proprio e senza rampa l'unità sarebbe un dato morto
   }
+  if (replaces) for (let i = to + 1; i < song.bars.length && song.bars[i].tempoRamp !== undefined && song.bars[i].tempo === undefined; i++) { delete song.bars[i].tempoRamp; delete song.bars[i].tempoUnit; }
   return null;
 }
 

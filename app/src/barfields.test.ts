@@ -75,6 +75,39 @@ describe("setTempoRamp", () => {
     expect(setTempoRamp(s, 1, 2, 100)).toBeNull();
     expect(s.bars.some(b => b.tempoRamp !== undefined)).toBe(false);
   });
+  it("a shorter ramp replaces the older one: its leftover bars lose their ramps", () => {
+    const s = song(); s.bars[0].tempo = 100;
+    setTempoRamp(s, 1, 4, 140);
+    setTempoRamp(s, 1, 2, 120);
+    expect(s.bars.slice(1, 5).map(b => b.tempoRamp)).toEqual([110, 120, undefined, undefined]);
+    expect(bpms(s)[3]).toEqual([120, undefined]);
+  });
+  it("only the run of ramps that begins on the same bar is replaced, not a later separate ramp", () => {
+    const s = song(); s.bars[0].tempo = 100; s.bars[6].tempoRamp = 130;
+    setTempoRamp(s, 1, 2, 120);
+    expect(s.bars[6].tempoRamp).toBe(130);
+    const t = song(); t.bars[0].tempo = 100;
+    setTempoRamp(t, 1, 1, 120); setTempoRamp(t, 3, 3, 150);
+    setTempoRamp(t, 1, 1, 110);
+    expect(t.bars[3].tempoRamp).toBe(150);
+  });
+  it("a new ramp right before an older one leaves the older one alone", () => {
+    const s = song(); s.bars[0].tempo = 100; s.bars[2].tempoRamp = 120; s.bars[3].tempoRamp = 140;
+    setTempoRamp(s, 1, 1, 110);
+    expect([s.bars[2].tempoRamp, s.bars[3].tempoRamp]).toEqual([120, 140]);
+  });
+  it("a bar with its own tempo ends the old run", () => {
+    const s = song(); s.bars[0].tempo = 100; s.bars[1].tempoRamp = 110; s.bars[2].tempoRamp = 120; s.bars[3].tempo = 90; s.bars[3].tempoRamp = 95;
+    setTempoRamp(s, 1, 1, 105);
+    expect(s.bars[2].tempoRamp).toBeUndefined();
+    expect(s.bars[3]).toMatchObject({ tempo: 90, tempoRamp: 95 });
+  });
+  it("the leftover bars lose a stale unit with their ramp", () => {
+    const s = song(); s.bars[0].tempo = 60; s.bars[0].tempoUnit = { d: 8 };
+    setTempoRamp(s, 1, 3, 90); setTempoRamp(s, 1, 1, 70);
+    expect(s.bars[3]).not.toHaveProperty("tempoUnit");
+    expect(s.bars[3]).not.toHaveProperty("tempoRamp");
+  });
   it("the unit in force is carried on every bar of the ramp, or the player would read quarters", () => {
     const s = song(); s.bars[0].tempo = 60; s.bars[0].tempoUnit = { d: 8 };
     setTempoRamp(s, 1, 2, 90);

@@ -125,7 +125,7 @@
     "doctab.busy": "Wait for the save to finish before changing composition",
     "plan.overfull": "Bar {bar} holds more than its meter: the extra notes are not played",
     "play.pass": "Pass {pass} of {of}",
-    "midi.tracksShared": "Track {track} shares a MIDI channel with another track: there are no free channels left",
+    "midi.tracksShared": "Track {track} shares a MIDI channel with another track: there are no free channels left, so volume, pan, dynamics and bends of the two act on each other",
     "midi.drumsShared": "Percussion track {track} shares the percussion channel of another track: volume and pan are common",
     "midi.channelsExhausted": "No free MIDI channel for the expression of track {track}: those notes are written without it",
     "midi.approx.trill": "Track {track}: {count} trill(s) are written as plain notes",

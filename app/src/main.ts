@@ -610,7 +610,11 @@ $("overview").addEventListener("click", e => {
     S.savePrefs(); S.refresh(true);
     $("overview").querySelector<HTMLElement>(`[data-tlane="${CSS.escape(toggle.dataset.tlane!)}"]`)?.focus();
   }
-  if (seg) {
+  if (seg && tempoSegments(st.song.bars).some(s => s.fromBar === +seg.dataset.tempo! && s.rampTo !== undefined)) {
+    // un tratto con rampa si cambia dalla finestra della rampa, che ha anche la battuta finale
+    st.cur = { ...st.cur, bar: +seg.dataset.tempo!, beat: 0 }; st.anchor = null; S.refresh();
+    cmd("tempoRamp").run?.();
+  } else if (seg) {
     const from = +seg.dataset.tempo!, now = tempoSegments(st.song.bars).find(s => s.fromBar === from)?.bpm ?? 120;
     form(t("lane.tempo"), [{ id: "bpm", label: t("lane.tempoField").replace("{bar}", String(from + 1)), type: "number", min: MIN_BPM, max: MAX_BPM, value: String(now) }],
       v => S.edit(t("lane.tempo"), () => void setTempo(st.song.bars, from, Number(v.bpm))));

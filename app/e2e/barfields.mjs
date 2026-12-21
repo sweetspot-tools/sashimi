@@ -54,6 +54,13 @@ try {
   const fields = await page.evaluate(() => { const b = window.sashimi.st.song.bars; return { marker: b[3].marker, end: b[3].markerEnd, pickup: b[0].pickup, tempo: b[0].tempo, unit: b[0].tempoUnit }; });
   if (fields.marker !== "Solo" || fields.end !== 4 || fields.pickup !== true || fields.tempo !== 90 || fields.unit?.d !== 8) problems.push(`campi scritti: ${JSON.stringify(fields)}`);
 
+  // il clic su un tratto con rampa apre la finestra della rampa, con la battuta finale
+  await page.locator("#overview .ovtempo", { hasText: "→" }).first().click();
+  await page.waitForSelector("dialog[open] form");
+  const names = await page.locator("dialog[open] [name]").evaluateAll(els => els.map(e => e.name));
+  if (names.join() !== "to,bpm") problems.push(`il clic sulla rampa non apre la finestra della rampa: ${names}`);
+  await page.keyboard.press("Escape");
+
   // un rifiuto dice perché e non scrive
   await page.evaluate(() => { const { st, S } = window.sashimi; st.cur = { track: 0, bar: 1, voice: 0, beat: 0, s: 5 }; S.refresh(); window.sashimi.cmd("pickup").run(); });
   const hint = await page.locator("#statusline").innerText();

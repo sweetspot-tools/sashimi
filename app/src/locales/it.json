@@ -125,7 +125,7 @@
     "doctab.busy": "Aspetta la fine del salvataggio prima di cambiare composizione",
     "plan.overfull": "La battuta {bar} contiene più del suo metro: le note in eccesso non suonano",
     "play.pass": "Giro {pass} di {of}",
-    "midi.tracksShared": "La traccia {track} condivide un canale MIDI con un'altra traccia: i canali liberi sono finiti",
+    "midi.tracksShared": "La traccia {track} condivide un canale MIDI con un'altra traccia: i canali liberi sono finiti, quindi volume, panorama, dinamiche e curvature delle due agiscono l'una sull'altra",
     "midi.drumsShared": "La traccia di percussioni {track} condivide il canale delle percussioni di un'altra traccia: volume e panorama sono comuni",
     "midi.channelsExhausted": "Nessun canale MIDI libero per l'espressione della traccia {track}: quelle note si scrivono senza",
     "midi.approx.trill": "Traccia {track}: {count} trillo/i scritti come note semplici",

@@ -51,6 +51,7 @@ describe("primary channels", () => {
     const l = a.losses.find(x => x.code === "midi.tracks.shared")!;
     expect(l.material).toBe(true);
     expect(l.scope).toBe("track 16");
+    expect(l.text).toMatch(/volume, pan, dynamics and bends of the two act on each other/);
   });
   it("each track that has to share is reported once", () => {
     const a = allocate(el(18), { maxPorts: 1 });
