@@ -17,6 +17,20 @@ pub trait Writer {
     fn expected(&self, song: &Song) -> Song {
         song.clone()
     }
+    /// Checks the re-read song with something other than the writer's own reader: a stricter or independent validator.
+    /// The default accepts. An error aborts the write before any file is touched.
+    fn validate(&self, _reread: &Song) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// A write that has been built and checked but not yet placed: the bytes, what they read back as, and their fingerprint.
+/// Nothing on disk has changed when a candidate exists, so a caller can compare `reread` with the song and show what would be lost.
+#[derive(Debug, Clone)]
+pub struct Candidate {
+    pub bytes: Vec<u8>,
+    pub reread: Song,
+    pub fingerprint: Fingerprint,
 }
 
 fn same(a: &Song, b: &Song) -> bool {
@@ -26,13 +40,31 @@ fn same(a: &Song, b: &Song) -> bool {
     }
 }
 
-/// Writes `song` to `dest` through `w`. `expected` is the fingerprint of `dest` the caller last saw, `None` for a new file.
+/// Phase one: serializes `song`, reads the bytes back as a fresh opener would, and checks the result against what the writer promised
+/// and against its validator. Touches no file.
+pub fn prepare(w: &dyn Writer, song: &Song) -> Result<Candidate> {
+    let bytes = w.serialize(song)?;
+    let back = w.reread(&bytes).map_err(|e| format!("il file scritto non si rilegge: {e}"))?;
+    if !same(&back, &w.expected(song)) {
+        return Err("il brano riletto non coincide con quello promesso dallo scrittore".into());
+    }
+    w.validate(&back)?;
+    let fingerprint = crate::fsio::fingerprint(&bytes);
+    Ok(Candidate { bytes, reread: back, fingerprint })
+}
+
+/// Phase two: writes the candidate beside `dest`, reads that file back once more and requires the same song as the candidate,
+/// checks `dest` still has the content the caller last saw, then replaces it atomically. Any failure leaves `dest` as it was.
 /// Returns the fingerprint of the file now at `dest`.
-pub fn commit(w: &dyn Writer, song: &Song, dest: &Path, expected: Option<Fingerprint>) -> std::result::Result<Fingerprint, WriteError> {
-    let bytes = w.serialize(song).map_err(WriteError::Verify)?;
-    let promised = w.expected(song);
-    write_atomic(dest, &bytes, expected, &|written| {
+pub fn commit_prepared(c: &Candidate, w: &dyn Writer, dest: &Path, expected: Option<Fingerprint>) -> std::result::Result<Fingerprint, WriteError> {
+    write_atomic(dest, &c.bytes, expected, &|written| {
         let back = w.reread(written).map_err(|e| format!("il file scritto non si rilegge: {e}"))?;
-        if same(&back, &promised) { Ok(()) } else { Err("il brano riletto non coincide con quello promesso dallo scrittore".into()) }
+        if same(&back, &c.reread) { Ok(()) } else { Err("il file scritto non si rilegge come il candidato verificato".into()) }
     })
+}
+
+/// Both phases in one call, for callers that need no review between them.
+pub fn commit(w: &dyn Writer, song: &Song, dest: &Path, expected: Option<Fingerprint>) -> std::result::Result<Fingerprint, WriteError> {
+    let c = prepare(w, song).map_err(WriteError::Verify)?;
+    commit_prepared(&c, w, dest, expected)
 }

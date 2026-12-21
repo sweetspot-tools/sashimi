@@ -242,23 +242,24 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: semantic loss comparison between session and re-read target"`
 
 ### Task 12: Write transaction with re-read verification
+**Evidence:** crates/formats/src/transaction.rs: Candidate, prepare, commit_prepared, Writer::validate; tests/write.rs 14
 **Files:** Create `crates/formats/src/write.rs`; Modify `lib.rs`, `app/src-tauri/src/lib.rs` (`write_candidate`, `commit_candidate`); Test `crates/formats/tests/write.rs`
 **Interfaces:** Consumes `Song` (Task 10), `Limits` (Task 5), `open_with`, `Manifest`. Produces
 `trait Writer { fn id(&self) -> &'static str; fn family(&self) -> &'static str; fn version(&self) -> &'static str; fn write(&self, song: &Song, out: &mut Vec<u8>) -> Result<()>; }`,
 `struct Candidate { bytes: Vec<u8>, reread: Opened, fingerprint: String }`,
 `fn write_candidate(w: &dyn Writer, song: &Song, limits: &Limits) -> Result<Candidate>` (stages 1-6),
 `fn commit(dest: &Path, c: &Candidate, expected: Option<&str>) -> Result<String>` (stages 8-9, returns destination fingerprint).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `corrupt_output_is_rejected`: a writer emitting truncated bytes makes `write_candidate` return `Err`.
   `injected_writer_defect_is_visible_in_reread`: a writer dropping every second note yields `Ok(c)` with `c.reread.song != song` (the comparison in Task 11 catches it).
   `commit_refuses_changed_destination`: write file A, compute fingerprint, modify A on disk, `commit(dest, c, Some(old))` returns `Err` and A keeps its modified bytes.
   `commit_failure_leaves_destination_intact`: destination in a read-only directory returns `Err`; no `*.tmp` remains.
   `commit_is_atomic`: a file already at dest is replaced via rename (test inspects inode change or `.tmp` sibling used).
   `reread_uses_fresh_adapter`: `write_candidate` twice on the same writer yields identical fingerprints.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test write`
-- [ ] **Step 3: Implement `write_candidate` and `commit` in `write.rs`** (temp file in destination directory with `fsync`, then rename; reuse the pattern of `library_save`).
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test write`
-- [ ] **Step 5: Commit** `git commit -m "feat(formats): verified write transaction"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test write`
+- [x] **Step 3: Implement `write_candidate` and `commit` in `write.rs`** (temp file in destination directory with `fsync`, then rename; reuse the pattern of `library_save`).
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test write`
+- [x] **Step 5: Commit** `git commit -m "feat(formats): verified write transaction"`
 
 ### Task 13: First official writer, legacy binary family, experimental
 **Files:** Create `crates/formats/src/gp5_write.rs`; Modify `manifest.rs`, `lib.rs`; Test `crates/formats/tests/gp5_write.rs`

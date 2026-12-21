@@ -85,7 +85,8 @@ fn success_returns_fingerprint_of_final_destination() {
     let fp = commit(&w, &song(3), &dest, Some(fingerprint(b"old"))).unwrap();
     assert_eq!(Some(fp), file_fingerprint(&dest).unwrap());
     assert_eq!(std::fs::read(&dest).unwrap(), b"bars:3");
-    assert_eq!(*w.steps.borrow(), ["serialize", "reread"]);
+    // the candidate is read back once, and the file on disk once more before it replaces anything
+    assert_eq!(*w.steps.borrow(), ["serialize", "reread", "reread"]);
 }
 
 #[test]
