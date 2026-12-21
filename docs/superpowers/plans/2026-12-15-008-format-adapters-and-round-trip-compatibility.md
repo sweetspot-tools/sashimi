@@ -171,22 +171,23 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: open future and damaged files read-only in recovery mode"`
 
 ### Task 8: Impact-based compatibility presentation
+**Evidence:** app/src/compat.ts (classify, groupIssues, indicatorBars, badgeCount), app/src/compatview.ts, main.ts review pane and drawCompatMarks, app/e2e/compat.mjs
 **Files:** Create `app/src/compat.ts`; Modify `app/src/render.ts` (indicator glyph at affected bar), `app/src/main.ts` (grouped panel, filters); Test `app/src/compat.test.ts`
 **Interfaces:** Consumes `S.Issue` with `certainty`. Produces
 `type Impact = "musical" | "nonMusical" | "silent"`,
 `classify(i: Issue): Impact`,
 `groupIssues(issues: Issue[], filter: {impacts?: Impact[]}): {impact: Impact; items: Issue[]}[]`,
 `indicatorBars(issues: Issue[]): Map<string, number>` (key `"track:bar"`).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `musical_unknowns_get_a_score_indicator`: an `Unknown` issue about bends at `[0,3]` yields `indicatorBars(...).get("0:3") === 1`.
   `layout_and_audio_config_are_panel_only`: issues "layout" and "external audio" classify `nonMusical` and have no indicator.
   `silent_items_still_listed`: `exact` technical issue classifies `silent`, is absent from indicators and present in `groupIssues(issues, {})`.
   `filters_never_remove_data`: `groupIssues(issues, {impacts:["musical"]})` followed by `groupIssues(issues, {})` returns all issues; `compat.ts` exports no function named like `dismiss` or `hide` and persists no preference (assert `Object.keys(module)`).
   `badge_stays_while_musical_items_exist`: `badgeCount(issues) === count of musical + recovery items`.
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- compat`
-- [ ] **Step 3: Implement the functions in `app/src/compat.ts`**; panel buttons have `aria-label` with the text impact name; filters are `<button aria-pressed>` reachable by Tab.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test -- compat && pnpm --dir app exec tsc --noEmit`
-- [ ] **Step 5: Commit** `git commit -m "feat: impact-based compatibility panel and score indicators"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- compat`
+- [x] **Step 3: Implement the functions in `app/src/compat.ts`**; panel buttons have `aria-label` with the text impact name; filters are `<button aria-pressed>` reachable by Tab.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test -- compat && pnpm --dir app exec tsc --noEmit`
+- [x] **Step 5: Commit** `git commit -m "feat: impact-based compatibility panel and score indicators"`
 
 ### Task 9: Adapter manifests and capability registry
 **Files:** Create `crates/formats/src/manifest.rs`; Modify `lib.rs`, `app/src-tauri/src/lib.rs` (`adapter_registry` command); Test `crates/formats/tests/manifest.rs`

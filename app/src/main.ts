@@ -17,6 +17,8 @@ import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTick
 import { type PerfCell, cellAt, performanceRows, performanceSong, stepCell } from "./performance";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
 import { confirmDialog, form, h, message, setSearchIcon } from "./dialogs";
+import { badgeHtml, issuesHtml, toggleImpact } from "./compatview";
+import { indicatorBars, Impact } from "./compat";
 import { MAX_BPM, MIN_BPM, segmentText, setTempo, tempoSegments, toggleOpen } from "./automation";
 import { openCompare } from "./history/compareView";
 import { receivePackage, reviewChange, reviewClick, reviewHtml, sendPackage } from "./history/reviewPanel";
@@ -152,7 +154,7 @@ function drawSidebar() {
       <div class="kv"><span>Tempo</span><button type="button" data-cmd="ts">${b.ts.join("/")}</button><span>Tonalità</span><button type="button" data-cmd="key" title="${h(KEY_NAMES.find(k => k[0] === b.key)![1])}">${h(KEY_NAMES.find(k => k[0] === b.key)![1])}</button><span>Velocità</span><button type="button" data-cmd="tempo">${h(tempoText(st.cur.bar))}</button></div></section><section class="card"><h3>Struttura</h3>${secs.length ? `<ul class="secs">${secs.map(o => `<li><button type="button" data-goto="${o.from}" style="--h:${hue(o)}" title="${o.count > 1 ? (o.nth > 1 ? `Ripetizione ${o.nth} di ${o.count}: ogni modifica vale anche per le altre occorrenze; si sgancia dal menu del tasto destro. ` : `Originale, ripetuta ${o.count - 1} volt${o.count > 2 ? "e" : "a"}: ogni modifica vale anche per le ripetizioni. `) : o.twin ? "Uguale a un'altra sezione, ma non collegata. " : ""}Doppio clic per selezionare, trascina per spostare (con Ctrl per ripeterla)" class="${st.cur.bar >= o.from && st.cur.bar <= o.to ? "sel" : ""}"><span><b>${h(o.name!)}</b>${o.count > 1 ? `<i class="times">${o.nth}/${o.count}</i>` : o.twin ? `<i class="times free">=</i>` : ""}</span><small>batt. ${o.from === o.to ? o.from + 1 : `${o.from + 1}–${o.to + 1}`}</small><small class="at">${startOf(o.from)}</small></button></li>`).join("")}</ul>` : "<p>Nessuna sezione. Aggiungine una dalla battuta attiva.</p>"}<button type="button" class="wbtn" data-cmd="arrange">Montaggio…</button></section>
       </div>`;
   }
-  if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${st.file.issues.length ? `<p>Il file originale non viene modificato. Questi elementi non sono riprodotti fedelmente:</p><ul class="issues">${st.file.issues.map((x, i) => `<li><button type="button" data-issue="${i}" title="Vai alla prossima occorrenza"><b>${x.level === "missing" ? "Non mostrato" : "Semplificato"}</b><span>${h(x.what)}</span><small>${x.count}</small></button></li>`).join("")}</ul>` : "<p>Tutto il contenuto riconosciuto è stato importato.</p>"}` : ""}${reviewHtml()}</div>`;
+  if (tab === "review") body = `<div class="pane">${st.file ? `<h3>File aperto</h3><p class="fname">${h(st.file.name)}<br>${h(st.file.format)}</p>${issuesHtml(st.file.issues)}` : ""}${reviewHtml()}</div>`;
   const editing = customizing(), shown = new Set(tabs), off = editing ? TAB_IDS.filter(id => !shown.has(id) && (id !== "notation" || prefs.profile === "sidebar")) : [];
   const tools = (id: string, on: boolean) => editing ? `<span class="tabtools"><button type="button" data-tabmove="${id}:-1" aria-label="${h(t("tabs.left"))}" title="${h(t("tabs.left"))}">‹</button><button type="button" data-tabmove="${id}:1" aria-label="${h(t("tabs.right"))}" title="${h(t("tabs.right"))}">›</button><button type="button" data-tabhide="${id}:${on ? 1 : 0}" aria-label="${h(t(on ? "tabs.hide" : "tabs.show"))}" title="${h(t(on ? "tabs.hide" : "tabs.show"))}">${on ? "−" : "+"}</button></span>` : "";
   const html = `<div class="tabs${editing ? " editing" : ""}" role="tablist">${off.map(id => `<span class="tabslot off"><button type="button" role="tab" data-tab="${id}" aria-selected="false" disabled>${t(TAB_LABEL[id])}</button>${tools(id, false)}</span>`).join("")}${tabs.map(id => `<span class="tabslot"><button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}"${hints.has(id) ? ' class="hint"' : ""}>${t(TAB_LABEL[id])}${hints.has(id) ? `<i class="dot" aria-hidden="true"></i><span class="sr">${h(t("tab.hint"))}</span>` : ""}</button>${tools(id, true)}</span>`).join("")}</div><div class="body">${body}</div>`;
@@ -182,6 +184,8 @@ $("sidebar").addEventListener("click", e => {
   if (reviewClick(e)) return;
   const t = e.target as Element, g = t.closest<HTMLElement>("[data-goto]");
   const is = t.closest<HTMLElement>("[data-issue]");
+  const impact = t.closest<HTMLElement>("[data-impact]");
+  if (impact) { toggleImpact(impact.dataset.impact as Impact); S.refresh(); return; }
   if (t.closest("[data-compare]")) {
     const was = st.saved;
     if (!was || !was.bars.length) message("Confronto", "Non c'è ancora uno stato salvato con cui confrontare.");
@@ -353,10 +357,32 @@ function drawCluster(c: CanvasRenderingContext2D, b: Box) {
   }
   c.restore();
 }
+/** Un segno piccolo nell'angolo delle battute dove il file importato ha perso qualcosa che incide sulla musica. Il testo sta nell'elenco degli avvisi. */
+const marksOf = new WeakMap<object, Map<string, number>>();
+function drawCompatMarks(c: CanvasRenderingContext2D) {
+  const issues = st.file?.issues;
+  if (!issues?.length) return;
+  let by = marksOf.get(issues);
+  if (!by) marksOf.set(issues, (by = indicatorBars(issues)));
+  if (!by.size) return;
+  const [from, to] = view.visibleBars();
+  c.save();
+  c.strokeStyle = "#b45309"; c.fillStyle = "#b4530922"; c.lineWidth = 1.3;
+  for (const key of by.keys()) {
+    const [track, bar] = key.split(":").map(Number);
+    if (bar < from || bar > to) continue;
+    const q = view.box(track, bar);
+    if (!q) continue;
+    const x = q.x1 - 9, y = q.top + 7;
+    c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 5, y); c.lineTo(x, y + 5); c.lineTo(x - 5, y); c.closePath(); c.fill(); c.stroke();
+  }
+  c.restore();
+}
 view.over = c => {
   if (st.mode === "performance") { cluster = []; return; }
   updateSquare();
   drawScopeCue(c, (track, bar) => { const q = view.box(track, bar); return q && { x0: q.x0, x1: q.x1, y: boxBottom(q) + 12 }; }, view.visibleBars());
+  drawCompatMarks(c);
   const b = view.box(st.cur.track, st.cur.bar);
   if (b) drawCluster(c, b); else cluster = [];
   if (b) {
@@ -772,7 +798,7 @@ function refreshUi(doc: boolean) {
   if (doc) seq = performance_(st.song); // prima di tutto: i tempi delle sezioni dipendono da qui
   layoutChrome();
   drawTabs();
-  put("doc", `<b>${h(st.song.title)}</b>${st.dirty ? `<span title="Modifiche non salvate">●</span>` : ""}${st.file?.issues.length ? `<button type="button" data-tab="review" title="Alcuni elementi del file non sono riprodotti fedelmente">${st.file.issues.length} avvisi</button>` : ""}`);
+  put("doc", `<b>${h(st.song.title)}</b>${st.dirty ? `<span title="Modifiche non salvate">●</span>` : ""}${st.file ? badgeHtml(st.file.issues) : ""}`);
   // finché il cursore corre, pulsanti e pannello laterale aspettano: si aggiornano una volta sola, quando si ferma
   const at = JSON.stringify([st.cur, st.anchor]), moving = !doc && at !== lastAt;
   lastAt = at;

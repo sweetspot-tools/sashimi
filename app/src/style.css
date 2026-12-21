@@ -1937,6 +1937,30 @@ dialog button.kbd.wait kbd {
   background: var(--hover);
 }
 
+.issuefilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.issuefilters button {
+  padding: 3px 8px;
+  border: 1px solid var(--line, #0003);
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.issuefilters button[aria-pressed="true"] {
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.issuecount {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
 .issues b {
   grid-column: 1 / -1;
   font-size: 11px;
