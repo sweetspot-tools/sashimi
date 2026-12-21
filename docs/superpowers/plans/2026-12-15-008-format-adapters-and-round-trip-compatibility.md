@@ -316,21 +316,22 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: mark session-only content after the first accepted external save"`
 
 ### Task 16: Final consolidation check on tab and application close
+**Evidence:** app/src/closecheck.ts closeCheck/askConsolidation/settleClose/ConsolidationHost; wired in tabactions.requestClose and open.ts onCloseRequested; closecheck.test.ts 12, tabactions.consolidation.test.ts 7; mutants killed
 **Files:** Create `app/src/closecheck.ts`; Modify `app/src/open.ts` (guard replaced), `app/src/main.ts` (Tauri `onCloseRequested`); Test `app/src/closecheck.test.ts`
 **Interfaces:** Consumes `Session`, `compareSongs`. Produces
 `type CloseEvent = "closeTab" | "closeApp" | "openOther" | "switchTab" | "save" | "compare" | "navigate"`,
 `type CloseOffer = { kind: "close" } | { kind: "offer"; report: LossReport; options: ["saveAsScore", "return", "discard"] }`,
 `closeCheck(ev: CloseEvent, s: Session, current: Song): CloseOffer`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `only_close_events_run_the_check`: for `openOther|switchTab|save|compare|navigate` with a rich session the result is `{kind:"close"}` without computing a report (spy on `compareSongs`).
   `closing_clean_session_closes`: no diff returns `close`.
   `closing_rich_session_offers_three_options`: `closeTab` with native-only bends returns `offer` with the three options in that order.
   `report_includes_already_accepted_differences`: a difference accepted at first save still appears in `report.items`.
   `discard_is_explicit`: `offer.options` includes `"discard"` only as an option, never as the default (index 2).
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- closecheck`
-- [ ] **Step 3: Implement `closeCheck`**; `open.ts:guard` keeps its unsaved-changes dialog for non-external documents; `main.ts` registers `getCurrentWindow().onCloseRequested` calling `closeCheck("closeApp", ..)` and preventing close on `offer`.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test -- closecheck && pnpm --dir app exec tsc --noEmit`
-- [ ] **Step 5: Commit** `git commit -m "feat: consolidation check when an external session closes"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- closecheck`
+- [x] **Step 3: Implement `closeCheck`**; `open.ts:guard` keeps its unsaved-changes dialog for non-external documents; `main.ts` registers `getCurrentWindow().onCloseRequested` calling `closeCheck("closeApp", ..)` and preventing close on `offer`.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test -- closecheck && pnpm --dir app exec tsc --noEmit`
+- [x] **Step 5: Commit** `git commit -m "feat: consolidation check when an external session closes"`
 
 ### Task 17: Target chooser for Save As and Save a Copy
 **Files:** Create `app/src/targets.ts`; Modify `app/src/commands.ts` (`saveCopy`), `app/src/dialogs.ts`; Test `app/src/targets.test.ts`

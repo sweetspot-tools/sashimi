@@ -9,6 +9,7 @@ import { linkTwins } from "./sections";
 import type { SourceProfile } from "./score";
 import type { OpaqueBlock } from "./opaque";
 import { choiceDialog, confirmDialog, h, message } from "./dialogs";
+import { hasConsolidation, settleClose } from "./closecheck";
 import { player } from "./player";
 import { anyDirty, closeAll, makeRoom, showOpen, tabs } from "./docs";
 import { afterSwap } from "./tabactions";
@@ -126,9 +127,21 @@ export function initOpen() {
   void getCurrentWindow().onCloseRequested(e => {
     e.preventDefault();
     const close = () => void closeAll().then(() => invoke("lock_acquire", { path: null })).catch(() => {}).then(() => getCurrentWindow().destroy());
-    if (!anyDirty()) return close();
-    const names = tabs().tabs.filter(x => x.dirty).map(x => `«${x.title || "Senza titolo"}»`).join(", ");
-    confirmDialog("Modifiche non salvate", `Chiudendo Sashimi perderai le modifiche non salvate a ${names}. Per tenerle, annulla e salva con Ctrl+S.`, "Chiudi lo stesso", close);
+    void (async () => {
+      // prima le sessioni su un formato esterno: ognuna dice se il suo file tiene tutto, e una scheda scelta per restare ferma l'uscita
+      const handled = new Set<string>();
+      for (const x of [...tabs().tabs]) {
+        if (!hasConsolidation(x.id)) continue;
+        const r = await settleClose("closeApp", x.id);
+        if (r === "stay") return;
+        if (r !== "close") handled.add(x.id);
+      }
+      if (!anyDirty()) return close();
+      const dirty = tabs().tabs.filter(x => x.dirty && !handled.has(x.id));
+      if (!dirty.length) return close();
+      const names = dirty.map(x => `«${x.title || "Senza titolo"}»`).join(", ");
+      confirmDialog("Modifiche non salvate", `Chiudendo Sashimi perderai le modifiche non salvate a ${names}. Per tenerle, annulla e salva con Ctrl+S.`, "Chiudi lo stesso", close);
+    })();
   });
   void getCurrentWebview().onDragDropEvent(e => {
     document.body.classList.toggle("drop", e.payload.type === "enter" || e.payload.type === "over");
