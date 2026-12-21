@@ -21,6 +21,8 @@ import { Exported, storedOf } from "./history/persist";
 /** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
 export interface Opened {
   name: string; song: Song; format: string; issues: S.Issue[]; source: SourceProfile; opaque?: OpaqueBlock[];
+  /** Chi ha letto il file e su quali prove; assente per un `.score`. */
+  provenance?: S.Provenance;
   /** `recovery`: il file era danneggiato in modo circoscritto; le parti rovinate sono vuote e si salva solo in un file nuovo. */
   level?: "normal" | "recovery";
   /** Parti rovinate come [traccia, battuta]. */
@@ -51,7 +53,7 @@ export function load(o: Opened, keep?: HistoryIo, opts: { tab?: boolean } = {}):
   if (!o.song.title) o.song.title = o.name.replace(/\.[^.]+$/, "");
   ensureIds(o.song);
   if (o.opaque?.length) o.song.opaque = o.opaque;
-  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, perSystem: 0, mode: "written", perfCell: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
+  Object.assign(st, { song: o.song, undo: [], redo: [], anchor: null, play: null, perSystem: 0, mode: "written", perfCell: null, file: { name: o.name, format: o.format, issues: o.issues, source: o.source, ...(o.provenance ? { provenance: o.provenance } : {}) }, cur: { track: 0, bar: 0, voice: 0, beat: 0, s: 0 } });
   S.follow();
   S.resetExperiments();
   S.refresh(true);

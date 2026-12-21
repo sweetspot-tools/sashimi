@@ -119,10 +119,48 @@ pub struct Song {
     pub tracks: Vec<Track>,
 }
 
+/// How an adapter stands behind one part of the document it produced.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Certainty {
+    /// Read as the format states it.
+    Exact,
+    /// Read through a rule of the format that Sashimi applies.
+    Interpreted,
+    /// Shown in a simplified form.
+    Approximated,
+    /// Present in the source and not understood.
+    #[default]
+    Unknown,
+    /// The source region is broken: nothing was read from it.
+    Damaged,
+    /// Not in the source: derived from its neighbors.
+    Inferred,
+}
+
+/// Schema of the interchange document and of `Provenance`.
+pub const PROVENANCE_SCHEMA: u32 = 1;
+
+/// Where a document came from: which adapter read it, from what exact bytes, and on what evidence.
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Provenance {
+    pub adapter_id: String,
+    pub adapter_version: String,
+    pub family: String,
+    pub version: String,
+    /// SHA-256 of the source bytes, hex.
+    pub fingerprint: String,
+    pub evidence: Vec<String>,
+    pub schema: u32,
+}
+
 #[derive(Serialize, Clone, Debug)]
 pub struct Issue {
     /// `approx`: shown in a simplified form. `missing`: not shown at all.
     pub level: &'static str,
+    /// How sure the adapter is about what it did with this part of the source.
+    pub certainty: Certainty,
     pub what: String,
     pub count: usize,
     /// First occurrences as `[track, bar]`; empty for the whole document.
@@ -148,15 +186,17 @@ pub struct Opened {
     pub level: Level,
     /// Damaged regions as `[track, bar]`, empty at the normal level.
     pub damaged: Vec<[usize; 2]>,
+    /// Filled in by `open_with`: the adapters leave it empty.
+    pub provenance: Provenance,
 }
 
 /// Collects everything the interchange document cannot carry exactly.
 #[derive(Default)]
-pub struct Report(BTreeMap<(&'static str, String), (usize, Vec<[usize; 2]>)>);
+pub struct Report(BTreeMap<(&'static str, Certainty, String), (usize, Vec<[usize; 2]>)>);
 
 impl Report {
-    fn add(&mut self, level: &'static str, what: &str, at: Option<[usize; 2]>) {
-        let e = self.0.entry((level, what.to_owned())).or_default();
+    fn add(&mut self, level: &'static str, certainty: Certainty, what: &str, at: Option<[usize; 2]>) {
+        let e = self.0.entry((level, certainty, what.to_owned())).or_default();
         e.0 += 1;
         if let Some(p) = at
             && e.1.len() < 100
@@ -166,10 +206,14 @@ impl Report {
         }
     }
     pub fn approx(&mut self, what: &str, at: Option<[usize; 2]>) {
-        self.add("approx", what, at);
+        self.add("approx", Certainty::Approximated, what, at);
     }
     pub fn missing(&mut self, what: &str, at: Option<[usize; 2]>) {
-        self.add("missing", what, at);
+        self.add("missing", Certainty::Unknown, what, at);
+    }
+    /// A region of the source that could not be read at all.
+    pub fn damaged(&mut self, what: &str, at: Option<[usize; 2]>) {
+        self.add("missing", Certainty::Damaged, what, at);
     }
     pub fn finish(self) -> Vec<Issue> {
         self.finish_capped(crate::limits::Limits::default().max_diagnostics)
@@ -177,12 +221,12 @@ impl Report {
     /// At most `max` issues plus one summary that folds the rest in, so a hostile file cannot flood the review pane.
     /// The worst folded level wins and the counts add up: nothing disappears from the totals.
     pub fn finish_capped(self, max: usize) -> Vec<Issue> {
-        let mut v: Vec<_> = self.0.into_iter().map(|((level, what), (count, at))| Issue { level, what, count, at }).collect();
+        let mut v: Vec<_> = self.0.into_iter().map(|((level, certainty, what), (count, at))| Issue { level, certainty, what, count, at }).collect();
         v.sort_by_key(|i| (i.level == "approx", std::cmp::Reverse(i.count)));
         if v.len() > max {
             let rest = v.split_off(max);
             let level = if rest.iter().any(|i| i.level == "missing") { "missing" } else { "approx" };
-            v.push(Issue { level, what: format!("e altri {} problemi non elencati", rest.len()), count: rest.iter().map(|i| i.count).sum(), at: Vec::new() });
+            v.push(Issue { level, certainty: if level == "missing" { Certainty::Unknown } else { Certainty::Approximated }, what: format!("e altri {} problemi non elencati", rest.len()), count: rest.iter().map(|i| i.count).sum(), at: Vec::new() });
         }
         v
     }

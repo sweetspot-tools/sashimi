@@ -143,18 +143,19 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat(formats): resource ceilings for bounded reads"`
 
 ### Task 6: Provenance and certainty in the interchange document
+**Evidence:** crates/formats/src/model.rs:Certainty/Provenance/Report::damaged, lib.rs:provenance_of, tests/provenance.rs, tests/fixture/mod.rs:gp5_minimal, app/src/open.ts
 **Files:** Modify `crates/formats/src/model.rs`, `lib.rs`, `gp5.rs`, `gpif.rs`, `Cargo.toml` (add `sha2`); Modify `app/src/state.ts` (`Issue.certainty`), `app/src/open.ts` (`Opened.provenance`); Test `crates/formats/tests/provenance.rs`
 **Interfaces:** Consumes `Opened`, `Issue`. Produces
 `enum Certainty { Exact, Interpreted, Approximated, Unknown, Damaged, Inferred }` (serde camelCase),
 `struct Provenance { adapter_id: String, adapter_version: String, family: String, version: String, fingerprint: String, evidence: Vec<String>, schema: u32 }`,
 `Opened { .., provenance: Provenance }`, `Issue { .., certainty: Certainty }`; `Report::approx` sets `Approximated`, `Report::missing` sets `Unknown`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `provenance_names_adapter_and_hashes_source`: open a generated gp5 fixture (Task 21 builder; until then a 1-bar byte array in the test) and assert `adapter_id == "sashimi.gp5"`, `fingerprint.len() == 64`, fingerprint equals SHA-256 of the input, `schema == 1`.
   `unread_gp5_regions_are_unknown_not_dropped`: bytes with a non-whitespace text block in a skipped field produce an issue with `certainty == Unknown`.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test provenance`
-- [ ] **Step 3: Implement** the types in `model.rs`; set provenance in `open_with` from the `Candidate` of Task 4; SHA-256 via `sha2`.
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test && pnpm --dir app exec tsc --noEmit`
-- [ ] **Step 5: Commit** `git commit -m "feat(formats): provenance and certainty on opened documents"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test provenance`
+- [x] **Step 3: Implement** the types in `model.rs`; set provenance in `open_with` from the `Candidate` of Task 4; SHA-256 via `sha2`.
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test && pnpm --dir app exec tsc --noEmit`
+- [x] **Step 5: Commit** `git commit -m "feat(formats): provenance and certainty on opened documents"`
 
 ### Task 7: Recovery mode, future versions, read-only document
 **Files:** Modify `crates/formats/src/{lib,model,gp5}.rs`; Modify `app/src/open.ts`, `app/src/state.ts`, `app/src/main.ts`; Test `crates/formats/tests/recovery.rs`, `app/src/open.test.ts`

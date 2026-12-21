@@ -41,10 +41,13 @@ pub fn open_with(bytes: &[u8], limits: &limits::Limits) -> Result<Opened> {
     let budget = limits::Budget::new(limits);
     use profile::Family;
     // an archive the application cannot look into is reported before any parser runs
-    if let detect::Detection::Inaccessible(why) = detect::detect(bytes, None) {
-        return Err(why);
-    }
-    let opened = match profile::detect(bytes).map(|id| id.family) {
+    let candidate = match detect::detect(bytes, None) {
+        detect::Detection::Inaccessible(why) => return Err(why),
+        detect::Detection::Ambiguous(_) => return Err("Il formato del file è ambiguo: più lettori lo riconoscono.".into()),
+        detect::Detection::Single(c) => Some(c),
+        detect::Detection::Unknown => None,
+    };
+    let mut opened = match profile::detect(bytes).map(|id| id.family) {
         Some(Family::Gp) => gpif::parse(&zip_score(bytes, &budget)?, "Guitar Pro 7/8 (.gp)", &budget)?,
         Some(Family::Gpx) => gpif::parse(&gpx::score(bytes, &budget)?, "Guitar Pro 6 (.gpx)", &budget)?,
         Some(Family::Gp5) => gp5::parse(bytes, &budget)?,
@@ -52,7 +55,31 @@ pub fn open_with(bytes: &[u8], limits: &limits::Limits) -> Result<Opened> {
         _ => return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into()),
     };
     opened.song.validate()?;
+    opened.provenance = provenance_of(bytes, candidate);
     Ok(opened)
+}
+
+fn provenance_of(bytes: &[u8], candidate: Option<detect::Candidate>) -> model::Provenance {
+    let fallback = || {
+        let id = profile::detect(bytes);
+        detect::Candidate {
+            adapter: "sashimi.unknown",
+            family: id.as_ref().map_or("unknown", |i| i.family.as_str()),
+            version: id.map(|i| i.version).unwrap_or_default(),
+            confidence: 0,
+            evidence: Vec::new(),
+        }
+    };
+    let c = candidate.unwrap_or_else(fallback);
+    model::Provenance {
+        adapter_id: c.adapter.into(),
+        adapter_version: env!("CARGO_PKG_VERSION").into(),
+        family: c.family.into(),
+        version: c.version,
+        fingerprint: fsio::to_hex(&fsio::fingerprint(bytes)),
+        evidence: c.evidence,
+        schema: model::PROVENANCE_SCHEMA,
+    }
 }
 
 fn zip_score(bytes: &[u8], budget: &limits::Budget) -> Result<String> {
@@ -82,6 +109,9 @@ pub struct Loaded {
     /// Identity of a native document.
     pub identity: Option<String>,
     pub issues: Vec<model::Issue>,
+    /// Where an external file came from; `None` for a native document, which carries its own identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<model::Provenance>,
     pub opaque: Vec<native::OpaqueEntry>,
     pub level: model::Level,
     /// Damaged regions as `[track, bar]`, for the review pane.
@@ -98,9 +128,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded> {
         let song = serde_json::from_str(&doc.current).map_err(|_| "Lo stato corrente del file .score non è leggibile.")?;
         // a history that does not check out is refused here, before anything is built from it
         let history = doc.history.as_ref().map(|h| h.verify().and_then(|()| h.export())).transpose()?;
-        return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), opaque: doc.opaque, level: model::Level::Normal, damaged: Vec::new(), history });
+        return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), provenance: None, opaque: doc.opaque, level: model::Level::Normal, damaged: Vec::new(), history });
     }
     let opened = open(bytes)?;
     let song = serde_json::to_value(&opened.song).map_err(|e| e.to_string())?;
-    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, opaque: Vec::new(), level: opened.level, damaged: opened.damaged, history: None })
+    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, provenance: Some(opened.provenance), opaque: Vec::new(), level: opened.level, damaged: opened.damaged, history: None })
 }

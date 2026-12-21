@@ -281,7 +281,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         to_keys(t);
         rep.approx("Pianoforte: solo pentagramma, senza corde e tasti", Some([i, 0]));
     }
-    Ok(Opened { song: Song { title, artist, bars, tracks }, format: format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }), issues: rep.finish_capped(budget.limits.max_diagnostics), level: Level::Normal, damaged: Vec::new() })
+    Ok(Opened { song: Song { title, artist, bars, tracks }, format: format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }), issues: rep.finish_capped(budget.limits.max_diagnostics), level: Level::Normal, damaged: Vec::new(), provenance: Default::default() })
 }
 
 type At = Option<[usize; 2]>;

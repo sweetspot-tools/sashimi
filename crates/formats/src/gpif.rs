@@ -353,7 +353,7 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
             if hurt {
                 vs.clear();
                 damaged.push([ti, m]);
-                rep.missing("Battute danneggiate: lasciate vuote", at);
+                rep.damaged("Battute danneggiate: lasciate vuote", at);
             }
             while vs.len() > 1 && vs.last().is_some_and(Vec::is_empty) { vs.pop(); }
             // a voice holding a single full rest adds nothing next to written ones
@@ -398,7 +398,7 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
     if damaged.len() * 4 > out.len() * infos_len {
         return Err("Il file è danneggiato in troppe battute per essere aperto, nemmeno in modalità di recupero.".into());
     }
-    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish_capped(budget.limits.max_diagnostics), level, damaged })
+    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish_capped(budget.limits.max_diagnostics), level, damaged, provenance: Default::default() })
 }
 
 #[allow(clippy::too_many_arguments)]

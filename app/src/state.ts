@@ -18,7 +18,11 @@ import { type ViewMode, isReadOnly } from "./performance";
 import { t } from "./i18n";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
-export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][] }
+/** Quanto l'adattatore è sicuro di ciò che ha fatto di una parte del file: esatto, interpretato, approssimato, sconosciuto, danneggiato, dedotto. */
+export type Certainty = "exact" | "interpreted" | "approximated" | "unknown" | "damaged" | "inferred";
+export interface Issue { level: "approx" | "missing" | Category; what: string; count: number; at: [number, number][]; certainty?: Certainty }
+/** Da dove viene un documento esterno: chi l'ha letto, da quali byte e su quali prove. Un file nativo non ne ha. */
+export interface Provenance { adapterId: string; adapterVersion: string; family: string; version: string; fingerprint: string; evidence: string[]; schema: number }
 export interface Cursor { track: number; bar: number; voice: number; beat: number; s: number }
 function storedPrefs(): unknown {
   try { return JSON.parse(localStorage.getItem("sashimi.prefs") ?? "{}"); } catch { return {}; /* preferenze illeggibili: valori iniziali */ }
@@ -73,7 +77,7 @@ export const st = {
   get dirty(): boolean { return isDirty(ex.original, this.saved) || expChanged(); },
   /** Revisione del documento: cresce a ogni modifica, annullamento e ripristino. */
   rev: 0,
-  file: null as { name: string; format: string; issues: Issue[]; source: SourceProfile | null } | null,
+  file: null as { name: string; format: string; issues: Issue[]; source: SourceProfile | null; provenance?: Provenance } | null,
   undo: [] as Entry[],
   redo: [] as Entry[],
   /** Contenuto copiato, tipizzato: lo decide la selezione al momento della copia. */
