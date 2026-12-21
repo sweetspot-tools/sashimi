@@ -114,6 +114,9 @@ pub struct Loaded {
     pub provenance: Option<model::Provenance>,
     pub opaque: Vec<native::OpaqueEntry>,
     pub level: model::Level,
+    /// Why a document is at the recovery level when it is not damaged: a recognized future version.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_reason: Option<String>,
     /// Damaged regions as `[track, bar]`, for the review pane.
     pub damaged: Vec<[usize; 2]>,
     /// The musical revisions of a versioned `.score`, oldest first. `None` for a file that keeps no history.
@@ -128,9 +131,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded> {
         let song = serde_json::from_str(&doc.current).map_err(|_| "Lo stato corrente del file .score non è leggibile.")?;
         // a history that does not check out is refused here, before anything is built from it
         let history = doc.history.as_ref().map(|h| h.verify().and_then(|()| h.export())).transpose()?;
-        return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), provenance: None, opaque: doc.opaque, level: model::Level::Normal, damaged: Vec::new(), history });
+        return Ok(Loaded { song, format: "Sashimi (.score)".into(), version: id.version, family: id.family, identity: Some(doc.id), issues: Vec::new(), provenance: None, opaque: doc.opaque, level: model::Level::Normal, recovery_reason: None, damaged: Vec::new(), history });
     }
     let opened = open(bytes)?;
     let song = serde_json::to_value(&opened.song).map_err(|e| e.to_string())?;
-    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, provenance: Some(opened.provenance), opaque: Vec::new(), level: opened.level, damaged: opened.damaged, history: None })
+    Ok(Loaded { song, format: opened.format, version: id.version, family: id.family, identity: None, issues: opened.issues, provenance: Some(opened.provenance), opaque: Vec::new(), level: opened.level, recovery_reason: opened.recovery_reason, damaged: opened.damaged, history: None })
 }

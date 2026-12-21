@@ -158,16 +158,17 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat(formats): provenance and certainty on opened documents"`
 
 ### Task 7: Recovery mode, future versions, read-only document
+**Evidence:** crates/formats/src/gp5.rs:future minor opens at Level::Recovery with recovery_reason, tests/future.rs, app/src/open.ts:recoveryReason
 **Files:** Modify `crates/formats/src/{lib,model,gp5}.rs`; Modify `app/src/open.ts`, `app/src/state.ts`, `app/src/main.ts`; Test `crates/formats/tests/recovery.rs`, `app/src/open.test.ts`
 **Interfaces:** Consumes `Detection`, `Provenance`. Produces `enum OpenMode { Normal, Recovery { reason: String } }` and `Opened.mode`; TS `st.file.readOnly: boolean`, `export function editsAllowed(file: {readOnly: boolean} | null): boolean`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   Rust `future_version_opens_read_only`: gp5 header `v5.99` with a valid body opens with `mode == Recovery{..}` and a provenance evidence line; the same with a damaged second track opens with that track's bars absent from the issue list as `Damaged`, never with invented notes.
   Rust `refuses_when_timing_cannot_be_established`: a body whose first bar has time signature 0/0 returns `Err`.
   Vitest `editsAllowed({readOnly:true}) === false`, `editsAllowed(null) === true`.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test recovery`; `pnpm --dir app test -- open`
-- [ ] **Step 3: Implement** the `mode` field, the cautious gp5 future-minor path (bounded analysis then `validate`), and the editing guard: the command runner in `app/src/commands.ts` and the edit handlers in `state.ts` return early when `!editsAllowed(st.file)`; the document tab shows text "Sola lettura (recupero)".
-- [ ] **Step 4: Run test to verify it passes** same commands plus `pnpm --dir app exec tsc --noEmit`
-- [ ] **Step 5: Commit** `git commit -m "feat: open future and damaged files read-only in recovery mode"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test recovery`; `pnpm --dir app test -- open`
+- [x] **Step 3: Implement** the `mode` field, the cautious gp5 future-minor path (bounded analysis then `validate`), and the editing guard: the command runner in `app/src/commands.ts` and the edit handlers in `state.ts` return early when `!editsAllowed(st.file)`; the document tab shows text "Sola lettura (recupero)".
+- [x] **Step 4: Run test to verify it passes** same commands plus `pnpm --dir app exec tsc --noEmit`
+- [x] **Step 5: Commit** `git commit -m "feat: open future and damaged files read-only in recovery mode"`
 
 ### Task 8: Impact-based compatibility presentation
 **Files:** Create `app/src/compat.ts`; Modify `app/src/render.ts` (indicator glyph at affected bar), `app/src/main.ts` (grouped panel, filters); Test `app/src/compat.test.ts`

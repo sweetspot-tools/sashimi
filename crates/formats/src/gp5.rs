@@ -65,12 +65,19 @@ struct Ctx {
 pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
     let mut r = Rd { d: bytes, p: 0 };
     let version = r.fixed(30)?;
-    let v510 = match version.rsplit(' ').next() {
-        Some("v5.00") => false,
-        Some("v5.10") => true,
+    let tag = version.rsplit(' ').next().unwrap_or_default();
+    // a newer minor of the same major is read with the rules of the newest known one, after the same bounded checks, and says so
+    let future = tag.starts_with("v5.") && !matches!(tag, "v5.00" | "v5.10");
+    let v510 = match tag {
+        "v5.00" => false,
+        "v5.10" => true,
+        _ if future => true,
         _ => return Err(format!("«{version}» non è ancora supportato: per ora Sashimi legge .gp5, .gpx e .gp.")),
     };
     let mut rep = Report::default();
+    if future {
+        rep.approx(&format!("Versione {} del formato non riconosciuta: letta con le regole della 5.10", &tag[1..]), None);
+    }
     let title = r.string()?;
     r.string()?;
     let artist = r.string()?;
@@ -281,7 +288,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         to_keys(t);
         rep.approx("Pianoforte: solo pentagramma, senza corde e tasti", Some([i, 0]));
     }
-    Ok(Opened { song: Song { title, artist, bars, tracks }, format: format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }), issues: rep.finish_capped(budget.limits.max_diagnostics), level: Level::Normal, damaged: Vec::new(), provenance: Default::default() })
+    Ok(Opened { song: Song { title, artist, bars, tracks }, format: if future { format!("Guitar Pro 5 (.gp5, {} non riconosciuta)", &tag[1..]) } else { format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }) }, issues: rep.finish_capped(budget.limits.max_diagnostics), level: if future { Level::Recovery } else { Level::Normal }, damaged: Vec::new(), provenance: Default::default(), recovery_reason: future.then(|| format!("La versione {} non è riconosciuta: il file è stato letto con cautela e si può salvare solo in un file nuovo.", &tag[1..])) })
 }
 
 type At = Option<[usize; 2]>;

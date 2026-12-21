@@ -398,7 +398,7 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
     if damaged.len() * 4 > out.len() * infos_len {
         return Err("Il file è danneggiato in troppe battute per essere aperto, nemmeno in modalità di recupero.".into());
     }
-    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish_capped(budget.limits.max_diagnostics), level, damaged, provenance: Default::default() })
+    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish_capped(budget.limits.max_diagnostics), level, damaged, provenance: Default::default(), recovery_reason: None })
 }
 
 #[allow(clippy::too_many_arguments)]

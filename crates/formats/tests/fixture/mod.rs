@@ -22,8 +22,13 @@ fn fixed(out: &mut Vec<u8>, s: &str, size: usize) {
 
 /// A one-bar, one-track, empty Guitar Pro 5.10 file. `lyrics` fills the first lyrics block, which Sashimi does not read.
 pub fn gp5_minimal(lyrics: &[u8]) -> Vec<u8> {
+    gp5_with("5.10", lyrics, [4, 4])
+}
+
+/// The same file under another version header and time signature. The body keeps the 5.10 layout.
+pub fn gp5_with(version: &str, lyrics: &[u8], ts: [u8; 2]) -> Vec<u8> {
     let mut o = Vec::new();
-    fixed(&mut o, "FICHIER GUITAR PRO v5.10", 30);
+    fixed(&mut o, &format!("FICHIER GUITAR PRO v{version}"), 30);
     string(&mut o, "Titolo");
     string(&mut o, "");
     string(&mut o, "Artista");
@@ -58,7 +63,7 @@ pub fn gp5_minimal(lyrics: &[u8]) -> Vec<u8> {
     i32le(&mut o, 1); // tracks
     // bar 0: time signature 4/4 given, no repeats
     o.push(3);
-    o.extend_from_slice(&[4, 4]);
+    o.extend_from_slice(&ts);
     o.extend_from_slice(&[0; 4]);
     o.push(0);
     o.push(0);

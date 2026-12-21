@@ -25,6 +25,8 @@ export interface Opened {
   provenance?: S.Provenance;
   /** `recovery`: il file era danneggiato in modo circoscritto; le parti rovinate sono vuote e si salva solo in un file nuovo. */
   level?: "normal" | "recovery";
+  /** Perché un documento non danneggiato è a livello di recupero: una versione futura riconosciuta. */
+  recoveryReason?: string;
   /** Parti rovinate come [traccia, battuta]. */
   damaged?: [number, number][];
   /** La cronologia che il file porta, se è un `.score` con cronologia: senza, il documento non è versionato. */
@@ -57,7 +59,7 @@ export function load(o: Opened, keep?: HistoryIo, opts: { tab?: boolean } = {}):
   S.follow();
   S.resetExperiments();
   S.refresh(true);
-  if (session.recoveryLevel) st.hint = `File danneggiato: ${o.damaged?.length ?? 0} battute lasciate vuote. Si può salvare solo in un file nuovo.`;
+  if (session.recoveryLevel) st.hint = o.recoveryReason ?? `File danneggiato: ${o.damaged?.length ?? 0} battute lasciate vuote. Si può salvare solo in un file nuovo.`;
   const n = linkTwins(st.song, S.snap);
   if (n) { st.hint = `${n} sezioni con lo stesso nome e la stessa musica sono state collegate`; S.refresh(true); }
   S.markSaved();

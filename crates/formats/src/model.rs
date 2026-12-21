@@ -188,6 +188,8 @@ pub struct Opened {
     pub damaged: Vec<[usize; 2]>,
     /// Filled in by `open_with`: the adapters leave it empty.
     pub provenance: Provenance,
+    /// Why the document opened at the recovery level, when the cause is not damage (a recognized future version).
+    pub recovery_reason: Option<String>,
 }
 
 /// Collects everything the interchange document cannot carry exactly.
