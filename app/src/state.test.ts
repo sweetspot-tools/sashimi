@@ -663,3 +663,10 @@ describe("undo restores selection and caret", () => {
     expect(count(() => freezeSection(0))).toBe(1);
   });
 });
+
+describe("precountOf", () => {
+  it("a song named like an object property has no precount", async () => {
+    const { precountOf } = await import("./state");
+    for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) expect(precountOf(name)).toBe(0);
+  });
+});

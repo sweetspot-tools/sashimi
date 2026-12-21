@@ -37,7 +37,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export async function runExport(kind: "midi" | "tempoMap", song: Song, opts: ExportOptions, deps: ExportDeps): Promise<ExportResult> {
   if (!deps.io) { deps.unavailable(t("export.browserOnly")); return "unavailable"; }
   try {
-    const report = kind === "midi" ? analyzeExport(song, opts) : analyzeTempoMap(song);
+    const report = kind === "midi" ? analyzeExport(song, opts) : analyzeTempoMap(song, opts);
     if (report.materialCount > 0 && !(await deps.confirm(report))) return "cancelled";
     const path = await deps.io.choosePath(fileName(song.title, kind === "midi" ? "" : " tempi"));
     if (path === null) return "cancelled";

@@ -52,6 +52,16 @@ describe("fillToRests command", () => {
     cmd("fillToRests").run!();
     expect(JSON.stringify(st.song)).toBe(before);
   });
+  it("says so when a gap cannot become rests, and still converts what can", () => {
+    st.song = songOf([[[half()]]]);
+    st.song.tracks[0].bars[0] = [[{ d: 2, notes: [], tup: [41, 40] }, { d: 2, notes: [], tup: [41, 40] }]];
+    cmd("fillToRests").run!();
+    expect(st.hint).toBe("Part of the silence cannot be written as rests: it stays as it is");
+  });
+  it("says nothing when every gap became rests", () => {
+    cmd("fillToRests").run!();
+    expect(st.hint).toBe("");
+  });
   it("is on when the cursor bar has a gap", () => expect(cmd("fillToRests").off!()).toBe(false));
   it("only the current track changes", () => {
     st.song = songOf([[[half()]], [[half()]]]);

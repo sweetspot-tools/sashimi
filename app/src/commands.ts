@@ -11,7 +11,6 @@ import { nearby } from "./nearby";
 import { confirmDialog, confirmExport, form, openSearch, showShortcuts } from "./dialogs";
 import { nativeMidiIo, runExport } from "./midiexport";
 import { endPractice, loadConfig, practiceNow, previousLevel, saveConfig, startPractice, togglePracticePause } from "./practicemode";
-import { pickOccurrence, timeline } from "./perfplan";
 import { MAX_BPM, MIN_BPM, tempoSegments } from "./automation";
 import { UNITS, setMarker, setPickup, setTempoRamp, setTempoUnit, unitFromId, unitId } from "./barfields";
 import { exportSource } from "./experiments/exportSource";
@@ -174,7 +173,7 @@ add("Battuta",
     form("Velocità", [
       { id: "t", label: t("barfield.tempo.value"), type: "number", min: MIN_BPM, max: MAX_BPM, value: String(seg.bpm) },
       { id: "u", label: t("barfield.tempo.unit"), value: unitId(seg.unit), options: UNITS.map(x => [x.id, t(x.key)]) },
-    ], v => fieldEdit("Velocità", () => { bar().tempo = +v.t; return setTempoUnit(st.song, st.cur.bar, unitFromId(v.u)); }));
+    ], v => fieldEdit(t("barfield.tempo.edit"), () => { bar().tempo = +v.t; return setTempoUnit(st.song, st.cur.bar, unitFromId(v.u)); }));
   } },
   { id: "tempoRamp", label: "Accelerando o rallentando…", words: "rampa graduale accelerando rallentando crescendo tempo", desc: "Il tempo cambia in modo continuo dalla battuta attiva fino alla fine dell'ultima battuta scelta; dopo resta quello d'arrivo", on: () => bar().tempoRamp !== undefined, run: () => {
     const seg = tempoHere(), n = st.song.bars.length;
@@ -183,7 +182,7 @@ add("Battuta",
       { id: "bpm", label: t("barfield.ramp.target"), type: "number", min: MIN_BPM, max: MAX_BPM, value: String(seg.rampTo ?? seg.bpm) },
     ], v => fieldEdit(t("barfield.ramp.title"), () => setTempoRamp(st.song, st.cur.bar, toBar(v.to, st.cur.bar), +v.bpm)));
   } },
-  { id: "pickup", label: "Battuta in levare", words: "anacrusi levare inizio incompleta", desc: "La battuta contiene solo le note scritte: suona prima del tempo forte e non si ripete a ogni passaggio. Solo sulla prima battuta del brano o di una sezione, mai dentro un ritornello", on: () => !!bar().pickup, run: () => fieldEdit("Battuta in levare", () => setPickup(st.song, st.cur.bar, !bar().pickup)) },
+  { id: "pickup", label: "Battuta in levare", words: "anacrusi levare inizio incompleta", desc: "La battuta contiene solo le note scritte: suona prima del tempo forte e non si ripete a ogni passaggio. Solo sulla prima battuta del brano o di una sezione, mai dentro un ritornello", on: () => !!bar().pickup, run: () => fieldEdit(t("barfield.pickup.edit"), () => setPickup(st.song, st.cur.bar, !bar().pickup)) },
   { id: "marker", label: "Segnaposto…", words: "marcatore nome punto indicatore intervallo", desc: "Un nome su questa battuta o su un intervallo; nel file MIDI esce solo l'inizio. Nome vuoto lo toglie", on: () => !!bar().marker, run: () => {
     const b = bar(), n = st.song.bars.length;
     form(t("barfield.marker.title"), [
@@ -275,10 +274,12 @@ function fillBars(): [number, number, number][] {
 function fillToRests() {
   const todo = fillBars().filter(([tr, bar, voice]) => fillOf(st.song, tr, bar, voice));
   if (!todo.length) return;
-  S.edit("Silenzio in pause", () => { for (const [tr, bar, voice] of todo) convertFillToRests(st.song, tr, bar, voice); });
+  let partial = false;
+  S.edit("Silenzio in pause", () => { for (const [tr, bar, voice] of todo) if (!convertFillToRests(st.song, tr, bar, voice)) partial = true; });
+  if (partial) { st.hint = t("fill.partial"); S.refresh(); }
 }
-/** Il tempo di base dello studio: quello della prima battuta del tratto, in semiminime al minuto. */
-const baseBpm = (bar: number) => { const plan = timeline(st.song), i = pickOccurrence(plan, bar); return plan.occurrences[i]?.bpm ?? 120; };
+/** Il tempo di base dello studio: quello della prima battuta del tratto, come è scritto in partitura, perché il passo in bpm si legge nella stessa unità. */
+const baseBpm = (bar: number) => tempoSegments(st.song.bars).find(x => x.fromBar <= bar && bar <= x.toBar)?.bpm ?? 120;
 /** Il pannello dello studio: le scelte di prima, il tratto è il loop già acceso, la selezione, o la battuta del cursore. */
 function practiceDialog() {
   const c = loadConfig(), pct = (x: number) => String(Math.round(x * 100));
@@ -312,7 +313,7 @@ add("File",
   { id: "pdf", label: "Esporta PDF…", off: () => st.mode === "performance", run: () => openPrintPreview(), words: "stampa pagine carta anteprima" },
   { id: "printPreview", label: "Anteprima di stampa…", off: () => st.mode === "performance", run: () => openPrintPreview(), words: "stampa pagine carta foglio impaginazione pdf" },
   { id: "midi", label: "Esporta MIDI…", desc: "Un file MIDI di tipo 1: una traccia dei tempi e una per ogni traccia, con ritornelli e finali scritti per intero. Le perdite sostanziali si confermano prima di scrivere", words: "midi mid esporta file smf tracce", run: () => midiDialog() },
-  { id: "tempoMap", label: "Esporta mappa dei tempi…", desc: "Un file MIDI con i soli tempi, metri, tonalità e segnaposto del brano srotolato, senza note", words: "midi mid tempo metro tonalità segnaposto mappa direttore", run: () => void runExport("tempoMap", exportSource(), {}, exportDeps()) },
+  { id: "tempoMap", label: "Esporta mappa dei tempi…", desc: "Un file MIDI con i soli tempi, metri, tonalità e segnaposto del brano srotolato, senza note", words: "midi mid tempo metro tonalità segnaposto mappa direttore", run: () => void runExport("tempoMap", exportSource(), { excludedExperiments: ex.exp.groups.filter(g => g.active !== "original").length }, exportDeps()) },
   { id: "closeTab", label: "Chiudi scheda", key: "Ctrl+w", run: () => requestClose(openTabs().active), words: "composizione documento chiudi" },
   { id: "nextTab", label: "Scheda successiva", key: "Ctrl+PageDown", run: () => stepTab(1), off: () => openTabs().tabs.length < 2, words: "composizione documento cambia" },
   { id: "prevTab", label: "Scheda precedente", key: "Ctrl+PageUp", run: () => stepTab(-1), off: () => openTabs().tabs.length < 2, words: "composizione documento cambia" },
@@ -440,7 +441,7 @@ add("Suono",
       if (next === st.cur) return;
       Object.assign(st.cur, next); st.anchor = null; S.follow(); S.refresh(true);
     } },
-  { id: "playPass", label: "Riproduci da una passata…", desc: "Parte dalla battuta del cursore alla passata scelta di un ritornello", words: "ripetizione ritornello volta giro passata", run: () => form("Passata", [{ id: "n", label: "Numero della passata", type: "number", min: 1, max: 99, value: String(player.passNow?.pass ?? 1) }], v => launch("continue", +v.n)) },
+  { id: "playPass", label: "Riproduci da una passata…", desc: "Parte dalla battuta del cursore alla passata scelta di un ritornello", words: "ripetizione ritornello volta giro passata", run: () => form(t("pass.title"), [{ id: "n", label: t("pass.number"), type: "number", min: 1, max: 99, value: String(player.passNow?.pass ?? 1) }], v => launch("continue", +v.n)) },
   { id: "playStart", label: "Riproduci dall'inizio", key: "Ctrl+ ", run: () => { transport.begin({ from: { bar: 0, tick: 0 }, to: null }); player.precount = S.precountOf(st.song.title); player.humanize = S.humanizeAmount(); void player.play(0, 0, { until: null }).then(() => S.refresh()); } },
   { id: "toStart", label: "Vai all'inizio", text: "⏮", key: "Ctrl+Home", run: () => S.moveBar(-1e6) },
   { id: "prevBar", label: "Battuta precedente", text: "◀", key: "Ctrl+ArrowLeft", run: () => S.moveBar(-1) },
@@ -458,9 +459,9 @@ add("Suono",
   { id: "practicePrevious", label: "Studio: livello precedente", desc: "Torna alla velocità di prima, subito", words: "studio indietro più lento", off: () => !practiceNow(), run: previousLevel },
   { id: "practiceStop", label: "Studio: termina", desc: "Ferma lo studio e rimette la velocità di prima", words: "studio fine esci", off: () => !practiceNow(), run: () => { player.stop(); endPractice(); S.refresh(); } },
   { id: "metro", label: "Metronomo", text: "△", key: "F10", run: flag("metronome"), on: () => player.metronome },
-  { id: "countIn", label: "Conteggio iniziale…", text: "1234", desc: "Quante battute di conteggio prima di partire; zero lo spegne. Vale per questo brano e non entra nel file", words: "precount battute click metronomo", run: () => form("Conteggio iniziale", [{ id: "n", label: "Battute di conteggio", type: "number", min: 0, max: S.MAX_PRECOUNT, value: String(S.precountOf(st.song.title)) }], v => { S.setPrecount(st.song.title, +v.n); S.refresh(); }), on: () => S.precountOf(st.song.title) > 0 },
-  { id: "humanize", label: "Umanizzazione…", desc: "Piccoli scarti ripetibili su attacchi e forza, da 0 a 100 per cento; vale in riproduzione su questa macchina e non entra nel file", words: "umanizza naturale scarti swing precisione", run: () => form("Umanizzazione", [{ id: "n", label: "Percentuale", type: "number", min: 0, max: 100, value: String(S.humanizeAmount()) }], v => { S.setHumanize(+v.n); S.refresh(); }), on: () => S.humanizeAmount() > 0 },
-  { id: "clickLevel", label: "Volume del metronomo…", desc: "Il livello del metronomo e del conteggio, a parte dalle tracce", words: "click livello volume", run: () => form("Volume del metronomo", [{ id: "n", label: "Percentuale", type: "number", min: 0, max: 100, value: String(Math.round(player.clickGain * 100)) }], v => { player.clickGain = Math.max(0, Math.min(100, +v.n || 0)) / 100; S.refresh(); }) },
+  { id: "countIn", label: "Conteggio iniziale…", text: "1234", desc: "Quante battute di conteggio prima di partire; zero lo spegne. Vale per questo brano e non entra nel file", words: "precount battute click metronomo", run: () => form(t("countin.title"), [{ id: "n", label: t("countin.bars"), type: "number", min: 0, max: S.MAX_PRECOUNT, value: String(S.precountOf(st.song.title)) }], v => { S.setPrecount(st.song.title, +v.n); S.refresh(); }), on: () => S.precountOf(st.song.title) > 0 },
+  { id: "humanize", label: "Umanizzazione…", desc: "Piccoli scarti ripetibili su attacchi e forza, da 0 a 100 per cento; vale in riproduzione su questa macchina e non entra nel file", words: "umanizza naturale scarti swing precisione", run: () => form(t("humanize.title"), [{ id: "n", label: t("form.percent"), type: "number", min: 0, max: 100, value: String(S.humanizeAmount()) }], v => { S.setHumanize(+v.n); S.refresh(); }), on: () => S.humanizeAmount() > 0 },
+  { id: "clickLevel", label: "Volume del metronomo…", desc: "Il livello del metronomo e del conteggio, a parte dalle tracce", words: "click livello volume", run: () => form(t("click.title"), [{ id: "n", label: t("form.percent"), type: "number", min: 0, max: 100, value: String(Math.round(player.clickGain * 100)) }], v => { player.clickGain = Math.max(0, Math.min(100, +v.n || 0)) / 100; S.refresh(); }) },
 );
 add("Aiuto",
   { id: "settings", label: "Impostazioni…", key: "Ctrl+,", run: () => document.dispatchEvent(new CustomEvent("open-settings")), words: "tema lingua preferenze opzioni pulsanti" },

@@ -95,6 +95,12 @@ describe("practice commands", () => {
     const r = practiceNow()!.onLoopComplete(); expect(r.speed).toBe(0.5);
     const r2 = practiceNow()!.onLoopComplete(); expect(r2.speed).toBeCloseTo(0.6, 6);
   });
+  it("the step in bpm is read in the unit the tempo is written in", () => {
+    h.answer = { ...h.answer, step: "10", unit: "bpm", start: "50", max: "100", loops: "1" };
+    st.song.bars[1].tempo = 100; st.song.bars[1].tempoUnit = { d: 4, dots: 1 };
+    cmd("practice").run!();
+    expect(practiceNow()!.onLoopComplete().speed).toBeCloseTo(0.6, 6);
+  });
   it("pause, previous and stop are off with no practice", () => {
     for (const id of ["practicePause", "practicePrevious", "practiceStop"]) expect(cmd(id).off!()).toBe(true);
     cmd("practice").run!();

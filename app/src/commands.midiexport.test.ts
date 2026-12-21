@@ -73,9 +73,12 @@ describe("midi export commands", () => {
     cmd("midi").run!();
     expect(h.calls[0].opts.excludedExperiments).toBe(2);
   });
-  it("tempoMap takes the Original and no options", () => {
+  it("tempoMap takes the Original and says how many active experiments were left out", () => {
     cmd("tempoMap").run!();
-    expect(h.calls[0]).toMatchObject({ kind: "tempoMap", song, opts: {} });
+    expect(h.calls[0]).toMatchObject({ kind: "tempoMap", song, opts: { excludedExperiments: 0 } });
+    ex.exp = { groups: [{ active: "a" }, { active: "original" }] } as never;
+    cmd("tempoMap").run!();
+    expect(h.calls[1].opts.excludedExperiments).toBe(1);
   });
   it("outside the app there is no io, inside it the native one", () => {
     cmd("midi").run!(); expect(h.calls[0].deps.io).toBeNull();

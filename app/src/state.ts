@@ -45,7 +45,7 @@ export function setHumanize(pct: number) {
   humanizePct = Math.max(0, Math.min(100, Math.round(Number.isFinite(pct) ? pct : 0)));
   try { localStorage.setItem("sashimi.humanize", JSON.stringify(humanizePct)); } catch { /* nessuna memoria locale: vale per questa sessione */ }
 }
-export const precountOf = (title: string) => precounts[title] ?? 0;
+export const precountOf = (title: string) => (Object.hasOwn(precounts, title) ? precounts[title] : 0);
 export function setPrecount(title: string, bars: number) {
   const n = Math.max(0, Math.min(MAX_PRECOUNT, Math.round(Number.isFinite(bars) ? bars : 0)));
   if (n) precounts[title] = n; else delete precounts[title];

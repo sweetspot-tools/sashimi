@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeExport, exportMidi } from "./exportmidi";
+import { analyzeExport, analyzeTempoMap, exportMidi } from "./exportmidi";
 import { PPQ, compilePlay } from "./perfplan";
 import { Q, demoSong, emptySong, newTrack, setRepeat } from "./model";
 import { parseSmf } from "./smf";
@@ -187,6 +187,10 @@ describe("analyzeExport", () => {
     const r = analyzeExport(s), i = r.items.find(x => x.code === "bar.overfull")!;
     expect(i.material).toBe(false);
     expect(r.materialCount).toBe(0);
+  });
+  it("the tempo-map report tells about left out experiments too", () => {
+    expect(analyzeTempoMap(emptySong(), { excludedExperiments: 2 }).items.map(i => i.code)).toContain("experiments.excluded");
+    expect(analyzeTempoMap(emptySong()).items.map(i => i.code)).not.toContain("experiments.excluded");
   });
   it("tells how many active experiments were left out", () => {
     expect(codes(analyzeExport(emptySong()))).not.toContain("experiments.excluded");

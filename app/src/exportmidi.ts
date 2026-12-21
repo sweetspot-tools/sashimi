@@ -80,10 +80,10 @@ export function exportMidi(song: Song, opts: ExportOptions = {}): { bytes: Uint8
 }
 
 /** Quali voci del rapporto riguardano il solo tempo del brano: tutto il resto parla di note che il file di tempi non ha. */
-const CONDUCTOR_CODES = new Set(["marker.range.end.lost", "pickup.offset", "repeats.expanded"]);
+const CONDUCTOR_CODES = new Set(["marker.range.end.lost", "pickup.offset", "repeats.expanded", "experiments.excluded"]);
 
 /** Il rapporto della mappa dei tempi: la traccia del direttore e basta, sul brano intero. */
-export function analyzeTempoMap(song: Song): ExportReport {
-  const items = build(song, {}).report.items.filter(i => CONDUCTOR_CODES.has(i.code) || i.code.startsWith("FLOW_"));
+export function analyzeTempoMap(song: Song, opts: Pick<ExportOptions, "excludedExperiments"> = {}): ExportReport {
+  const items = build(song, opts).report.items.filter(i => CONDUCTOR_CODES.has(i.code) || i.code.startsWith("FLOW_"));
   return { items, materialCount: items.filter(i => i.material).length };
 }

@@ -154,7 +154,7 @@ fn save_history(path: PathBuf, expected: Option<String>, history: Vec<Incoming>)
 fn choose_save_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
     let picked = app.dialog().file().set_title("Salva con nome").set_file_name(&suggested).add_filter("Partitura Sashimi", &["score"]).blocking_save_file();
     match picked {
-        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        Some(p) => Ok(Some(midi_path(p.into_path().map_err(|e| e.to_string())?).to_string_lossy().into_owned())),
         None => Ok(None),
     }
 }
@@ -175,6 +175,14 @@ fn export_pdf(path: String, svg_pages: Vec<String>, fonts: Option<Vec<Vec<u8>>>)
     pdf::write_pdf(Path::new(&path), &svg_pages, &fonts.unwrap_or_default())
 }
 
+/// A MIDI path always ends in `.mid`: the chooser may hand back a bare name, and `export_file` only writes such files.
+fn midi_path(p: PathBuf) -> PathBuf {
+    if p.extension().map_or(false, |e| e.eq_ignore_ascii_case("mid")) { return p; }
+    let mut name = p.into_os_string();
+    name.push(".mid");
+    PathBuf::from(name)
+}
+
 /// Shows the system "save as" chooser for a MIDI file; `None` when it is cancelled.
 #[tauri::command(async)]
 fn choose_midi_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
@@ -188,6 +196,7 @@ fn choose_midi_path(app: tauri::AppHandle, suggested: String) -> Result<Option<S
 /// Writes a Standard MIDI File. The bytes are checked once more after they reach the disk; a bad write leaves the old file as it was.
 #[tauri::command(async)]
 fn export_file(path: PathBuf, bytes: Vec<u8>) -> Result<(), String> {
+    if !path.is_absolute() || midi_path(path.clone()) != path { return Err("export_file writes only absolute paths ending in .mid".into()); }
     fsio::write_atomic(&path, &bytes, None, &fsio::check_midi).map(|_| ()).map_err(write_failed)
 }
 
@@ -468,4 +477,25 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod midi_path_tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_name_gets_the_extension_and_a_mid_file_is_left_alone() {
+        assert_eq!(midi_path(PathBuf::from("/a/song")), PathBuf::from("/a/song.mid"));
+        assert_eq!(midi_path(PathBuf::from("/a/song.score")), PathBuf::from("/a/song.score.mid"));
+        assert_eq!(midi_path(PathBuf::from("/a/song.mid")), PathBuf::from("/a/song.mid"));
+        assert_eq!(midi_path(PathBuf::from("/a/SONG.MID")), PathBuf::from("/a/SONG.MID"));
+    }
+
+    #[test]
+    fn export_file_refuses_what_is_not_an_absolute_mid_path() {
+        for p in ["/tmp/x.txt", "relative.mid", "/etc/passwd"] {
+            let e = export_file(PathBuf::from(p), vec![]).unwrap_err();
+            assert!(e.contains("ending in .mid"), "{p}: {e}");
+        }
+    }
 }
