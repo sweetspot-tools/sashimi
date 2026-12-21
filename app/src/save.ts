@@ -2,6 +2,7 @@
 import { Song } from "./model";
 import { same } from "./snapshot";
 import { SourceProfile } from "./score";
+import type { LossReport } from "./loss";
 
 export type SaveOp = "save" | "saveAs" | "saveCopy";
 
@@ -41,6 +42,45 @@ export function planSave(op: SaveOp, file: SourceProfile | null, caps: Capabilit
   if (!file || file.readOnly || !caps.writeSame) return { kind: "chooseTarget", offer: ["score"] };
   if (lossy && !s.lossAccepted) return { kind: "reviewLoss" };
   return { kind: "write", target: "source" };
+}
+
+/** Il formato in cui si scrive. Un'implementazione sperimentale non è mai la destinazione implicita di Salva. */
+export interface Target { family: string; version: string; experimental: boolean }
+
+/**
+ * Lo stato di una sessione di modifica diretta su un formato esterno. `verified` è il brano che l'ultima scrittura verificata ha riletto:
+ * senza, questa destinazione non è ancora stata scritta e verificata da Sashimi in questa sessione.
+ */
+export interface DirectSession { target: Target | null; sourceReadOnly: boolean; accepted: boolean; verified: Song | null }
+
+/** Che cosa fare ora: scrivere, chiedere (primo confronto con perdite sostanziali), o far scegliere una destinazione. */
+export type SaveStep = { kind: "write" } | { kind: "decide"; report: LossReport } | { kind: "saveAs" };
+
+/**
+ * Salva sulla destinazione della sessione. Una perdita sostanziale chiede una sola volta: dopo l'accettazione le incompatibilità nuove
+ * non interrompono più, si segnano e finiscono nel rapporto finale. Una destinazione sperimentale si scrive solo dopo che l'utente
+ * l'ha scelta con Salva con nome e Sashimi l'ha verificata.
+ */
+export function planDirect(s: DirectSession, r: LossReport): SaveStep {
+  if (s.sourceReadOnly || !s.target) return { kind: "saveAs" };
+  if (s.target.experimental && !s.verified) return { kind: "saveAs" };
+  if (r.material && !s.accepted) return { kind: "decide", report: r };
+  return { kind: "write" };
+}
+
+/** Salva una copia chiede di nuovo a ogni invocazione: l'accettazione della sessione non vale per questo rapporto, e la copia non tocca la sessione. */
+export function planCopy(r: LossReport): SaveStep {
+  return r.material ? { kind: "decide", report: r } : { kind: "write" };
+}
+
+/** Dopo una scrittura verificata sulla destinazione della sessione. Un'accettazione data resta per tutta la sessione. */
+export function afterSave(s: DirectSession, verified: Song, acceptedLoss: boolean): DirectSession {
+  return { ...s, verified, accepted: s.accepted || acceptedLoss };
+}
+
+/** Dopo un Salva con nome verificato: la nuova destinazione diventa attiva e l'accettazione ricomincia, perché il formato è un altro. */
+export function afterSaveAs(s: DirectSession, t: Target, verified: Song): DirectSession {
+  return { ...s, target: t, sourceReadOnly: false, accepted: false, verified };
 }
 
 /** Il documento attivo dopo una scrittura riuscita e verificata: una copia non lo cambia. */

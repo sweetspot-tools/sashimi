@@ -275,6 +275,7 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat(formats): experimental same-version gp5 writer"`
 
 ### Task 14: Direct-save session state machine
+**Evidence:** app/src/save.ts planDirect/planCopy/afterSave/afterSaveAs/DirectSession/Target; save.test.ts 10 new tests; 11 mutants killed
 **Files:** Create `app/src/savesession.ts`; Test `app/src/savesession.test.ts`
 **Interfaces:** Consumes `LossReport`. Produces
 `interface Target { family: string; version: string; experimental: boolean }`,
@@ -282,7 +283,7 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 `type SaveStep = { kind: "write" } | { kind: "decide"; report: LossReport } | { kind: "saveAs" }`,
 `planSave(s: Session, r: LossReport): SaveStep`, `planCopy(r: LossReport): SaveStep`,
 `afterSave(s: Session, verified: Song, acceptedLoss: boolean): Session`, `afterSaveAs(s: Session, t: Target, verified: Song): Session`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `lossless_save_writes_without_decision`: `planSave(s, noLoss).kind === "write"`.
   `first_material_loss_decides`: material report returns `decide` with that report.
   `after_acceptance_saves_are_non_blocking`: `afterSave(s, v, true)` then `planSave(newMaterialReport).kind === "write"`.
@@ -290,10 +291,10 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
   `experimental_target_is_never_implicit`: `Session.target.experimental` with no explicit `afterSaveAs` returns `saveAs`; after `afterSaveAs` with that target `planSave` returns `write`.
   `save_copy_never_inherits_acceptance`: `s.accepted === true`, `planCopy(material).kind === "decide"`; `planCopy(noLoss).kind === "write"`; `planCopy` does not change the `Session` (it takes none).
   `save_as_changes_target_only_after_verification`: `afterSaveAs` returns a session with new target, `accepted` reset to false, `verified` set.
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- savesession`
-- [ ] **Step 3: Implement the functions in `app/src/savesession.ts`** as pure reducers.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test -- savesession`
-- [ ] **Step 5: Commit** `git commit -m "feat: direct-save session policy for external targets"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- savesession`
+- [x] **Step 3: Implement the functions in `app/src/savesession.ts`** as pure reducers.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test -- savesession`
+- [x] **Step 5: Commit** `git commit -m "feat: direct-save session policy for external targets"`
 
 ### Task 15: Session-only markers
 **Files:** Create `app/src/markers.ts`; Modify `app/src/render.ts` (small corner indicator, never fading notes); Test `app/src/markers.test.ts`

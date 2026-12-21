@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Capabilities, EXTERNAL_CHOICES, SessionFlags, activeAfter, ensureExtension, isDirty, planSave } from "./save";
+import { Capabilities, DirectSession, EXTERNAL_CHOICES, SessionFlags, Target, activeAfter, afterSave, afterSaveAs, ensureExtension, isDirty, planCopy, planDirect, planSave } from "./save";
+import { assemble } from "./loss";
+import type { LossEntry } from "./loss";
 import { bt, songOf } from "./fixtures";
 import * as S from "./state";
 import { st } from "./state";
@@ -113,5 +115,74 @@ describe("external change", () => {
   it("external_change_offers_compare_merge_copy_or_reject", () => {
     expect(planSave("save", file(), caps(), false, flags({ externalChanged: true }))).toEqual({ kind: "suspended", reason: "externalChange" });
     expect(EXTERNAL_CHOICES.map(c => c[0])).toEqual(["compare", "merge", "copy", "reject"]);
+  });
+});
+
+const entry = (over: Partial<LossEntry> = {}): LossEntry => ({ category: "omitted", feature: "bend", section: null, group: null, track: 0, bar: 0, count: 1, material: true, ...over });
+const clean = assemble([]);
+const material = assemble([entry()]);
+const cosmetic = assemble([entry({ feature: "color", material: false })]);
+const gp5: Target = { family: "gp5", version: "5.10", experimental: false };
+const song = songOf([[[[bt(4, "6/0")]]]]);
+const sess = (over: Partial<DirectSession> = {}): DirectSession => ({ target: gp5, sourceReadOnly: false, accepted: false, verified: null, ...over });
+
+describe("direct save session policy", () => {
+  it("lossless_save_writes_without_decision", () => {
+    expect(planDirect(sess(), clean)).toEqual({ kind: "write" });
+    expect(planDirect(sess(), cosmetic)).toEqual({ kind: "write" });
+  });
+  it("first_material_loss_decides", () => {
+    expect(planDirect(sess(), material)).toEqual({ kind: "decide", report: material });
+  });
+  it("after_acceptance_saves_are_non_blocking", () => {
+    const s = afterSave(sess(), song, true);
+    expect(s.accepted).toBe(true);
+    expect(planDirect(s, assemble([entry({ feature: "vibrato" })]))).toEqual({ kind: "write" });
+  });
+  it("a save without acceptance leaves the question open, and acceptance never un-happens", () => {
+    const s = afterSave(sess(), song, false);
+    expect(s.accepted).toBe(false);
+    expect(planDirect(s, material).kind).toBe("decide");
+    const t = afterSave(afterSave(sess(), song, true), song, false);
+    expect(t.accepted).toBe(true);
+    expect(t.verified).toBe(song);
+  });
+  it("read_only_source_turns_save_into_save_as", () => {
+    expect(planDirect(sess({ sourceReadOnly: true }), clean)).toEqual({ kind: "saveAs" });
+    expect(planDirect(sess({ sourceReadOnly: true, accepted: true }), material)).toEqual({ kind: "saveAs" });
+  });
+  it("a document without a target saves as", () => {
+    expect(planDirect(sess({ target: null }), clean)).toEqual({ kind: "saveAs" });
+  });
+  it("experimental_target_is_never_implicit", () => {
+    const exp: Target = { family: "gp5", version: "5.10", experimental: true };
+    expect(planDirect(sess({ target: exp }), clean)).toEqual({ kind: "saveAs" });
+    expect(planDirect(sess({ target: exp, accepted: true }), material)).toEqual({ kind: "saveAs" });
+    const chosen = afterSaveAs(sess({ target: exp }), exp, song);
+    expect(planDirect(chosen, clean)).toEqual({ kind: "write" });
+    expect(planDirect(chosen, material).kind).toBe("decide");
+  });
+  it("save_copy_never_inherits_acceptance", () => {
+    const s = afterSave(sess(), song, true);
+    expect(s.accepted).toBe(true);
+    expect(planCopy(material).kind).toBe("decide");
+    expect(planCopy(clean).kind).toBe("write");
+    expect(planCopy(cosmetic).kind).toBe("write");
+    expect(planCopy.length).toBe(1);
+  });
+  it("save_as_changes_target_only_after_verification", () => {
+    const before = sess({ sourceReadOnly: true, accepted: true });
+    const to: Target = { family: "score", version: "1", experimental: false };
+    const after = afterSaveAs(before, to, song);
+    expect(after).toEqual({ target: to, sourceReadOnly: false, accepted: false, verified: song });
+    expect(before.target).toBe(gp5);
+    expect(before.accepted).toBe(true);
+  });
+  it("the reducers never change the session they are given", () => {
+    const s = sess();
+    const frozen = Object.freeze({ ...s });
+    afterSave(frozen, song, true);
+    afterSaveAs(frozen, gp5, song);
+    expect(frozen).toEqual(s);
   });
 });
