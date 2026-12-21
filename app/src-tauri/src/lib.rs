@@ -236,6 +236,53 @@ fn choose_midi_path(app: tauri::AppHandle, suggested: String) -> Result<Option<S
     }
 }
 
+/// Candidate writes held between the review and the placing.
+#[derive(Default)]
+struct Candidates(std::sync::Mutex<sashimi_formats::candidates::CandidateStore>);
+
+/// Builds a candidate file for `song` in `family` and `version` and reads it back, without touching any file. What the file would read back as
+/// comes with it, for the comparison; `token` names the candidate for `commit_candidate`.
+#[tauri::command(async)]
+fn write_candidate(song: serde_json::Value, family: String, version: String, held: tauri::State<Candidates>) -> Result<sashimi_formats::candidates::CandidateInfo, String> {
+    let song: sashimi_formats::model::Song = serde_json::from_value(song).map_err(|e| format!("Il brano non si può convertire: {e}."))?;
+    held.0.lock().unwrap_or_else(|p| p.into_inner()).prepare(&song, &family, &version, &sashimi_formats::CancelToken::new())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CommittedFile {
+    path: String,
+    fingerprint: String,
+}
+
+/// Places the candidate `token` names at `dest`. `expected` is the fingerprint the destination had when it was last seen (`"absent"` for a new name).
+/// A destination that changed since is never overwritten, and a failure leaves the previous file as it was.
+#[tauri::command(async)]
+fn commit_candidate(token: String, dest: PathBuf, expected: Option<String>, held: tauri::State<Candidates>) -> Result<CommittedFile, String> {
+    let expected = expected_of(&dest, expected)?;
+    let fp = held.0.lock().unwrap_or_else(|p| p.into_inner()).commit(&token, &dest, expected, &sashimi_formats::CancelToken::new()).map_err(write_failed)?;
+    Ok(CommittedFile { path: dest.to_string_lossy().into_owned(), fingerprint: fsio::to_hex(&fp) })
+}
+
+/// Shows the system "save as" chooser for a file of another format; the name always ends in `.<ext>`. `None` when it is cancelled.
+#[tauri::command(async)]
+fn choose_target_path(app: tauri::AppHandle, suggested: String, ext: String, label: String) -> Result<Option<String>, String> {
+    if ext.is_empty() || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("Estensione non valida.".into());
+    }
+    let picked = app.dialog().file().set_title("Salva con nome").set_file_name(&suggested).add_filter(&label, &[ext.as_str()]).blocking_save_file();
+    match picked {
+        Some(p) => Ok(Some(with_extension(p.into_path().map_err(|e| e.to_string())?, &ext).to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+/// `p` with `.ext` at the end, whatever case it had: a name that already ends so is left as it is.
+fn with_extension(p: PathBuf, ext: &str) -> PathBuf {
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if name.to_lowercase().ends_with(&format!(".{}", ext.to_lowercase())) { p } else { p.with_file_name(format!("{name}.{ext}")) }
+}
+
 /// What each built-in adapter declares it can do, per family and version, for the target chooser and the capability view.
 #[tauri::command]
 fn adapter_registry() -> Vec<sashimi_formats::manifest::Manifest> {
@@ -522,8 +569,9 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .manage(OpenOps::default())
+        .manage(Candidates::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open, write_candidate, commit_candidate, choose_target_path
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -598,5 +646,20 @@ mod open_ops_tests {
     fn a_cancelled_write_has_its_own_message() {
         let m = super::write_failed(sashimi_formats::fsio::WriteError::Cancelled);
         assert!(m.starts_with("Annullato.") && m.contains("non è stato toccato"));
+    }
+}
+
+#[cfg(test)]
+mod candidate_commands_tests {
+    use super::with_extension;
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_name_gets_the_extension_only_when_it_lacks_it() {
+        assert_eq!(with_extension(PathBuf::from("/a/b"), "gp5"), PathBuf::from("/a/b.gp5"));
+        assert_eq!(with_extension(PathBuf::from("/a/b.gp5"), "gp5"), PathBuf::from("/a/b.gp5"));
+        assert_eq!(with_extension(PathBuf::from("/a/B.GP5"), "gp5"), PathBuf::from("/a/B.GP5"));
+        assert_eq!(with_extension(PathBuf::from("/a/b.score"), "gp5"), PathBuf::from("/a/b.score.gp5"));
+        assert_eq!(with_extension(PathBuf::from("/a/gp5"), "gp5"), PathBuf::from("/a/gp5.gp5"));
     }
 }

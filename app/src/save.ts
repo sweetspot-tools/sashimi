@@ -18,7 +18,11 @@ export type SavePlan =
   | { kind: "reviewLoss" } // prima scrittura con perdite in questa sessione
   | { kind: "suspended"; reason: "externalChange" | "lockedReadOnly" | "recovery" };
 
-export interface SessionFlags { lossAccepted: boolean; externalChanged: boolean; lockedReadOnly: boolean; recoveryLevel: boolean }
+export interface SessionFlags {
+  lossAccepted: boolean; externalChanged: boolean; lockedReadOnly: boolean; recoveryLevel: boolean;
+  /** La sessione di modifica diretta su un formato esterno; `null` finché non c'è (si ricava dal file al primo salvataggio). */
+  direct?: DirectSession | null;
+}
 
 /** Che cosa si può fare quando il file è cambiato fuori da Sashimi mentre era aperto. Confronta e unisci arrivano con il browser delle revisioni. */
 export const EXTERNAL_CHOICES = [

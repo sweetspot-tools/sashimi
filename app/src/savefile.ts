@@ -17,10 +17,10 @@ import { st } from "./state";
 
 /** Stato della sessione che il pianificatore legge. Chi apre un file, rileva un cambiamento esterno o un blocco lo aggiorna. */
 export const session: SessionFlags = { lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false };
-export const resetSession = () => Object.assign(session, { lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false });
+export const resetSession = () => Object.assign(session, { lossAccepted: false, externalChanged: false, lockedReadOnly: false, recoveryLevel: false, direct: null });
 /** Le impostazioni della sessione di un documento, da tenere da parte quando se ne guarda un altro, e da rimettere. */
 export const takeFlags = (): SessionFlags => ({ ...session });
-export const putFlags = (f: SessionFlags): void => void Object.assign(session, f);
+export const putFlags = (f: SessionFlags): void => void Object.assign(session, { ...f, direct: f.direct ?? null });
 
 /** `history`: per ogni revisione mandata, l'id con cui il file la tiene, o `null` se l'ha tolta (la finestra di pulizia). */
 export interface SavedInfo { path: string; fingerprint: string; identity: string; history?: (string | null)[] | null }
@@ -101,7 +101,7 @@ export async function checkExternal(sys: Pick<SaveIo, "changed"> = tauriIo): Pro
 /** I formati di arrivo che si sanno descrivere: oggi solo il nativo, che porta tutto. Gli scrittori del piano 008 aggiungono i loro. */
 export const targetFor = (file: SourceProfile | null): TargetSupport | null => (file?.format === "score" ? fullSupport("score") : null);
 
-const WHY = {
+export const WHY = {
   externalChange: "Il file è cambiato fuori da Sashimi dopo che l'hai aperto. Non lo sovrascrivo: usa Salva con nome per tenere il tuo lavoro.",
   lockedReadOnly: "Questo file è già aperto in un'altra finestra di Sashimi, quindi qui è in sola lettura. Usa Salva con nome per tenere il tuo lavoro.",
   recovery: "Il file è stato aperto in modalità di recupero: si può salvare solo come nuovo file. Usa Salva con nome.",
@@ -120,10 +120,13 @@ let busy = false, locking = 0, inFlight: Promise<void> | null = null;
 export const saving = (): boolean => busy || locking > 0;
 export const saveSettled = (): Promise<void> => inFlight ?? Promise.resolve();
 /** Un solo salvataggio alla volta: il tasto tenuto premuto non avvia due scritture sullo stesso file. */
-export async function runSave(op: SaveOp, io?: SaveIo): Promise<void> {
+export const runSave = (op: SaveOp, io?: SaveIo): Promise<void> => guarded(() => save(op, io));
+
+/** Esegue una scrittura se non ce n'è un'altra in corso, in coda con le altre scritture sul file; mentre dura, `saving()` dice di sì. */
+export async function guarded(work: () => Promise<void>): Promise<void> {
   if (busy) return;
   busy = true;
-  const run = exclusive(() => save(op, io));
+  const run = exclusive(work);
   inFlight = run.then(() => {}, () => {});
   try { await run; } finally { busy = false; inFlight = null; }
 }

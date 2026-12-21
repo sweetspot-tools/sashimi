@@ -3,6 +3,7 @@
 
 mod b64;
 pub mod cache;
+pub mod candidates;
 pub mod host;
 /// The base64 helper, exposed so tests can read opaque payloads.
 #[doc(hidden)]

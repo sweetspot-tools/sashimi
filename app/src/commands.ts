@@ -23,7 +23,7 @@ import { openChooser } from "./open";
 import { openPrintPreview } from "./preview";
 import { requestClose, stepTab } from "./tabactions";
 import { tabs as openTabs } from "./docs";
-import { runSave } from "./savefile";
+import { saveDocument } from "./savedirect";
 import { openArrange } from "./arrange";
 import { isFrozen, sections } from "./sections";
 import { customizing, toggleCustomize } from "./customize";
@@ -307,9 +307,9 @@ add("File",
   { id: "new", label: "Nuovo…", key: "Ctrl+n", run: () => void newScoreDialog(), words: "preset modello" },
   { id: "saveTemplate", label: "Salva come preset…", run: () => void saveTemplateDialog(), words: "modello template partitura vuota" },
   { id: "open", label: "Apri…", key: "Ctrl+o", run: () => void openChooser(), words: "guitar pro gp gpx gp5" },
-  { id: "save", label: "Salva", key: "Ctrl+s", run: () => void runSave("save"), words: "scrivi file score" },
-  { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", run: () => void runSave("saveAs"), words: "nuovo file score" },
-  { id: "saveCopy", label: "Salva una copia…", run: () => void runSave("saveCopy"), words: "duplica file senza cambiare il documento aperto" },
+  { id: "save", label: "Salva", key: "Ctrl+s", run: () => void saveDocument("save"), words: "scrivi file score" },
+  { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", run: () => void saveDocument("saveAs"), words: "nuovo file score" },
+  { id: "saveCopy", label: "Salva una copia…", run: () => void saveDocument("saveCopy"), words: "duplica file senza cambiare il documento aperto" },
   { id: "pdf", label: "Esporta PDF…", off: () => st.mode === "performance", run: () => openPrintPreview(), words: "stampa pagine carta anteprima" },
   { id: "printPreview", label: "Anteprima di stampa…", off: () => st.mode === "performance", run: () => openPrintPreview(), words: "stampa pagine carta foglio impaginazione pdf" },
   { id: "midi", label: "Esporta MIDI…", desc: "Un file MIDI di tipo 1: una traccia dei tempi e una per ogni traccia, con ritornelli e finali scritti per intero. Le perdite sostanziali si confermano prima di scrivere", words: "midi mid esporta file smf tracce", run: () => midiDialog() },
