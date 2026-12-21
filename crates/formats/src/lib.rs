@@ -3,6 +3,7 @@
 
 mod gp5;
 pub mod detach;
+pub mod detect;
 pub mod fsio;
 pub mod gitpack;
 pub mod history;
@@ -32,6 +33,10 @@ pub fn open(bytes: &[u8]) -> Result<Opened> {
         return Err("Il file è troppo grande per essere una tablatura.".into());
     }
     use profile::Family;
+    // an archive the application cannot look into is reported before any parser runs
+    if let detect::Detection::Inaccessible(why) = detect::detect(bytes, None) {
+        return Err(why);
+    }
     let opened = match profile::detect(bytes).map(|id| id.family) {
         Some(Family::Gp) => gpif::parse(&zip_score(bytes)?, "Guitar Pro 7/8 (.gp)")?,
         Some(Family::Gpx) => gpif::parse(&gpx::score(bytes)?, "Guitar Pro 6 (.gpx)")?,

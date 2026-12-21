@@ -111,21 +111,22 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** (delivered)
 
 ### Task 4: Ranked detection with evidence, ambiguity and inaccessible content
+**Evidence:** crates/formats/src/detect.rs:detect/with_adapters, crates/formats/tests/detect.rs, lib.rs:open refuses encrypted archives
 **Files:** Create `crates/formats/src/detect.rs`; Modify `crates/formats/src/lib.rs` (`open` calls `detect`); Test `crates/formats/tests/detect.rs`
 **Interfaces:** Consumes `open(bytes)`. Produces
 `pub struct Candidate { adapter: &'static str, family: &'static str, version: String, confidence: u8, evidence: Vec<String> }`,
 `pub enum Detection { Single(Candidate), Ambiguous(Vec<Candidate>), Inaccessible(String), Unknown }`,
 `pub fn detect(bytes: &[u8], extension: Option<&str>) -> Detection`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `extension_never_overrides_content`: a gp5 byte string with extension `"gp"` returns `Single` with `family == "gp5"` and evidence mentioning the signature; the same bytes with extension `"gp5"` return the same candidate.
   `zip_without_score_is_unknown`: `PK\x03\x04` zip containing only `a.txt` returns `Unknown`.
   `encrypted_zip_is_inaccessible`: local header with general-purpose flag bit 0 set returns `Inaccessible`; `open` then errors without calling any parser.
   `future_gp5_version_is_candidate_with_low_confidence`: header `FICHIER GUITAR PRO v5.99` returns `Single` with `confidence < 50` and evidence "unknown minor version".
   `ambiguous_when_two_signatures_match`: fabricated polyglot (`BCFS` at 0 and gp5 header at 1 cannot both hold, so use a registered test adapter in `detect::with_adapters`) returns `Ambiguous` listing both, sorted by confidence descending.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test detect` fails to compile (`detect` missing).
-- [ ] **Step 3: Implement `pub fn detect` in `crates/formats/src/detect.rs`** reading at most the first 64 KiB plus the zip central directory entry names (never extracting); extension only adds an `"extension agrees"` evidence line or lowers nothing.
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test detect`
-- [ ] **Step 5: Commit** `git add crates/formats && git commit -m "feat(formats): ranked detection with evidence"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test detect` fails to compile (`detect` missing).
+- [x] **Step 3: Implement `pub fn detect` in `crates/formats/src/detect.rs`** reading at most the first 64 KiB plus the zip central directory entry names (never extracting); extension only adds an `"extension agrees"` evidence line or lowers nothing.
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test detect`
+- [x] **Step 5: Commit** `git add crates/formats && git commit -m "feat(formats): ranked detection with evidence"`
 
 ### Task 5: Resource ceilings
 **Files:** Create `crates/formats/src/limits.rs`; Modify `lib.rs`, `gpx.rs`, `gpif.rs`, `gp5.rs`, `model.rs` (Report cap); Test `crates/formats/tests/limits.rs`
