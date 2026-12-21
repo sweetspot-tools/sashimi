@@ -227,7 +227,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
             raw.push((TRACK, i, at, r.p));
         }
         let drums = flags & 1 != 0 || channel == 10;
-        let slot = usize::try_from((port - 1) * 16 + channel - 1).ok().and_then(|c| programs.get(c)).copied().unwrap_or((27, 13, 8));
+        let slot = usize::try_from((i64::from(port) - 1) * 16 + i64::from(channel) - 1).ok().and_then(|c| programs.get(c)).copied().unwrap_or((27, 13, 8));
         let (kind, stand_in) = if drums { ("drums", false) } else { kind_of(slot.0) };
         if stand_in {
             rep.approx("Timbro: lo strumento originale suona come chitarra acustica", Some([i, 0]));

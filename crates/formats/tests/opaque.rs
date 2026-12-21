@@ -10,7 +10,7 @@ use sashimi_formats::transaction::{Writer, prepare};
 use serde_json::json;
 
 fn blocks() -> Blocks {
-    Blocks { subtitle: "Sottotitolo", notice: "Nota dell'autore", album: "Album", master: 7, page_text: "Intestazione", instrument: 9, instrument_name: "Strumento RSE" }
+    Blocks { subtitle: "Sottotitolo", notice: "Nota dell'autore", album: "Album", master: 7, page_text: "Intestazione", instrument: 9, instrument_name: "Strumento RSE", ..Default::default() }
 }
 fn opened(b: &Blocks) -> sashimi_formats::model::Opened {
     sashimi_formats::open(&gp5_build("5.10", b"testo cantato", [4, 4], b)).unwrap()

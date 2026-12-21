@@ -407,17 +407,18 @@ Rust `pub fn run_isolated(cmd: &Path, input: &[u8], limits: &Limits) -> Result<V
 - [x] **Step 5: Commit** `git commit -m "feat(formats): bounded cache and cancellable open and write"`
 
 ### Task 21: Fixtures, corpus manifest and certification gate
+**Evidence:** fixture Feature/song_with/corrupt, manifest reader and check_corpus, uncertified_claims gate; tests/certification.rs 10; robustness reads the manifest; adversarial set found and fixed an i32 overflow in gp5 mixer slot (extreme_port_and_channel_values_never_overflow RED to GREEN); 360k extra seeds clean
 **Files:** Create `crates/formats/tests/fixture/mod.rs`, `crates/formats/tests/certification.rs`; Modify `crates/formats/tests/robustness.rs`
 **Interfaces:** Produces `fixture::song(features: &[Feature]) -> Song` (deterministic), `fixture::corrupt(bytes, seed) -> Vec<u8>`, private manifest `private/samples/manifest.json` entries `{ sha256, family, version, expected: "open"|"recover"|"refuse" }`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `fixture_is_deterministic`: `song(&[Feature::Ties]) == song(&[Feature::Ties])`.
   `private_samples_match_manifest_hashes`: for each entry present the file hash equals `sha256` (skipped when the directory is absent, test prints "skipped").
   `no_writer_certified_without_evidence`: every registry family with `certified()` has a corresponding evidence entry `private/evidence/<family>-<version>.json`, or the test lists it as failing; today none is certified so it passes.
   `adversarial_set_never_panics`: generated truncations and bit flips of `fixture::song` bytes through `Gp5Writer` never panic `open`.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test certification`
-- [ ] **Step 3: Implement the builders and the manifest reader**; keep `damaged_samples_never_panic` and extend it to read the same manifest.
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
-- [ ] **Step 5: Commit** `git commit -m "test(formats): deterministic fixtures, corpus manifest and certification gate"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test certification`
+- [x] **Step 3: Implement the builders and the manifest reader**; keep `damaged_samples_never_panic` and extend it to read the same manifest.
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
+- [x] **Step 5: Commit** `git commit -m "test(formats): deterministic fixtures, corpus manifest and certification gate"`
 
 ### Task 22: `.score` payload and source-retention policy
 **Files:** Create `app/src/retention.ts`; Test `app/src/retention.test.ts`
