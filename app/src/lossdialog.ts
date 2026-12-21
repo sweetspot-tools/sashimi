@@ -12,6 +12,7 @@ const FEATURE: Record<string, string> = {
   string: "note su corde oltre il limite", track: "tracce oltre il limite", hopo: "legati (hammer-on e pull-off)", palmMute: "palm mute", letRing: "let ring",
   repeatStart: "inizio ritornello", repeatEnd: "fine ritornello", ending: "finali di ritornello", link: "sezioni collegate", apart: "tracce tenute a parte",
   frozen: "sezioni bloccate", tup: "gruppi irregolari", dyn: "dinamiche", text: "testi", chord: "accordi", tempo: "cambi di tempo", section: "nomi delle sezioni",
+  harmonic: "armonici", bend: "bend", vibrato: "vibrato", slide: "slide",
 };
 export const featureLabel = (f: string) => FEATURE[f] ?? f;
 

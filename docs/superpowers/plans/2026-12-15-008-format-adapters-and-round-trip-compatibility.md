@@ -297,22 +297,23 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: direct-save session policy for external targets"`
 
 ### Task 15: Session-only markers
+**Evidence:** app/src/markers.ts markers/groupMarkers/markerLabel/markersHtml/drawSessionMarks; markers.test.ts 14 tests; mutants killed
 **Files:** Create `app/src/markers.ts`; Modify `app/src/render.ts` (small corner indicator, never fading notes); Test `app/src/markers.test.ts`
 **Interfaces:** Consumes `compareSongs`, `Session`. Produces
 `interface Marker { track: number; bar: number; feature: string; label: string }`,
 `markers(s: Session, current: Song): Marker[]`,
 `groupMarkers(m: Marker[]): {track: number; bar: number; features: string[]}[]`,
 `markerLabel(m: Marker): string` ("In Sashimi, assente dal file esterno: ...").
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `no_markers_before_first_accepted_save`: `markers({accepted:false,..}, richSong)` is `[]` even when the target cannot hold bends.
   `markers_appear_after_acceptance`: with `accepted: true` and `verified` lacking the bend, one marker for the bend bar.
   `markers_update_after_new_verified_save`: `afterSave` with a verified song that now contains the bend yields `[]`.
   `marker_text_never_says_disabled`: `markerLabel` contains "assente dal file" and does not contain "disattiv".
   `grouping_by_track_and_bar`.
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- markers`
-- [ ] **Step 3: Implement `markers` in `app/src/markers.ts`** via `compareSongs(current, s.verified)`; renderer draws an outline marker with `aria-label` from `markerLabel`.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test -- markers && pnpm --dir app exec tsc --noEmit`
-- [ ] **Step 5: Commit** `git commit -m "feat: mark session-only content after the first accepted external save"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- markers`
+- [x] **Step 3: Implement `markers` in `app/src/markers.ts`** via `compareSongs(current, s.verified)`; renderer draws an outline marker with `aria-label` from `markerLabel`.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test -- markers && pnpm --dir app exec tsc --noEmit`
+- [x] **Step 5: Commit** `git commit -m "feat: mark session-only content after the first accepted external save"`
 
 ### Task 16: Final consolidation check on tab and application close
 **Files:** Create `app/src/closecheck.ts`; Modify `app/src/open.ts` (guard replaced), `app/src/main.ts` (Tauri `onCloseRequested`); Test `app/src/closecheck.test.ts`
