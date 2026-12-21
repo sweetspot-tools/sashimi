@@ -220,13 +220,14 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "refactor(formats): deserializable interchange model"`
 
 ### Task 11: Semantic loss comparison
+**Evidence:** app/src/lossdiff.ts:compareSongs, app/src/loss.ts:assemble/locate/isMaterial/material, app/src/lossdiff.test.ts
 **Files:** Create `app/src/loss.ts`; Test `app/src/loss.test.ts`
 **Interfaces:** Consumes `Song` from `app/src/model.ts`. Produces
 `type LossCategory = "deleted"|"approximated"|"flattened"|"notation"|"playback"|"opaque"|"validation"`,
 `interface LossItem { category: LossCategory; track: number; bar: number; feature: string; material: boolean; before?: string; after?: string }`,
 `interface LossReport { items: LossItem[]; counts: Record<LossCategory, number>; material: boolean }`,
 `compareSongs(complete: Song, reread: Song, extra?: {opaqueInvalidated?: string[]; validation?: string[]}): LossReport`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `identical_songs_have_no_items`: `compareSongs(s, structuredClone(s)).items.length === 0`, `material === false`.
   `equivalent_serialization_is_not_a_loss`: same beat with `notes` listed in reverse string order, same song with object keys reordered, gives no items.
   `dropped_bend_is_deleted_and_material`: remove `bend: 4` from a note: one item `{category:"deleted", feature:"bend", track:0, bar:2, material:true}`.
@@ -235,10 +236,10 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
   `lyrics_and_text_loss_is_material_even_if_non_musical`: `beat.text` dropped gives `material: true`; `track.color` change gives `material: false` unless the song title or a name changed.
   `opaque_invalidation_is_reported`: `extra.opaqueInvalidated = ["page-layout"]` gives one `opaque` item.
   `counts_match_items`.
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- loss`
-- [ ] **Step 3: Implement `compareSongs` in `app/src/loss.ts`** canonicalizing notes by string before diffing; material rule from spec "first-save decision".
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test -- loss`
-- [ ] **Step 5: Commit** `git commit -m "feat: semantic loss comparison between session and re-read target"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- loss`
+- [x] **Step 3: Implement `compareSongs` in `app/src/loss.ts`** canonicalizing notes by string before diffing; material rule from spec "first-save decision".
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test -- loss`
+- [x] **Step 5: Commit** `git commit -m "feat: semantic loss comparison between session and re-read target"`
 
 ### Task 12: Write transaction with re-read verification
 **Files:** Create `crates/formats/src/write.rs`; Modify `lib.rs`, `app/src-tauri/src/lib.rs` (`write_candidate`, `commit_candidate`); Test `crates/formats/tests/write.rs`
