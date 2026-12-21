@@ -26,7 +26,8 @@ export interface DirectIo {
   targets(): Promise<ExternalTarget[]>;
   writeCandidate(song: Song, family: string, version: string): Promise<CandidateInfo>;
   commitCandidate(a: { token: string; dest: string; expected: string | null }): Promise<{ path: string; fingerprint: string }>;
-  choosePath(suggested: string, ext: string, label: string): Promise<string | null>;
+  /** `added`: il nome ha ricevuto l'estensione dopo la scelta, e il sistema non ha chiesto se sostituire il file che ora indica. */
+  choosePath(suggested: string, ext: string, label: string): Promise<{ path: string; added: boolean } | null>;
   /** Il confronto semantico: decide chi lo vede. */
   review(r: LossReport): Promise<LossChoice>;
   choose(rows: Row[], describe: (r: Row) => Promise<string>): Promise<Row | null>;
@@ -38,7 +39,7 @@ const tauriDirect: DirectIo = {
   targets: async () => (await invoke<Manifest[]>("adapter_registry")).flatMap(m => m.families).filter(f => f.caps.includes("writeSame")).map(f => ({ family: f.family, version: f.version, experimental: f.experimental })),
   writeCandidate: (song, family, version) => invoke<CandidateInfo>("write_candidate", { song, family, version }),
   commitCandidate: a => invoke<{ path: string; fingerprint: string }>("commit_candidate", a),
-  choosePath: (suggested, ext, label) => invoke<string | null>("choose_target_path", { suggested, ext, label }),
+  choosePath: (suggested, ext, label) => invoke<{ path: string; added: boolean } | null>("choose_target_path", { suggested, ext, label }),
   review: r => reviewLoss(r, { title: "Confronto semantico", accept: "Salva nel formato esterno" }),
   choose: (rows, describe) => chooseTarget(rows, describe),
   report: (t, x) => void message(t, x),
@@ -144,9 +145,10 @@ async function pick(mode: SaveOp, io: DirectIo, targets: ExternalTarget[], ds: D
     if (choice === "saveNative") return "saveAs";
     accepted = true;
   }
-  const path = await io.choosePath(`${exportSource().title || "Senza titolo"}.${fmt.ext}`, fmt.ext, fmt.label);
-  if (!path) return null;
-  await place(mode, io, cand, target, path, null, ds, accepted);
+  const chosen = await io.choosePath(`${exportSource().title || "Senza titolo"}.${fmt.ext}`, fmt.ext, fmt.label);
+  if (!chosen) return null;
+  // un nome che ha ricevuto l'estensione dopo la scelta non è stato confermato dal sistema: un file che c'è già non si sostituisce
+  await place(mode, io, cand, target, chosen.path, chosen.added ? "absent" : null, ds, accepted);
   return null;
 }
 

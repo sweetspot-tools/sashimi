@@ -39,7 +39,7 @@ export function compareSongs(complete: Song, reread: Song, extra: { opaqueInvali
     out.set(key, { category, feature, section: where[bar]?.section ?? null, group: where[bar]?.group ?? null, track, bar, count, material: isMaterial(feature, category), ...(before !== undefined || after !== undefined ? { before: show(before), after: show(after) } : {}) });
   };
 
-  diff(complete as unknown as Rec, reread as unknown as Rec, new Set([...ENTITY, "bars", "tracks"]), {}, (f, c, x, y) => add(c, f, -1, 0, x, y));
+  diff(complete as unknown as Rec, reread as unknown as Rec, new Set([...ENTITY, "bars", "tracks", "opaque"]), {}, (f, c, x, y) => add(c, f, -1, 0, x, y));
 
   // le ripetizioni espanse: le battute non corrispondono più una a una, e il resto del confronto non avrebbe senso
   const flattened = reread.bars.length > complete.bars.length && complete.bars.some(b => b.repeatEnd) && !reread.bars.some(b => b.repeatEnd);
@@ -82,6 +82,10 @@ export function compareSongs(complete: Song, reread: Song, extra: { opaqueInvali
     }
   }
 
+  // the blocks a format does not model: kept when the file read back holds the same payload for the same track, whatever bar they hung from
+  const key = (e: { source: string; track: number; payload: string }) => `${e.source}|${e.track}|${e.payload}`;
+  const back = new Set((reread.opaque ?? []).map(key));
+  for (const e of complete.opaque ?? []) if (e.valid && !back.has(key(e))) add("omitted", "opaque", e.track, 0);
   for (const name of extra.opaqueInvalidated ?? []) add("invalidated", `opaque:${name}`, -1, 0);
   for (const msg of extra.validation ?? []) add("lost", `validation:${msg}`, -1, 0);
   return assemble(out.values());

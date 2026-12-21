@@ -34,6 +34,7 @@ import { Box, ScoreView } from "./view";
 import { CELL, drawOverview, markOverview, playOverview, resetOverview, stripHtml } from "./overview";
 import { initOpen, load } from "./open";
 import { installConsolidationHost } from "./closehost";
+import { setHeldOnlyHere } from "./recoverysession";
 import { drawSessionMarks, groupMarkers, markers, markersHtml } from "./markers";
 import { exportSource } from "./experiments/exportSource";
 import { session } from "./savefile";
@@ -992,5 +993,6 @@ document.fonts.load("32px Bravura").then(() => {
   scroller.focus({ preventScroll: true });
   initOpen();
   installConsolidationHost();
+  setHeldOnlyHere(() => sessionGroups().length > 0);
 });
 if (import.meta.env.DEV) Object.assign(window, { sashimi: { S, st, prefs, cmd, commands, player, load, view, cluster: () => cluster, history: { docHistory, receivePackage, sendPackage, RevisionLog, buildPackage }, buildPrint, docs, tabs: docTabs, playedRows } });

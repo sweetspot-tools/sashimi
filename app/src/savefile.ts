@@ -190,6 +190,7 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
     if (docHistory() !== dh) return recovery.saved(before);
     st.file = { name: base(saved.path), format: "Sashimi (.score)", issues: [], source: activeAfter(op, file, written) };
     S.markSaved(seen, false); // gli esperimenti non stanno ancora nel file: restano da salvare
+    session.direct = null; // il file ora è nativo: la sessione su un formato esterno riguardava il file di prima
     session.externalChanged = false; // il cambiamento esterno riguardava il file di prima: questo è appena scritto
     session.recoveryLevel = false; // il nuovo file è un documento a pieno titolo: quello che c'era di rovinato è già vuoto
     if (written.path !== file?.path) await holdLock(written, sys, lockPath(file));

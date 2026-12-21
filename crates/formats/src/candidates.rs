@@ -58,7 +58,14 @@ impl CandidateStore {
         let candidate = prepare_cancellable(w.as_ref(), song, cancel)?;
         self.counter += 1;
         let token = format!("{}-{}", self.counter, to_hex(&candidate.fingerprint));
-        let info = CandidateInfo { token: token.clone(), reread: candidate.reread.clone(), fingerprint: to_hex(&candidate.fingerprint), bytes: candidate.bytes.len() };
+        // the blocks the file carries come back with the song, so the comparison can tell the ones that were kept from the ones that were dropped
+        let mut reread = candidate.reread.clone();
+        if let Ok(o) = crate::open(&candidate.bytes)
+            && !o.opaque.is_empty()
+        {
+            reread.extra.insert("opaque".into(), serde_json::to_value(&o.opaque).unwrap_or_default());
+        }
+        let info = CandidateInfo { token: token.clone(), reread, fingerprint: to_hex(&candidate.fingerprint), bytes: candidate.bytes.len() };
         self.held.push_back(Held { token, family: family.into(), version: version.into(), candidate });
         while self.held.len() > KEEP {
             self.held.pop_front();

@@ -41,7 +41,7 @@ try {
           for (const t of reread.tracks) for (const b of t.bars) for (const v of b) for (const be of v) for (const n of be.notes) delete n.accent;
           return { token: `t${window.__calls.length}`, reread, fingerprint: "aa".repeat(32), bytes: 10 };
         }
-        if (cmd === "choose_target_path") return "/m/nuovo.gp5";
+        if (cmd === "choose_target_path") return { path: "/m/nuovo.gp5", added: false };
         if (cmd === "commit_candidate") { window.__commits = [...(window.__commits ?? []), { dest: args.dest, expected: args.expected }]; return { path: args.dest, fingerprint: "bb".repeat(32) }; }
         return null;
       },

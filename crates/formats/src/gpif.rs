@@ -344,7 +344,12 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
                 for v in text(b, &["Voices"]).unwrap_or_default().split_whitespace().take(4) {
                     let mut seq = Vec::new();
                     match voices.get(v) {
-                        Some(v) => hurt |= read_voice(*v, &beats, &notes, &rhythms, info, &mut rep, at, &fermatas, &mut seq).is_err(),
+                        Some(v) => if read_voice(budget, *v, &beats, &notes, &rhythms, info, &mut rep, at, &fermatas, &mut seq).is_err() {
+                            // a broken reference damages this bar; the clock, Cancel and the ceiling end the whole read
+                            budget.check()?;
+                            budget.within()?;
+                            hurt = true;
+                        },
                         // -1 is how the format says "no voice here"
                         None => hurt |= v != "-1",
                     }
@@ -403,17 +408,20 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn read_voice<'a>(v: Node<'a, '_>, beats: &Index<'a, '_>, notes: &Index<'a, '_>, rhythms: &Index<'a, '_>, info: &mut TrackInfo, rep: &mut Report, at: Option<[usize; 2]>, fermatas: &[f64], seq: &mut Vec<Beat>) -> Result<()> {
+fn read_voice<'a>(budget: &Budget, v: Node<'a, '_>, beats: &Index<'a, '_>, notes: &Index<'a, '_>, rhythms: &Index<'a, '_>, info: &mut TrackInfo, rep: &mut Report, at: Option<[usize; 2]>, fermatas: &[f64], seq: &mut Vec<Beat>) -> Result<()> {
     let broken = || "Il file contiene riferimenti interni interrotti.".to_owned();
     let mut grace: Option<Note> = None;
     let mut pos = 0.0;
     for id in text(v, &["Beats"]).unwrap_or_default().split_whitespace() {
+        budget.expand(1)?;
+        if seq.len() % 1024 == 1023 { budget.check()? }
         let b = *beats.get(id).ok_or_else(broken)?;
         let r = child(b, "Rhythm").and_then(|r| r.attribute("ref")).and_then(|r| rhythms.get(r)).ok_or_else(broken)?;
         let (d, dots, tup, odd) = rhythm(*r).ok_or_else(broken)?;
         if odd { rep.approx("Durate oltre la semibiscroma o la semibreve: tempo esatto, grafia approssimata", at) }
         let mut beat = Beat { d, dots, tup, ..Default::default() };
         for id in text(b, &["Notes"]).unwrap_or_default().split_whitespace() {
+            budget.expand(1)?;
             let n = *notes.get(id).ok_or_else(broken)?;
             match note(n, info, rep, at, beat.notes.len()) {
                 Some(o) => {

@@ -36,7 +36,7 @@ function fakeIo(over: Partial<DirectIo> = {}, reread: (s: Song) => Song = lossle
     targets: async () => [gp5],
     writeCandidate: async (song, family, version) => { calls.candidates.push([family, version]); return { token: `t${++n}`, reread: reread(song), fingerprint: "aa".repeat(32), bytes: 10 }; },
     commitCandidate: async a => { calls.commits.push(a); return { path: a.dest, fingerprint: "bb".repeat(32) }; },
-    choosePath: async (suggested, ext) => { calls.paths.push([suggested, ext]); return `/m/new.${ext}`; },
+    choosePath: async (suggested, ext) => { calls.paths.push([suggested, ext]); return { path: `/m/new.${ext}`, added: false }; },
     review: async r => { calls.reviews.push(r); return "accept"; },
     choose: async rows => { calls.rows.push(rows.map(r => `${r.family} ${r.version}${r.recommended ? " *" : ""}`)); return rows.find(r => r.family === "gp5") ?? null; },
     report: (t, x) => { calls.reports.push(`${t}: ${x}`); },
@@ -211,6 +211,16 @@ describe("Save As and Save a Copy", () => {
     expect(c.commits).toHaveLength(0); // the candidates built for the summaries touch no file
     expect(c.paths).toHaveLength(0);
     expect(st.dirty).toBe(true);
+  });
+  it("a name that gained its extension after the chooser never replaces an existing file", async () => {
+    open(opened); edit();
+    const [io, c] = fakeIo({ choosePath: async () => ({ path: "/m/canzone.gp5", added: true }) });
+    await saveDocument("saveAs", io, legacy());
+    expect(c.commits).toEqual([{ token: "t1", dest: "/m/canzone.gp5", expected: "absent" }]);
+    const [io2, c2] = fakeIo({ choosePath: async () => ({ path: "/m/canzone.gp5", added: false }) });
+    open(opened); edit();
+    await saveDocument("saveCopy", io2, legacy());
+    expect(c2.commits[0].expected).toBeNull();
   });
   it("closing the path chooser writes nothing", async () => {
     open(opened); edit();

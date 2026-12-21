@@ -129,6 +129,44 @@ describe("compareSongs", () => {
     expect(r.entries).toHaveLength(1);
     expect(r.entries[0]).toMatchObject({ feature: "link", category: "reinterpreted", track: -1, bar: 0 });
   });
+  const block = (track: number, payload: string, valid = true) => ({ source: "gp5@5.10", track, bar: 0, barHash: "", payload, valid });
+  it("opaque blocks the file read back are not a loss, whatever bar they were anchored to", () => {
+    const s = rich(), back = structuredClone(s);
+    s.opaque = [block(0, "AQID"), { ...block(1, "BAUG"), bar: 3 }];
+    back.opaque = [block(0, "AQID"), block(1, "BAUG")];
+    expect(compareSongs(s, back).entries).toEqual([]);
+  });
+  it("a valid opaque block the file did not keep is an omission, material, one per block", () => {
+    const s = rich(), back = structuredClone(s);
+    s.opaque = [block(0, "AQID"), block(1, "BAUG")];
+    back.opaque = [block(0, "AQID")];
+    const r = compareSongs(s, back);
+    expect(r.entries).toHaveLength(1);
+    expect(r.entries[0]).toMatchObject({ category: "omitted", feature: "opaque", track: 1, material: true });
+    // a block that came back changed is not the block that was sent
+    back.opaque = [block(0, "AQID"), block(1, "XXXX")];
+    expect(compareSongs(s, back).entries).toHaveLength(1);
+    // the same payload under another track is not the same block
+    back.opaque = [block(0, "AQID"), block(0, "BAUG")];
+    expect(compareSongs(s, back).entries).toHaveLength(1);
+    // none came back at all
+    delete back.opaque;
+    expect(compareSongs(s, back).entries).toHaveLength(2);
+  });
+  it("an invalidated block is reported once, by the invalidation, not as an omission", () => {
+    const s = rich(), back = structuredClone(s);
+    s.opaque = [block(0, "AQID", false)];
+    const r = compareSongs(s, back, { opaqueInvalidated: ["gp5@5.10 traccia 1 battuta 1"] });
+    expect(r.entries.map(e => e.category)).toEqual(["invalidated"]);
+  });
+  it("section links Sashimi makes on its own at open are reported but never block a save", () => {
+    const s = rich(), back = structuredClone(s);
+    s.bars[0].link = "g1";
+    const r = compareSongs(s, back);
+    expect(r.entries).toHaveLength(1);
+    expect(r.entries[0].material).toBe(false);
+    expect(r.material).toBe(false);
+  });
   it("opaque invalidation is reported", () => {
     const s = rich(), r = compareSongs(s, structuredClone(s), { opaqueInvalidated: ["page-layout"] });
     expect(r.entries).toHaveLength(1);

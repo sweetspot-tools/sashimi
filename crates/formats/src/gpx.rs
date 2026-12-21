@@ -70,9 +70,17 @@ pub fn score(bytes: &[u8], budget: &Budget) -> Result<String> {
             let name = name.split(|b| *b == 0).next().unwrap_or_default();
             if name == b"score.gpif" {
                 let size = u32_at(fs, at + 0x8c).ok_or_else(bad)?;
+                if size as u64 > budget.limits.max_bytes {
+                    return Err("Il file .gpx supera la dimensione massima.".into());
+                }
+                // a sector table may list one sector many times: a real entry never holds more than the container it is stored in
+                if size > fs.len() {
+                    return Err(bad());
+                }
                 let mut data = Vec::new();
                 let mut p = at + 0x94;
                 while data.len() < size {
+                    if (p / 4) % 1024 == 0 { budget.check()? }
                     let block = u32_at(fs, p).filter(|b| *b != 0).ok_or_else(bad)?;
                     let from = block.checked_mul(SECTOR).ok_or_else(bad)?;
                     let part = fs.get(from..(from + SECTOR).min(fs.len())).filter(|s| !s.is_empty()).ok_or_else(bad)?;

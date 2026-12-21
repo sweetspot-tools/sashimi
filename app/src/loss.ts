@@ -27,7 +27,7 @@ export interface LossReport {
 }
 
 /** Caratteristiche che non cambiano né musica né testi né suono: stato dell'applicazione di origine. Tutto il resto è sostanziale. */
-const NON_MATERIAL = new Set(["color", "visible", "show"]);
+const NON_MATERIAL = new Set(["color", "visible", "show", "link"]);
 export const isMaterial = (feature: string, category: Category): boolean => category !== "preserved" && !NON_MATERIAL.has(feature);
 
 /** A quale sezione e a quale gruppo di occorrenze appartiene ogni battuta. */

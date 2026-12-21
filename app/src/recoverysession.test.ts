@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { bt, songOf } from "./fixtures";
 import { ensureIds } from "./model";
-import { RecoveryIo, docKey, recovery, tick } from "./recoverysession";
+import { RecoveryIo, docKey, recovery, setHeldOnlyHere, tick } from "./recoverysession";
 import * as S from "./state";
 import { st } from "./state";
 
@@ -35,5 +35,26 @@ describe("captureText and the regular capture", () => {
     await recovery.captureText("TEXT", [], fake);
     await tick(T + 1000, fake);
     expect(fake.capture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a document whose external file lacks part of it", () => {
+  it("is captured while saved, because that part lives only in memory", async () => {
+    open(); recovery.reset();
+    setHeldOnlyHere(() => true);
+    try {
+      const fake = io();
+      expect(st.dirty).toBe(false);
+      await tick(1000, fake);
+      await tick(1000 + 130_000, fake);
+      expect(fake.capture).toHaveBeenCalledTimes(1);
+    } finally { setHeldOnlyHere(() => false); }
+  });
+  it("is not captured when nothing is held only in memory and nothing changed", async () => {
+    open(); recovery.reset();
+    const fake = io();
+    await tick(1000, fake);
+    await tick(1000 + 130_000, fake);
+    expect(fake.capture).not.toHaveBeenCalled();
   });
 });

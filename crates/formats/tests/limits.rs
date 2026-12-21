@@ -126,3 +126,79 @@ fn the_summary_keeps_the_worst_folded_level() {
     assert_eq!(fed(true), "missing");
     assert_eq!(fed(false), "approx");
 }
+
+/// One voice listing `beats` references to one beat, and `bars` master bars pointing at the one bar: small on disk, huge once the references are followed.
+fn reference_bomb(beats: usize, bars: usize) -> Vec<u8> { reference_bomb_with(beats, bars, 0) }
+
+/// The same, with each beat listing `notes` references to one note.
+fn reference_bomb_with(beats: usize, bars: usize, notes: usize) -> Vec<u8> {
+    let list = if notes == 0 { String::new() } else { format!("<Notes>{}</Notes>", "0 ".repeat(notes)) };
+    let note_def = "<Notes><Note id=\"0\"><Properties><Property name=\"String\"><String>0</String></Property><Property name=\"Fret\"><Fret>3</Fret></Property></Properties></Note></Notes>";
+    let voice = "0 ".repeat(beats);
+    let mb = "<MasterBar><Time>4/4</Time><Bars>0</Bars></MasterBar>".repeat(bars);
+    zip_gpif(&format!(
+        "<GPIF><MasterTrack><Tracks>0</Tracks></MasterTrack><Tracks><Track id=\"0\"><Name>T0</Name></Track></Tracks><MasterBars>{mb}</MasterBars>\
+         <Bars><Bar id=\"0\"><Voices>0</Voices></Bar></Bars><Voices><Voice id=\"0\"><Beats>{voice}</Beats></Voice></Voices>\
+         <Beats><Beat id=\"0\"><Rhythm ref=\"0\"/>{list}</Beat></Beats>{note_def}<Rhythms><Rhythm id=\"0\"><NoteValue>Quarter</NoteValue></Rhythm></Rhythms></GPIF>"
+    ))
+}
+
+#[test]
+fn references_that_expand_past_the_entity_ceiling_are_refused_early() {
+    // 60,000 beats in 2,000 bars is 120 million beats once followed
+    let bomb = reference_bomb(60_000, 2_000);
+    assert!(bomb.len() < 10_000, "{}", bomb.len());
+    let t = std::time::Instant::now();
+    let err = open_with(&bomb, &Limits::default()).unwrap_err();
+    assert!(err.contains("entità"), "{err}");
+    assert!(t.elapsed() < Duration::from_secs(10), "{:?}", t.elapsed());
+}
+
+#[test]
+fn followed_references_count_against_the_ceiling_exactly() {
+    // 3 beats a bar, 4 bars: 12 beats. A ceiling of 11 refuses, 12 opens.
+    let f = reference_bomb(3, 4);
+    assert!(open_with(&f, &Limits { max_expanded: 11, ..Limits::default() }).unwrap_err().contains("entità"));
+    assert!(open_with(&f, &Limits { max_expanded: 12, ..Limits::default() }).is_ok());
+}
+
+#[test]
+fn followed_note_references_count_too() {
+    // 2 beats a bar, 3 bars, 2 note references a beat: 6 beats and 12 notes
+    let f = reference_bomb_with(2, 3, 2);
+    assert!(open_with(&f, &Limits { max_expanded: 17, ..Limits::default() }).unwrap_err().contains("entità"));
+    assert!(open_with(&f, &Limits { max_expanded: 18, ..Limits::default() }).is_ok());
+}
+
+/// A BCFS container whose `score.gpif` entry claims `size` bytes and whose sector table lists the same sector `n` times.
+fn repeated_sector_gpx(n: usize, size: u32) -> Vec<u8> {
+    let sect = 0x1000;
+    let mut fs = vec![0u8; sect];
+    let mut e = vec![1u8, 0, 0, 0].repeat((0x94 + 4 * n) / 4 + sect / 4);
+    e[0..4].copy_from_slice(&2u32.to_le_bytes());
+    e[4..131].fill(0);
+    e[4..14].copy_from_slice(b"score.gpif");
+    e[0x8c..0x90].copy_from_slice(&size.to_le_bytes());
+    fs.extend(e);
+    let mut out = b"BCFS".to_vec();
+    out.extend(fs);
+    out
+}
+
+#[test]
+fn a_gpx_entry_cannot_claim_more_than_its_container_holds() {
+    // 1,000 table entries pointing at one sector: 4 MB declared out of a file of a few KB, under the size ceiling
+    let f = repeated_sector_gpx(1_000, 1_000 * 0x1000);
+    assert!(f.len() < 20_000, "{}", f.len());
+    let t = std::time::Instant::now();
+    let err = open_with(&f, &Limits::default()).unwrap_err();
+    assert_eq!(err, "Il contenitore .gpx è danneggiato.", "refused before any sector is copied");
+    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+}
+
+#[test]
+fn a_gpx_entry_over_the_size_ceiling_is_refused_whatever_the_container() {
+    let f = repeated_sector_gpx(64, 0x5000);
+    let err = open_with(&f, &Limits { max_bytes: 0x4000, ..Limits::default() }).unwrap_err();
+    assert!(err.contains("massima"), "{err}");
+}

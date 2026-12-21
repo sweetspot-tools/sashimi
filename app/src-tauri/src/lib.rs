@@ -197,7 +197,7 @@ fn save_history(path: PathBuf, expected: Option<String>, history: Vec<Incoming>)
 fn choose_save_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
     let picked = app.dialog().file().set_title("Salva con nome").set_file_name(&suggested).add_filter("Partitura Sashimi", &["score"]).blocking_save_file();
     match picked {
-        Some(p) => Ok(Some(midi_path(p.into_path().map_err(|e| e.to_string())?).to_string_lossy().into_owned())),
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
         None => Ok(None),
     }
 }
@@ -231,7 +231,7 @@ fn midi_path(p: PathBuf) -> PathBuf {
 fn choose_midi_path(app: tauri::AppHandle, suggested: String) -> Result<Option<String>, String> {
     let picked = app.dialog().file().set_title("Esporta MIDI").set_file_name(&suggested).add_filter("MIDI", &["mid"]).blocking_save_file();
     match picked {
-        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned())),
+        Some(p) => Ok(Some(midi_path(p.into_path().map_err(|e| e.to_string())?).to_string_lossy().into_owned())),
         None => Ok(None),
     }
 }
@@ -264,15 +264,27 @@ fn commit_candidate(token: String, dest: PathBuf, expected: Option<String>, held
     Ok(CommittedFile { path: dest.to_string_lossy().into_owned(), fingerprint: fsio::to_hex(&fp) })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChosenPath {
+    path: String,
+    /// The extension was added after the chooser confirmed the name: the chooser never asked about overwriting the file that name now points at.
+    added: bool,
+}
+
 /// Shows the system "save as" chooser for a file of another format; the name always ends in `.<ext>`. `None` when it is cancelled.
 #[tauri::command(async)]
-fn choose_target_path(app: tauri::AppHandle, suggested: String, ext: String, label: String) -> Result<Option<String>, String> {
+fn choose_target_path(app: tauri::AppHandle, suggested: String, ext: String, label: String) -> Result<Option<ChosenPath>, String> {
     if ext.is_empty() || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("Estensione non valida.".into());
     }
     let picked = app.dialog().file().set_title("Salva con nome").set_file_name(&suggested).add_filter(&label, &[ext.as_str()]).blocking_save_file();
     match picked {
-        Some(p) => Ok(Some(with_extension(p.into_path().map_err(|e| e.to_string())?, &ext).to_string_lossy().into_owned())),
+        Some(p) => {
+            let chosen = p.into_path().map_err(|e| e.to_string())?;
+            let named = with_extension(chosen.clone(), &ext);
+            Ok(Some(ChosenPath { added: named != chosen, path: named.to_string_lossy().into_owned() }))
+        }
         None => Ok(None),
     }
 }

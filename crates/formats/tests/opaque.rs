@@ -103,13 +103,29 @@ fn another_family_or_major_version_is_never_copied() {
 }
 
 #[test]
-fn a_block_bound_to_another_bar_is_not_written() {
+fn a_block_that_moved_with_its_bar_is_still_written() {
+    // song-level and track-level blocks live at fixed places in the file: inserting a bar before bar 0 moves their anchor, not them
     let o = opened(&blocks());
     let mut s = sent(&o);
     for e in s.extra.get_mut("opaque").unwrap().as_array_mut().unwrap() {
         e["bar"] = json!(2);
     }
-    assert!(sashimi_formats::open(&Gp5Writer.serialize(&s).unwrap()).unwrap().opaque.is_empty());
+    let back = sashimi_formats::open(&Gp5Writer.serialize(&s).unwrap()).unwrap();
+    assert_eq!(back.opaque.len(), o.opaque.len());
+    for (a, b) in back.opaque.iter().zip(&o.opaque) {
+        assert_eq!((&a.payload, a.track), (&b.payload, b.track));
+    }
+}
+
+#[test]
+fn two_blocks_of_one_kind_for_one_track_write_one() {
+    let o = opened(&blocks());
+    let mut s = sent(&o);
+    let list = s.extra.get_mut("opaque").unwrap().as_array_mut().unwrap();
+    let copy = list.clone();
+    list.extend(copy);
+    let back = sashimi_formats::open(&Gp5Writer.serialize(&s).unwrap()).unwrap();
+    assert_eq!(back.opaque, o.opaque);
 }
 
 #[test]

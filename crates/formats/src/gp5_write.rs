@@ -305,21 +305,23 @@ pub(crate) fn default_block(kind: u8) -> Vec<u8> {
 }
 
 /// The unmodelled blocks a song carries from the file it was opened from (or from a native file that kept them): valid payloads of
-/// this family and major version, bound to the first bar. Anything else is not copied.
+/// this family and major version. These blocks sit at fixed places in the file (the song's, or one track's), so the bar they were anchored to
+/// does not matter for writing: inserting a bar before it must not drop lyrics or page setup. Anything else is not copied.
 fn kept(song: &Song) -> Vec<(u8, usize, Vec<u8>)> {
     let Some(list) = song.extra.get("opaque").and_then(|v| v.as_array()) else { return Vec::new() };
+    let mut seen = std::collections::HashSet::new();
     list.iter()
         .filter_map(|e| {
             let src = e.get("source")?.as_str()?;
             let (family, version) = src.split_once('@')?;
-            if family != "gp5" || version.split('.').next() != Some("5") || e.get("valid")?.as_bool()? != true || e.get("bar")?.as_u64()? != 0 {
+            if family != "gp5" || version.split('.').next() != Some("5") || e.get("valid")?.as_bool()? != true {
                 return None;
             }
             let raw = crate::b64::decode(e.get("payload")?.as_str()?)?;
             let (kind, body) = raw.split_first()?;
             // a payload is only trusted at the size its kind has when it is empty or longer: a truncated one would shift everything after it
             let track = e.get("track")?.as_u64()? as usize;
-            (body.len() >= default_block(*kind).len()).then(|| (*kind, track, body.to_vec()))
+            (body.len() >= default_block(*kind).len() && seen.insert((*kind, track))).then(|| (*kind, track, body.to_vec()))
         })
         .collect()
 }

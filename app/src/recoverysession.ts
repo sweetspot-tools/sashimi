@@ -35,10 +35,14 @@ export function docKey(): string {
   return s?.identity ? `id:${s.identity}` : s?.path ? `path:${s.path}` : `untitled:${untitled}`;
 }
 
+/** Ciò che il file esterno del documento non tiene sta solo in memoria: finché c'è, il documento ha bisogno di recupero anche se è tutto salvato. */
+let heldOnlyHere: () => boolean = () => false;
+export const setHeldOnlyHere = (f: () => boolean): void => { heldOnlyHere = f; };
+
 /** Un controllo: da chiamare a intervalli. Un errore di recupero non deve mai disturbare chi scrive. */
 export async function tick(now: number, io: RecoveryIo = defaultIo()): Promise<void> {
   const mine = tracker; // se durante l'attesa si cambia scheda, la cattura va accreditata al documento che l'ha fatta
-  if (!st.dirty) { mine.changedSince = null; return; }
+  if (!st.dirty && !heldOnlyHere()) { mine.changedSince = null; return; }
   noteChange(mine, now);
   if (!shouldCapture(mine.changedSince, mine.lastCapture, now)) return;
   try {

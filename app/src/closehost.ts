@@ -14,8 +14,8 @@ export function installConsolidationHost(): void {
     saveAsScore: async id => {
       if (id !== tabs().active) { if (!switchTo(id)) return false; afterSwap(); }
       await runSave("saveAs");
-      // è andata a buon fine se il documento ora sta in un file nativo e non ha modifiche da salvare
-      return st.file?.source?.format === "score" && !st.dirty;
+      // è andata a buon fine se il documento ora sta in un file nativo; gli esperimenti non stanno nel file e restano da parte, come dice il salvataggio
+      return st.file?.source?.format === "score";
     },
   });
 }

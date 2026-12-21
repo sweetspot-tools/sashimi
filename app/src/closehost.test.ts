@@ -90,10 +90,10 @@ describe("the consolidation host", () => {
     expect(redraw).toHaveBeenCalledTimes(1);
     onSwapped(() => S.refresh(true));
   });
-  it("a native file that still has unsaved changes does not count as consolidated", async () => {
+  it("a native file written while experiments are still unsaved counts as consolidated: the music is in the file", async () => {
     session.direct = direct(diverged());
     nativeSave = () => { st.file = { name: "a.score", format: "score", issues: [], source: { path: "/m/a.score", format: "score", version: "1", fingerprint: "00", identity: "x", readOnly: false } }; S.edit("x", () => { st.song.tracks[0].bars[0][0][0].notes[0].f++; }); };
-    expect(await settleClose("closeTab", tabs().active, async () => "saveAsScore")).toBe("stay");
+    expect(await settleClose("closeTab", tabs().active, async () => "saveAsScore")).toBe("consolidated");
     nativeSave = () => {};
   });
   it("a tab kept aside without a session has nothing to settle, and one with a session is compared with its own song", async () => {

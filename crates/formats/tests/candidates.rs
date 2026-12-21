@@ -144,3 +144,24 @@ fn opaque_blocks_travel_in_the_song_the_application_sends() {
     store.commit(&info.token, &d.join("o.gp5"), None, &live()).unwrap();
     assert!(String::from_utf8_lossy(&std::fs::read(d.join("o.gp5")).unwrap()).contains("Sotto"));
 }
+
+#[test]
+fn the_reread_lists_the_blocks_the_file_kept_so_the_comparison_can_tell_kept_from_dropped() {
+    let o = sashimi_formats::open(&fixture::gp5_build("5.10", b"testo", [4, 4], &fixture::Blocks { subtitle: "Sotto", ..Default::default() })).unwrap();
+    assert!(!o.opaque.is_empty());
+    let mut s = o.song.clone();
+    s.extra.insert("opaque".into(), serde_json::to_value(&o.opaque).unwrap());
+    let info = CandidateStore::default().prepare(&s, "gp5", "5.10", &live()).unwrap();
+    let list = info.reread.extra.get("opaque").and_then(|v| v.as_array()).expect("the reread lists the blocks it found");
+    assert_eq!(list.len(), o.opaque.len());
+    for (e, a) in list.iter().zip(&o.opaque) {
+        assert_eq!(e["payload"], a.payload.as_str());
+        assert_eq!(e["track"], a.track);
+    }
+    // without blocks the reread has no list
+    assert!(CandidateStore::default().prepare(&song(), "gp5", "5.10", &live()).unwrap().reread.extra.get("opaque").is_none());
+    // blocks that were not sent are not in the file: the reread says so by having none
+    let mut bare = o.song.clone();
+    bare.extra.remove("opaque");
+    assert!(CandidateStore::default().prepare(&bare, "gp5", "5.10", &live()).unwrap().reread.extra.get("opaque").is_none());
+}

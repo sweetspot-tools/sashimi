@@ -255,6 +255,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
 
     for m in 0..bars.len() {
         for t in 0..tracks.len() {
+            budget.check()?;
             let at = Some([t, m]);
             let mut voices = Vec::new();
             for _ in 0..2 {

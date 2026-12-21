@@ -46,6 +46,15 @@ describe("runSave", () => {
     expect(c.saved[0].expected).toBeNull();
     expect(c.saved[0].identity).toBeNull();
   });
+  it("a native Save As ends the session on an external format, a native Save a Copy does not", async () => {
+    open(external); edit();
+    session.direct = { target: { family: "gp5", version: "5.10", experimental: true }, sourceReadOnly: false, accepted: true, verified: st.song };
+    const [io] = fakeIo();
+    await runSave("saveCopy", io);
+    expect(session.direct).not.toBeNull();
+    await runSave("saveAs", io);
+    expect(session.direct).toBeNull();
+  });
   it("Save As becomes the active file after the write", async () => {
     open(external); edit();
     expect(st.dirty).toBe(true);

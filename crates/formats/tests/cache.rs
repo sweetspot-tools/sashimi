@@ -330,3 +330,14 @@ fn a_native_document_is_read_without_the_cache() {
     sashimi_formats::read_cached(&bytes, &Limits::default(), &CancelToken::new(), &mut c).unwrap();
     assert_eq!(c.len(), 0);
 }
+
+#[test]
+fn the_gp5_reader_looks_at_the_token_once_per_bar_and_track_of_the_body_too() {
+    let bytes = gp5_minimal(b"");
+    let budget = Budget::new(&Limits::default());
+    let o = open_budget(&bytes, &budget).unwrap();
+    let (bars, tracks) = (o.song.bars.len(), o.song.tracks.len());
+    assert!(bars > 0 && tracks > 0);
+    // the headers look once per bar and once per track; the body once for each bar of each track
+    assert!(budget.checks() >= bars + tracks + bars * tracks, "{} checks for {bars} bars and {tracks} tracks", budget.checks());
+}
