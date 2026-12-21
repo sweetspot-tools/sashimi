@@ -14,6 +14,8 @@ pub enum WriteError {
     Verify(String),
     /// The destination no longer has the content the caller last saw.
     DestinationChanged,
+    /// Asked to stop before the replace: the destination is as it was.
+    Cancelled,
     Io(io::Error),
 }
 impl From<io::Error> for WriteError {
@@ -26,6 +28,7 @@ impl std::fmt::Display for WriteError {
         match self {
             WriteError::Verify(m) => write!(f, "Verifica non riuscita: {m}"),
             WriteError::DestinationChanged => write!(f, "Il file è cambiato dopo l'ultima lettura."),
+            WriteError::Cancelled => write!(f, "{}", crate::CANCELLED),
             WriteError::Io(e) => write!(f, "{e}"),
         }
     }
@@ -114,7 +117,7 @@ pub fn write_atomic(
     if back != bytes {
         return Err(WriteError::Verify("il file temporaneo non coincide con ciò che si doveva scrivere".into()));
     }
-    verify(&back).map_err(WriteError::Verify)?;
+    verify(&back).map_err(|m| if m == crate::CANCELLED { WriteError::Cancelled } else { WriteError::Verify(m) })?;
     // the check and the rename are one step: two writers that saw the same file must not both pass the check
     static REPLACING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _replacing = REPLACING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());

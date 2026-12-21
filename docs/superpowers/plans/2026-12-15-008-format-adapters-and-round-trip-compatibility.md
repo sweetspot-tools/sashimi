@@ -390,20 +390,21 @@ Rust `pub fn run_isolated(cmd: &Path, input: &[u8], limits: &Limits) -> Result<V
 - [x] **Step 5: Commit** `git commit -m "feat: adapter trust rules and isolated execution host"`
 
 ### Task 20: Cache and cancellable operations
+**Evidence:** cache.rs (Cache, CacheKey, hits, bounded entries and bytes), CancelToken, Budget::with_cancel, open_cancellable/open_budget/read_cancellable/read_cached, prepare_cancellable/commit_prepared_cancellable, WriteError::Cancelled, Tauri OpenOps cache and cancel_open, progress.ts withProgress and open.ts wiring; tests/cache.rs 20, tauri open_ops_tests 3, e2e/openprogress.mjs, mutants killed
 **Files:** Create `crates/formats/src/cache.rs`; Modify `lib.rs` (`CancelToken`), `app/src-tauri/src/lib.rs`, `app/src/open.ts` (progress, cancel button); Test `crates/formats/tests/cache.rs`
 **Interfaces:** Produces
 `struct CacheKey { fingerprint: String, adapter: String, adapter_version: String, schema: u32, options: String }`,
 `struct Cache { fn get(&self, k: &CacheKey, current_fingerprint: &str) -> Option<Opened>; fn put(&mut self, k: CacheKey, v: Opened); }` (bounded entries and bytes),
 `struct CancelToken(Arc<AtomicBool>)`, `open_cancellable(bytes, &Limits, &CancelToken) -> Result<Opened>`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `key_changes_with_adapter_version`: two keys differing only in `adapter_version` do not collide.
   `hit_revalidates_fingerprint`: `get(&k, "other")` returns `None`.
   `cache_is_bounded`: inserting 1000 entries keeps `len() <= 64`.
   `cancel_leaves_no_partial_document`: token cancelled before start returns `Err` "Annullato"; destination file of a concurrent `commit` is unchanged and no `*.tmp` remains.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test cache`
-- [ ] **Step 3: Implement in `cache.rs` and check the token at each bar/track loop and between transaction stages.**
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
-- [ ] **Step 5: Commit** `git commit -m "feat(formats): bounded cache and cancellable open and write"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test cache`
+- [x] **Step 3: Implement in `cache.rs` and check the token at each bar/track loop and between transaction stages.**
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
+- [x] **Step 5: Commit** `git commit -m "feat(formats): bounded cache and cancellable open and write"`
 
 ### Task 21: Fixtures, corpus manifest and certification gate
 **Files:** Create `crates/formats/tests/fixture/mod.rs`, `crates/formats/tests/certification.rs`; Modify `crates/formats/tests/robustness.rs`

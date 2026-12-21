@@ -2,7 +2,7 @@
 //! read the temporary back through the format's own reader, compare, check the destination was not changed by someone else,
 //! then replace it atomically. Any failure leaves the destination as it was. The writers of plan 008 plug in through `Writer`.
 
-use crate::Result;
+use crate::{CancelToken, Result};
 use crate::fsio::{Fingerprint, WriteError, write_atomic};
 use crate::model::Song;
 use std::path::Path;
@@ -43,12 +43,22 @@ fn same(a: &Song, b: &Song) -> bool {
 /// Phase one: serializes `song`, reads the bytes back as a fresh opener would, and checks the result against what the writer promised
 /// and against its validator. Touches no file.
 pub fn prepare(w: &dyn Writer, song: &Song) -> Result<Candidate> {
+    prepare_cancellable(w, song, &CancelToken::new())
+}
+
+/// `prepare` that looks at `cancel` between its stages and returns "Annullato." with no candidate.
+pub fn prepare_cancellable(w: &dyn Writer, song: &Song, cancel: &CancelToken) -> Result<Candidate> {
+    let stop = || if cancel.is_cancelled() { Err(crate::CANCELLED.to_string()) } else { Ok(()) };
+    stop()?;
     let bytes = w.serialize(song)?;
+    stop()?;
     let back = w.reread(&bytes).map_err(|e| format!("il file scritto non si rilegge: {e}"))?;
+    stop()?;
     if !same(&back, &w.expected(song)) {
         return Err("il brano riletto non coincide con quello promesso dallo scrittore".into());
     }
     w.validate(&back)?;
+    stop()?;
     let fingerprint = crate::fsio::fingerprint(&bytes);
     Ok(Candidate { bytes, reread: back, fingerprint })
 }
@@ -57,7 +67,16 @@ pub fn prepare(w: &dyn Writer, song: &Song) -> Result<Candidate> {
 /// checks `dest` still has the content the caller last saw, then replaces it atomically. Any failure leaves `dest` as it was.
 /// Returns the fingerprint of the file now at `dest`.
 pub fn commit_prepared(c: &Candidate, w: &dyn Writer, dest: &Path, expected: Option<Fingerprint>) -> std::result::Result<Fingerprint, WriteError> {
+    commit_prepared_cancellable(c, w, dest, expected, &CancelToken::new())
+}
+
+/// `commit_prepared` that stops once the temporary is written and before `dest` is replaced, leaving `dest` as it was and no temporary behind.
+/// Once the replace has begun it is one atomic step: a later cancel changes nothing.
+pub fn commit_prepared_cancellable(c: &Candidate, w: &dyn Writer, dest: &Path, expected: Option<Fingerprint>, cancel: &CancelToken) -> std::result::Result<Fingerprint, WriteError> {
     write_atomic(dest, &c.bytes, expected, &|written| {
+        if cancel.is_cancelled() {
+            return Err(crate::CANCELLED.to_string());
+        }
         let back = w.reread(written).map_err(|e| format!("il file scritto non si rilegge: {e}"))?;
         if same(&back, &c.reread) { Ok(()) } else { Err("il file scritto non si rilegge come il candidato verificato".into()) }
     })

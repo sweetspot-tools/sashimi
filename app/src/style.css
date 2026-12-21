@@ -3303,3 +3303,6 @@ dialog.printpreview .pp-note.bad {
 #doctabs.dragging {
   cursor: grabbing;
 }
+
+.open-progress { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 50; display: flex; gap: .8rem; align-items: center; padding: .5rem .9rem; background: var(--panel, #fff); color: var(--ink, #222); border: 1px solid var(--line, #999); border-radius: 8px; box-shadow: 0 4px 16px #0003; }
+.open-progress button:disabled { opacity: .6; }

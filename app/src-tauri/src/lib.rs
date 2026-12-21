@@ -32,7 +32,46 @@ struct OpenedFile {
     source: Source,
 }
 
-fn read(path: &Path) -> Result<OpenedFile, String> {
+/// What an open in progress needs from the rest of the application: the cache of documents already read, and the token that stops the open now running.
+#[derive(Default)]
+struct OpenOps {
+    cache: std::sync::Mutex<sashimi_formats::cache::Cache>,
+    current: std::sync::Mutex<Option<sashimi_formats::CancelToken>>,
+}
+
+impl OpenOps {
+    /// Starts an open: a fresh token, remembered so `cancel_open` can reach it.
+    fn begin(&self) -> sashimi_formats::CancelToken {
+        let token = sashimi_formats::CancelToken::new();
+        *self.current.lock().unwrap_or_else(|p| p.into_inner()) = Some(token.clone());
+        token
+    }
+
+    fn end(&self) {
+        *self.current.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    fn cancel(&self) {
+        if let Some(t) = self.current.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+            t.cancel();
+        }
+    }
+}
+
+/// Stops the open that is running. Nothing is opened and nothing on disk changes.
+#[tauri::command]
+fn cancel_open(ops: tauri::State<OpenOps>) {
+    ops.cancel();
+}
+
+fn read(path: &Path, ops: &OpenOps) -> Result<OpenedFile, String> {
+    let token = ops.begin();
+    let result = read_with(path, ops, &token);
+    ops.end();
+    result
+}
+
+fn read_with(path: &Path, ops: &OpenOps, token: &sashimi_formats::CancelToken) -> Result<OpenedFile, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let fail = |e: std::io::Error| format!("Non riesco a leggere «{name}»: {e}.");
     let file = std::fs::File::open(path).map_err(fail)?;
@@ -41,7 +80,10 @@ fn read(path: &Path) -> Result<OpenedFile, String> {
     }
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(fail)?;
-    let document = sashimi_formats::read(&bytes)?;
+    let document = {
+        let mut cache = ops.cache.lock().unwrap_or_else(|p| p.into_inner());
+        sashimi_formats::read_cached(&bytes, &sashimi_formats::limits::Limits::default(), token, &mut cache)?
+    };
     let id = profile::FormatId { family: document.family, version: document.version.clone() };
     let source = Source {
         path: path.to_string_lossy().into_owned(),
@@ -56,13 +98,13 @@ fn read(path: &Path) -> Result<OpenedFile, String> {
 
 /// Opens a dropped file. The source is only ever read.
 #[tauri::command(async)]
-fn open_path(path: PathBuf) -> Result<OpenedFile, String> {
-    read(&path)
+fn open_path(path: PathBuf, ops: tauri::State<OpenOps>) -> Result<OpenedFile, String> {
+    read(&path, &ops)
 }
 
 /// Shows the system chooser; `None` when it is cancelled.
 #[tauri::command(async)]
-fn choose_and_open(app: tauri::AppHandle) -> Result<Option<OpenedFile>, String> {
+fn choose_and_open(app: tauri::AppHandle, ops: tauri::State<OpenOps>) -> Result<Option<OpenedFile>, String> {
     let picked = app
         .dialog()
         .file()
@@ -71,15 +113,15 @@ fn choose_and_open(app: tauri::AppHandle) -> Result<Option<OpenedFile>, String> 
         .add_filter("Tutti i file", &["*"])
         .blocking_pick_file();
     match picked {
-        Some(p) => read(&p.into_path().map_err(|e| e.to_string())?).map(Some),
+        Some(p) => read(&p.into_path().map_err(|e| e.to_string())?, &ops).map(Some),
         None => Ok(None),
     }
 }
 
 /// File named on the command line, if any.
 #[tauri::command(async)]
-fn startup_file() -> Result<Option<OpenedFile>, String> {
-    std::env::args_os().nth(1).map(|p| read(Path::new(&p))).transpose()
+fn startup_file(ops: tauri::State<OpenOps>) -> Result<Option<OpenedFile>, String> {
+    std::env::args_os().nth(1).map(|p| read(Path::new(&p), &ops)).transpose()
 }
 
 #[derive(Serialize)]
@@ -108,6 +150,7 @@ fn save_document(format: String, path: PathBuf, identity: Option<String>, curren
 fn write_failed(e: fsio::WriteError) -> String {
     match e {
         fsio::WriteError::DestinationChanged => "Il file è cambiato dopo l'ultima lettura: non è stato sovrascritto.".to_string(),
+        fsio::WriteError::Cancelled => "Annullato. Il file precedente non è stato toccato.".to_string(),
         other => format!("Non riesco a salvare: {other}. Il file precedente non è stato toccato."),
     }
 }
@@ -478,8 +521,9 @@ pub fn run() {
         .manage(Engine::default())
         .manage(Rings(Default::default()))
         .manage(Held::default())
+        .manage(OpenOps::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -520,5 +564,39 @@ mod midi_path_tests {
             let e = export_file(PathBuf::from(p), vec![]).unwrap_err();
             assert!(e.contains("ending in .mid"), "{p}: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod open_ops_tests {
+    use super::OpenOps;
+
+    #[test]
+    fn cancel_reaches_the_open_that_is_running_and_only_that_one() {
+        let ops = OpenOps::default();
+        ops.cancel(); // nothing running: nothing happens
+        let first = ops.begin();
+        assert!(!first.is_cancelled());
+        ops.cancel();
+        assert!(first.is_cancelled());
+        ops.end();
+        let second = ops.begin();
+        assert!(!second.is_cancelled(), "a new open starts clean");
+        ops.end();
+        ops.cancel();
+        assert!(!second.is_cancelled(), "an ended open is out of reach");
+    }
+
+    #[test]
+    fn a_failed_read_clears_the_running_token() {
+        let ops = OpenOps::default();
+        assert!(super::read(std::path::Path::new("/nonexistent/x.gp5"), &ops).is_err());
+        assert!(ops.current.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_cancelled_write_has_its_own_message() {
+        let m = super::write_failed(sashimi_formats::fsio::WriteError::Cancelled);
+        assert!(m.starts_with("Annullato.") && m.contains("non è stato toccato"));
     }
 }

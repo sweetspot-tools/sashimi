@@ -11,6 +11,8 @@ import { type OpaqueBlock, attachOpaque } from "./opaque";
 import { choiceDialog, confirmDialog, h, message } from "./dialogs";
 import { hasConsolidation, settleClose } from "./closecheck";
 import { player } from "./player";
+import { withProgress } from "./progress";
+import { t } from "./i18n";
 import { anyDirty, closeAll, makeRoom, showOpen, tabs } from "./docs";
 import { afterSwap } from "./tabactions";
 import { checkExternal, holdLock, onReload, resetSession, session } from "./savefile";
@@ -85,11 +87,17 @@ export function loadRecovered(song: Song, opaque: OpaqueBlock[]) {
   S.refresh();
 }
 
+/** Un'apertura annullata non è un errore: non si apre nulla e lo si dice, senza finestra. */
+export const wasCancelled = (e: unknown) => String(e).trim() === "Annullato.";
+
 async function run(cmd: string, args: Record<string, unknown> = {}, tab = true) {
   try {
-    const o = await invoke<Opened | null>(cmd, args);
+    const o = await withProgress(t("open.progress"), invoke<Opened | null>(cmd, args), () => void invoke("cancel_open").catch(() => {}));
     if (o) load(o, undefined, { tab });
-  } catch (e) { message("Il file non si apre", String(e)); }
+  } catch (e) {
+    if (wasCancelled(e)) { st.hint = t("open.cancelled"); S.refresh(); return; }
+    message("Il file non si apre", String(e));
+  }
 }
 
 export async function openChooser() {

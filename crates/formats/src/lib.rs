@@ -2,6 +2,7 @@
 //! Input is untrusted: every read is bounded and no failure may panic.
 
 mod b64;
+pub mod cache;
 pub mod host;
 /// The base64 helper, exposed so tests can read opaque payloads.
 #[doc(hidden)]
@@ -44,10 +45,45 @@ pub fn open(bytes: &[u8]) -> Result<Opened> {
 
 /// `open` under explicit resource ceilings.
 pub fn open_with(bytes: &[u8], limits: &limits::Limits) -> Result<Opened> {
+    open_budget(bytes, &limits::Budget::new(limits))
+}
+
+/// What a cancelled operation reports.
+pub const CANCELLED: &str = "Annullato.";
+
+/// A request to stop a long operation, shared between whoever asks and whoever works. Cloning shares the request.
+#[derive(Clone, Debug, Default)]
+pub struct CancelToken(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl CancelToken {
+    pub fn new() -> CancelToken {
+        CancelToken::default()
+    }
+
+    pub fn cancel(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// `open_with` that stops at the next bar or track once `cancel` is asked, and returns "Annullato." with no document at all.
+pub fn open_cancellable(bytes: &[u8], limits: &limits::Limits, cancel: &CancelToken) -> Result<Opened> {
+    if cancel.is_cancelled() {
+        return Err(CANCELLED.into());
+    }
+    open_budget(bytes, &limits::Budget::with_cancel(limits, cancel.clone()))
+}
+
+/// The reading itself, under a budget the caller built: the budget carries the ceilings and the cancellation.
+#[doc(hidden)]
+pub fn open_budget(bytes: &[u8], budget: &limits::Budget) -> Result<Opened> {
+    let limits = &budget.limits;
     if bytes.len() as u64 > limits.max_bytes {
         return Err("Il file è troppo grande per essere una tablatura.".into());
     }
-    let budget = limits::Budget::new(limits);
     use profile::Family;
     // an archive the application cannot look into is reported before any parser runs
     let candidate = match detect::detect(bytes, None) {
@@ -57,9 +93,9 @@ pub fn open_with(bytes: &[u8], limits: &limits::Limits) -> Result<Opened> {
         detect::Detection::Unknown => None,
     };
     let mut opened = match profile::detect(bytes).map(|id| id.family) {
-        Some(Family::Gp) => gpif::parse(&zip_score(bytes, &budget)?, "Guitar Pro 7/8 (.gp)", &budget)?,
-        Some(Family::Gpx) => gpif::parse(&gpx::score(bytes, &budget)?, "Guitar Pro 6 (.gpx)", &budget)?,
-        Some(Family::Gp5) => gp5::parse(bytes, &budget)?,
+        Some(Family::Gp) => gpif::parse(&zip_score(bytes, budget)?, "Guitar Pro 7/8 (.gp)", budget)?,
+        Some(Family::Gpx) => gpif::parse(&gpx::score(bytes, budget)?, "Guitar Pro 6 (.gpx)", budget)?,
+        Some(Family::Gp5) => gp5::parse(bytes, budget)?,
         Some(Family::Score) => return Err("Un file .score è un documento nativo: si apre con il suo lettore, non con un adattatore esterno.".into()),
         _ => return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into()),
     };
@@ -134,6 +170,34 @@ pub struct Loaded {
 
 /// Opens a native `.score` or an external file, detected from content. Never writes anything.
 pub fn read(bytes: &[u8]) -> Result<Loaded> {
+    read_via(bytes, &mut |b| open(b))
+}
+
+/// `read` that stops when `cancel` is asked: a cancelled read gives "Annullato." and no document.
+pub fn read_cancellable(bytes: &[u8], limits: &limits::Limits, cancel: &CancelToken) -> Result<Loaded> {
+    read_via(bytes, &mut |b| open_cancellable(b, limits, cancel))
+}
+
+/// `read_cancellable` that answers an external file it has already read from `cache`. The key is the fingerprint of these very bytes with the adapter
+/// and schema that read them, so a hit is always for the content in hand. A failed or cancelled read is never stored. A native document is not cached.
+pub fn read_cached(bytes: &[u8], limits: &limits::Limits, cancel: &CancelToken, cache: &mut cache::Cache) -> Result<Loaded> {
+    read_via(bytes, &mut |b| {
+        if cancel.is_cancelled() {
+            return Err(CANCELLED.into());
+        }
+        let fingerprint = fsio::to_hex(&fsio::fingerprint(b));
+        let adapter = profile::detect(b).map_or("unknown", |i| i.family.as_str());
+        let key = cache::CacheKey { fingerprint: fingerprint.clone(), adapter: format!("sashimi.{adapter}"), adapter_version: env!("CARGO_PKG_VERSION").into(), schema: model::PROVENANCE_SCHEMA, options: String::new() };
+        if let Some(hit) = cache.get(&key, &fingerprint) {
+            return Ok(hit);
+        }
+        let opened = open_cancellable(b, limits, cancel)?;
+        cache.put(key, opened.clone());
+        Ok(opened)
+    })
+}
+
+fn read_via(bytes: &[u8], open: &mut dyn FnMut(&[u8]) -> Result<Opened>) -> Result<Loaded> {
     let id = profile::detect(bytes).ok_or("Formato non riconosciuto. Sashimi apre i file .score, .gp, .gpx e .gp5.")?;
     if id.family == profile::Family::Score {
         let doc = native::unpack(bytes)?;

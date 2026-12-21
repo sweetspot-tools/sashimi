@@ -40,14 +40,23 @@ impl Limits {
 pub struct Budget {
     pub limits: Limits,
     start: Instant,
+    cancel: Option<crate::CancelToken>,
 }
 
 impl Budget {
     pub fn new(limits: &Limits) -> Budget {
-        Budget { limits: limits.clone(), start: Instant::now() }
+        Budget { limits: limits.clone(), start: Instant::now(), cancel: None }
+    }
+
+    /// A budget that also stops when `cancel` is asked.
+    pub fn with_cancel(limits: &Limits, cancel: crate::CancelToken) -> Budget {
+        Budget { cancel: Some(cancel), ..Budget::new(limits) }
     }
 
     pub fn check(&self) -> Result<()> {
+        if self.cancel.as_ref().is_some_and(|c| c.is_cancelled()) {
+            return Err(crate::CANCELLED.into());
+        }
         if self.start.elapsed() >= self.limits.deadline {
             return Err("La lettura ha superato il tempo massimo consentito.".into());
         }
