@@ -373,20 +373,21 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: preserve opaque source data for same-family round trips"`
 
 ### Task 19: Experimental and external adapters, trust and isolation
+**Evidence:** trust.ts adapterUsable/advancedVisible (11 tests), prefs experimentalWriters/developerMode with settings toggles and modal activation, host.rs run_isolated/run_with (15 tests, mutants killed)
 **Files:** Create `app/src/trust.ts`, `crates/formats/src/host.rs`; Modify `app/src/customize.ts` (advanced preference); Test `app/src/trust.test.ts`, `crates/formats/tests/host.rs`
 **Interfaces:** Produces
 `adapterUsable(a: {id: string; trust: "official"|"signed"|"unsigned"; experimental: boolean; schema: [number, number]}, env: {developerMode: boolean; experimentalWriters: boolean; schema: number}): {ok: true} | {ok: false; reason: string}`;
 Rust `pub fn run_isolated(cmd: &Path, input: &[u8], limits: &Limits) -> Result<Vec<u8>>`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   TS `unsigned_requires_developer_mode`, `experimental_hidden_without_preference`, `schema_out_of_range_disables_without_throwing`, `official_always_ok`.
   Rust `timeout_kills_child`: `sh -c "sleep 5"` with 200 ms deadline returns `Err` within 1 s and no process remains.
   `output_cap`: child printing 10 MiB with `max_bytes` 1 MiB returns `Err`.
   `crash_does_not_panic_parent`: child exiting 139 returns `Err`.
   `child_has_empty_environment_and_no_network`: child `env` output is empty of `HOME` and `*_TOKEN`; on Linux the child is started in a new network namespace via `unshare -n` when available, otherwise `run_isolated` returns `Err` for untrusted adapters and the doc comment records the reduced-trust policy.
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- trust`; `cd crates/formats && cargo test --test host`
-- [ ] **Step 3: Implement `adapterUsable` and `run_isolated`** (stdin/stdout pipe only, cleared env, `setrlimit` memory and CPU on Linux). Record the validated platform sandbox policy for Linux in `host.rs` docs; other platforms refuse untrusted adapters until validated.
-- [ ] **Step 4: Run test to verify it passes** same commands.
-- [ ] **Step 5: Commit** `git commit -m "feat: adapter trust rules and isolated execution host"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- trust`; `cd crates/formats && cargo test --test host`
+- [x] **Step 3: Implement `adapterUsable` and `run_isolated`** (stdin/stdout pipe only, cleared env, `setrlimit` memory and CPU on Linux). Record the validated platform sandbox policy for Linux in `host.rs` docs; other platforms refuse untrusted adapters until validated.
+- [x] **Step 4: Run test to verify it passes** same commands.
+- [x] **Step 5: Commit** `git commit -m "feat: adapter trust rules and isolated execution host"`
 
 ### Task 20: Cache and cancellable operations
 **Files:** Create `crates/formats/src/cache.rs`; Modify `lib.rs` (`CancelToken`), `app/src-tauri/src/lib.rs`, `app/src/open.ts` (progress, cancel button); Test `crates/formats/tests/cache.rs`

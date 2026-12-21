@@ -40,11 +40,15 @@ export interface Prefs {
   locale: LocalePref;
   /** Chi firma le revisioni e i commenti. */
   author: Author;
+  /** Preferenze avanzate: gli scrittori sperimentali si vedono e si possono scegliere solo se accese; spente di partenza. */
+  experimentalWriters: boolean;
+  /** Un adattatore non firmato si usa solo con la modalità sviluppatore accesa. */
+  developerMode: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], lanesOpen: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" },
+  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], lanesOpen: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" }, experimentalWriters: false, developerMode: false,
 };
 
 const NAME_MAX = 1000;
@@ -96,6 +100,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
     tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
+    experimentalWriters: flag(r.experimentalWriters, d.experimentalWriters), developerMode: flag(r.developerMode, d.developerMode),
   };
 }
 

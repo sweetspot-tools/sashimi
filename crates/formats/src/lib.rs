@@ -2,6 +2,7 @@
 //! Input is untrusted: every read is bounded and no failure may panic.
 
 mod b64;
+pub mod host;
 /// The base64 helper, exposed so tests can read opaque payloads.
 #[doc(hidden)]
 pub mod b64_for_tests {
