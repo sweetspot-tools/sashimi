@@ -190,21 +190,22 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: impact-based compatibility panel and score indicators"`
 
 ### Task 9: Adapter manifests and capability registry
+**Evidence:** crates/formats/src/manifest.rs:registry/usable/family, profile.rs:capabilities derived, tests/manifest.rs, app/src-tauri adapter_registry
 **Files:** Create `crates/formats/src/manifest.rs`; Modify `lib.rs`, `app/src-tauri/src/lib.rs` (`adapter_registry` command); Test `crates/formats/tests/manifest.rs`
 **Interfaces:** Produces
 `enum Capability { Detect, Read, ReadRecovery, PreserveUnknown, WriteSame, WriteOther, LossAnalysis, ValidateReread, ValidateIndependent, ValidateTargetApp }`,
 `struct FamilyCaps { family: &'static str, version: &'static str, caps: BTreeSet<Capability>, experimental: bool }`,
 `struct Manifest { id: &'static str, version: &'static str, schema: RangeInclusive<u32>, sashimi_api: RangeInclusive<u32>, families: Vec<FamilyCaps> }`,
 `pub fn registry() -> Vec<Manifest>`, `FamilyCaps::certified(&self) -> bool` (requires all of `WriteSame`, `ValidateReread`, `ValidateIndependent`, `ValidateTargetApp`), `FamilyCaps::writable(&self) -> bool`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `read_only_families_are_not_writable`: the registry entries for the three current readers have `!writable()`.
   `serializer_alone_is_not_advertised`: every family with `WriteSame` and not `certified()` has `experimental == true`.
   `every_adapter_declares_schema_range`: for all manifests `schema.contains(&PROVENANCE_SCHEMA)`.
   `unsupported_schema_disables_cleanly`: `usable(&manifest_with_schema(9..=9))` returns `Err("schema")` without panicking.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test manifest`
-- [ ] **Step 3: Implement `registry` and `usable(&Manifest) -> Result<()>` in `manifest.rs`** with the three readers declared `Detect, Read, ReadRecovery`; serialize for the `adapter_registry` command.
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test manifest`
-- [ ] **Step 5: Commit** `git commit -m "feat(formats): adapter manifests and capability registry"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test manifest`
+- [x] **Step 3: Implement `registry` and `usable(&Manifest) -> Result<()>` in `manifest.rs`** with the three readers declared `Detect, Read, ReadRecovery`; serialize for the `adapter_registry` command.
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test manifest`
+- [x] **Step 5: Commit** `git commit -m "feat(formats): adapter manifests and capability registry"`
 
 ### Task 10: Round-trippable interchange model
 **Files:** Modify `crates/formats/src/model.rs` (derive `Deserialize`, `PartialEq`; replace `&'static str` fields by `String` or small enums), `gp5.rs`, `gpif.rs`; Test `crates/formats/tests/model_serde.rs`

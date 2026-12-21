@@ -9,6 +9,7 @@ pub mod gitpack;
 pub mod history;
 pub mod limits;
 pub mod lock;
+pub mod manifest;
 mod gpif;
 mod gpx;
 pub mod model;

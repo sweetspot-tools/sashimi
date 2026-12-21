@@ -193,6 +193,12 @@ fn choose_midi_path(app: tauri::AppHandle, suggested: String) -> Result<Option<S
     }
 }
 
+/// What each built-in adapter declares it can do, per family and version, for the target chooser and the capability view.
+#[tauri::command]
+fn adapter_registry() -> Vec<sashimi_formats::manifest::Manifest> {
+    sashimi_formats::manifest::registry().into_iter().filter(|m| sashimi_formats::manifest::usable(m).is_ok()).collect()
+}
+
 /// Writes a Standard MIDI File. The bytes are checked once more after they reach the disk; a bad write leaves the old file as it was.
 #[tauri::command(async)]
 fn export_file(path: PathBuf, bytes: Vec<u8>) -> Result<(), String> {
@@ -473,10 +479,24 @@ pub fn run() {
         .manage(Rings(Default::default()))
         .manage(Held::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod adapter_registry_tests {
+    #[test]
+    fn registry_command_lists_the_readers_as_read_only() {
+        let v = serde_json::to_value(super::adapter_registry()).unwrap();
+        let fams: Vec<_> = v.as_array().unwrap().iter().flat_map(|m| m["families"].as_array().unwrap().clone()).collect();
+        for name in ["gp5", "gpx", "gp"] {
+            let f = fams.iter().find(|f| f["family"] == name).unwrap_or_else(|| panic!("{name} missing"));
+            assert!(f["caps"].as_array().unwrap().iter().any(|c| c == "read"));
+            assert!(!f["caps"].as_array().unwrap().iter().any(|c| c == "writeSame"));
+        }
+    }
 }
 
 #[cfg(test)]

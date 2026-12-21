@@ -60,17 +60,22 @@ pub fn detect(bytes: &[u8]) -> Option<FormatId> {
 }
 
 pub fn capabilities(id: &FormatId) -> Capabilities {
+    use crate::manifest::{Capability::*, family};
     match id.family {
-        // readers only until plan 008 delivers the writers; each writer flips `write_same` for its family
-        Family::Gp5 | Family::Gpx | Family::Gp => Capabilities {
-            detect: true,
-            read: true,
-            preserve_unknown: false,
-            write_same: false,
-            write_other_version: false,
-            loss_analysis: false,
-            validate_by_reread: false,
-        },
+        // external families: the manifest registry is the one place that declares what an adapter can do
+        Family::Gp5 | Family::Gpx | Family::Gp => {
+            let f = family(id.family.as_str(), Some(&id.version));
+            let can = |c| f.as_ref().is_some_and(|f| f.can(c));
+            Capabilities {
+                detect: can(Detect),
+                read: can(Read),
+                preserve_unknown: can(PreserveUnknown),
+                write_same: can(WriteSame),
+                write_other_version: can(WriteOther),
+                loss_analysis: can(LossAnalysis),
+                validate_by_reread: can(ValidateReread),
+            }
+        }
         Family::Score => Capabilities {
             detect: true,
             read: true,
