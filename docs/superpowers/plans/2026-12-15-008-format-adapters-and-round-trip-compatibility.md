@@ -46,24 +46,39 @@
 | Spec requirement area | Status | Evidence |
 | --- | --- | --- |
 | Content-first detection of three read formats | done | `crates/formats/src/lib.rs:open`, test `rejects_unknown_content` |
-| Ranked candidates, ambiguity, encrypted reports | not started | `open` returns first match or an error string |
+| Ranked candidates, ambiguity, encrypted reports | partial | `profile.rs:detect` returns one `FormatId` from a signature table; no evidence, ranking, ambiguity or encrypted-zip report |
 | Size and DTD bounds, structural validation | partial | `MAX_BYTES`, `ParsingOptions { allow_dtd: false, nodes_limit }`, `Song::validate`; no expansion ratio, entity, diagnostic or time ceilings |
 | Fuzz robustness (never panic) | done | `crates/formats/tests/robustness.rs:damaged_samples_never_panic` (private samples only) |
 | Report of approximations | partial | `model.rs:Report`, `Issue`; no certainty classes, no provenance, no adapter id/version, no fingerprint |
 | Review panel and tab indicator | partial | `app/src/main.ts` review tab (`data-issue`), `doc` badge "N avvisi"; no impact classes, no score indicator |
-| Recovery mode / future versions | not started | `Opened` has no mode; unknown versions are errors |
-| Capability manifests | not started | none |
-| Writers, write transaction, Save | not started | `app/src/commands.ts` `save`/`saveAs` are `soon` stubs; only atomic-rename pattern exists in `app/src-tauri/src/lib.rs:library_save` |
-| Semantic loss comparison | not started | none |
-| External-target session, markers, close check | not started | `st.dirty` only (`app/src/state.ts`) |
-| Save As / Save a Copy chooser | not started | none |
-| Opaque round trip | not started | readers discard unread data |
+| Recovery mode / future versions | partial | `model.rs:Level::Recovery`, `Opened.damaged`, `save.ts:SessionFlags.recoveryLevel` (save suspended, Save As allowed); unknown versions are still errors |
+| Capability manifests | partial | `profile.rs:Capabilities`, `capabilities(id)` (booleans, no manifest, no schema range, no experimental flag) |
+| Writers, write transaction, Save | partial | `transaction.rs:Writer`/`commit` and `fsio.rs:write_atomic` (single-phase verified write), `savefile.ts:runSave`, `save.ts:planSave`; no external writer, no two-phase candidate |
+| Semantic loss comparison | partial | `loss.ts:analyzeLoss` (pre-write, from target support), `lossdialog.ts:reviewLoss`; no comparison of a re-read song against the complete one, no `material` |
+| External-target session, markers, close check | partial | `savefile.ts:session` flags (`lossAccepted`); no verified-state, markers or consolidation check |
+| Save As / Save a Copy chooser | partial | `save.ts:planSave` `chooseTarget` offer, command `saveCopy`; no ordering, recommendation or summaries |
+| Opaque round trip | partial | `opaque.ts:attachOpaque/revalidate/emit`, `native.rs:OpaqueEntry`; the external readers (gp5, gpif) still discard unread data |
 | Experimental/external adapters, isolation | not started | none |
 | Cache, cancellation | not started | none |
 | Certification, corpus | partial | `private/` ignored and used by `robustness.rs`; no manifest or hashes |
 | `.score` retention policy | not started | depends on spec 003 container |
 
 Dependencies outside this plan: spec 003 provides the `.score` container and recovery store (Tasks 16 and 22 call it through narrow interfaces); spec 005 owns the review UI that Task 11 feeds; plan 000 adds Vitest. Ambiguity: the spec requires "stable source-local identities" but `app/src/model.ts` has no ids; Task 18 adds `Bar.uid` as a stop-gap until spec 001's identity model lands.
+
+## Reconciliation with plans 003 to 007
+
+Plans 003 and 005 landed before this plan was executed and already deliver part of what Tasks 4, 7, 9, 11, 12, 14, 17, 18 and 23 describe. Rulings, in force for the whole plan:
+
+- Task 4: `detect.rs` builds on the signature table of `profile.rs`; `profile::detect` keeps its signature (callers: `lib.rs:open`, `read`). `detect` adds evidence, ranking, ambiguity and the encrypted-zip report.
+- Task 6: provenance rides on `Opened` and on `Loaded` (serialized as `provenance`); `Issue` gains `certainty` next to the existing `level`. The TS `Issue.level` vocabulary of plan 003 stays.
+- Task 7: no `editsAllowed` guard. Spec 003 (Recovery level) and plan 003 keep a recovery document editable but savable only to a new file (`session.recoveryLevel`, `planSave` suspends Save). A cautiously recognized future version opens as `Level::Recovery` with a reason and the same save rule, which is what spec 008 requires (only Save As and Save a Copy). The task delivers the Rust side (future minor opens, timing 0/0 is refused) and the document-tab text.
+- Task 9: the manifest registry is the single source of capabilities for external families; `profile::capabilities` stays as the boolean view over it.
+- Task 11: `compareSongs` goes to a new `app/src/lossdiff.ts` and returns the existing `LossReport` type of `loss.ts` (six categories) with a `material` flag per entry, so `lossdialog.ts` and `savefile.ts` consume both producers. The plan's category names map as: deleted to omitted, flattened to reinterpreted, opaque to invalidated, validation to lost.
+- Task 12: `transaction::commit` stays and keeps its tests. The task adds the two-phase form (`prepare` for stages 1 to 6, `commit_prepared` for 8 and 9); `commit` becomes `prepare` plus `commit_prepared`.
+- Task 14: the policy functions extend `save.ts` (`planSave` already has `lossAccepted`); `savesession.ts` is not created. Adds `planCopy`, a verified state and the experimental-target rule.
+- Task 18: the TS side already exists (`opaque.ts` anchored by track, bar and a bar hash; `Bar.id` exists now but the delivered hash anchor stays). The task delivers the gp5 capture of unread blocks, the re-emit in `Gp5Writer` and `provenanceLog`.
+- Task 23: `runSave`, `planSave`, `saveCopy` and `lossdialog` exist; the task registers external targets (`targetFor`, `capsOf`) and adds the Tauri `write_candidate` and `commit_candidate`.
+- Task 21: the `fixture::song` builder is created in Task 13 (its first consumer) and extended in Task 21.
 
 ### Task 1: Content-signature detection (three read formats)
 **Evidence:** crates/formats/src/lib.rs:open, crates/formats/tests/robustness.rs:rejects_unknown_content, commit a00cda8
