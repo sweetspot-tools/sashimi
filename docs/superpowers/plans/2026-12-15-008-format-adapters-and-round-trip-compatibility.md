@@ -421,19 +421,20 @@ Rust `pub fn run_isolated(cmd: &Path, input: &[u8], limits: &Limits) -> Result<V
 - [x] **Step 5: Commit** `git commit -m "test(formats): deterministic fixtures, corpus manifest and certification gate"`
 
 ### Task 22: `.score` payload and source-retention policy
+**Evidence:** retention.ts scorePayload (12 tests, mutants killed)
 **Files:** Create `app/src/retention.ts`; Test `app/src/retention.test.ts`
 **Interfaces:** Consumes `Opaque`, spec 003 container writer (narrow call `writeScore(parts)`). Produces
 `scorePayload(o: {opaque: Opaque[]; source: Uint8Array; resources: {name: string; bytes: number}[]}, opts: {archiveSource: boolean; maxEmbedBytes: number}): {fragments: Opaque[]; archived: boolean; extraBytes: number; skippedResources: string[]}`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `default_excludes_full_source`: `archived === false`, `extraBytes === 0`.
   `archive_option_discloses_exact_size`: `archiveSource: true` with 12_345 byte source gives `extraBytes === 12_345`.
   `large_resources_are_not_embedded_silently`: a 50 MiB audio resource above `maxEmbedBytes` is in `skippedResources`.
   `invalidated_payloads_are_kept_for_report_not_embedded`: only `preserved` fragments in `fragments`.
   `original_file_untouched`: the function takes bytes and cannot write the source path (type-level, no path argument).
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- retention`
-- [ ] **Step 3: Implement `scorePayload` in `app/src/retention.ts`.**
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test -- retention`
-- [ ] **Step 5: Commit** `git commit -m "feat: compact opaque payload policy for native migration"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- retention`
+- [x] **Step 3: Implement `scorePayload` in `app/src/retention.ts`.**
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test -- retention`
+- [x] **Step 5: Commit** `git commit -m "feat: compact opaque payload policy for native migration"`
 
 ### Task 23: Wire Save, Save As, Save a Copy
 **Files:** Modify `app/src/commands.ts` (replace `soon: IMPORT` on `save`, `saveAs`, add `saveCopy`), `app/src/main.ts`, `app/src/state.ts` (`st.session`), `app/src/open.ts`, `app/src-tauri/src/lib.rs`; Test `app/src/save.test.ts` plus a Playwright script
