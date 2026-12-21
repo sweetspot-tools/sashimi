@@ -44,13 +44,15 @@ impl<'a> Rd<'a> {
     }
 }
 
+/// The characters of Windows-1252 at bytes 0x80 to 0x9f.
+pub(crate) const CP1252_HI: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ',
+    '\u{9d}', 'ž', 'Ÿ',
+];
+
 /// Windows-1252, the encoding these files use.
-fn latin(b: &[u8]) -> String {
-    const HI: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ',
-        '\u{9d}', 'ž', 'Ÿ',
-    ];
-    let s: String = b.iter().map(|c| if (0x80..0xa0).contains(c) { HI[(*c - 0x80) as usize] } else { *c as char }).collect();
+pub(crate) fn latin(b: &[u8]) -> String {
+    let s: String = b.iter().map(|c| if (0x80..0xa0).contains(c) { CP1252_HI[(*c - 0x80) as usize] } else { *c as char }).collect();
     s.trim().to_owned()
 }
 
@@ -171,12 +173,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         bars.push(bar);
     }
     bars[0].tempo = Some(tempo.clamp(10, 1000) as f64);
-    // Only the first bar of an alternate ending is marked: it lasts until its repeat sign.
-    for i in 1..bars.len() {
-        if bars[i].ending.is_empty() && !bars[i].repeat_start && !bars[i - 1].ending.is_empty() && bars[i - 1].repeat_end.is_none() && bars[i..].iter().take_while(|b| !b.repeat_start && b.ending.is_empty()).any(|b| b.repeat_end.is_some()) {
-            bars[i].ending = bars[i - 1].ending.clone();
-        }
-    }
+    propagate_endings(&mut bars);
     for (i, d) in dirs.iter().enumerate().filter(|(_, d)| **d > 0) {
         let Some(bar) = bars.get_mut(*d as usize - 1) else { continue };
         match i {
@@ -290,6 +287,15 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         rep.approx("Pianoforte: solo pentagramma, senza corde e tasti", Some([i, 0]));
     }
     Ok(Opened { song: Song { title, artist, bars, tracks, ..Default::default() }, format: if future { format!("Guitar Pro 5 (.gp5, {} non riconosciuta)", &tag[1..]) } else { format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }) }, issues: rep.finish_capped(budget.limits.max_diagnostics), level: if future { Level::Recovery } else { Level::Normal }, damaged: Vec::new(), provenance: Default::default(), recovery_reason: future.then(|| format!("La versione {} non è riconosciuta: il file è stato letto con cautela e si può salvare solo in un file nuovo.", &tag[1..])) })
+}
+
+/// Only the first bar of an alternate ending is marked in the file: it lasts until its repeat sign.
+pub(crate) fn propagate_endings(bars: &mut [Bar]) {
+    for i in 1..bars.len() {
+        if bars[i].ending.is_empty() && !bars[i].repeat_start && !bars[i - 1].ending.is_empty() && bars[i - 1].repeat_end.is_none() && bars[i..].iter().take_while(|b| !b.repeat_start && b.ending.is_empty()).any(|b| b.repeat_end.is_some()) {
+            bars[i].ending = bars[i - 1].ending.clone();
+        }
+    }
 }
 
 type At = Option<[usize; 2]>;

@@ -494,7 +494,10 @@ mod adapter_registry_tests {
         for name in ["gp5", "gpx", "gp"] {
             let f = fams.iter().find(|f| f["family"] == name).unwrap_or_else(|| panic!("{name} missing"));
             assert!(f["caps"].as_array().unwrap().iter().any(|c| c == "read"));
-            assert!(!f["caps"].as_array().unwrap().iter().any(|c| c == "writeSame"));
+            let writes = f["caps"].as_array().unwrap().iter().any(|c| c == "writeSame");
+            // only the experimental gp5 5.10 writer writes, and the registry says so
+            assert_eq!(writes, name == "gp5" && f["version"] == "5.10", "{name} {}", f["version"]);
+            assert_eq!(f["experimental"] == true, writes);
         }
     }
 }

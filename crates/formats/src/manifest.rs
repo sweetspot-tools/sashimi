@@ -76,7 +76,11 @@ fn reader(id: &'static str, family: &'static str, versions: &[&'static str]) -> 
 
 /// Every adapter built into this version of Sashimi. The native format is not an adapter and is not listed.
 pub fn registry() -> Vec<Manifest> {
-    vec![reader("sashimi.gp5", "gp5", &["5.10", "5.00"]), reader("sashimi.gpx", "gpx", &["6"]), reader("sashimi.gp", "gp", &["7"])]
+    let mut gp5 = reader("sashimi.gp5", "gp5", &["5.10", "5.00"]);
+    // the gp5 writer is clean-room and only re-read by this crate's own reader: it writes 5.10, and it stays experimental
+    gp5.families[0].caps.extend([Capability::WriteSame, Capability::ValidateReread, Capability::LossAnalysis]);
+    gp5.families[0].experimental = true;
+    vec![gp5, reader("sashimi.gpx", "gpx", &["6"]), reader("sashimi.gp", "gp", &["7"])]
 }
 
 /// Whether Sashimi may load an adapter at all. A refusal disables that adapter and nothing else.

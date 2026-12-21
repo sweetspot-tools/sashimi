@@ -262,16 +262,17 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat(formats): verified write transaction"`
 
 ### Task 13: First official writer, legacy binary family, experimental
+**Evidence:** crates/formats/src/gp5_write.rs Gp5Writer, tests/gp5_write.rs 22 tests, fixture::song; registry gp5 5.10 experimental; profile never implicit
 **Files:** Create `crates/formats/src/gp5_write.rs`; Modify `manifest.rs`, `lib.rs`; Test `crates/formats/tests/gp5_write.rs`
 **Interfaces:** Consumes `Writer`, `Song`. Produces `pub struct Gp5Writer; impl Writer for Gp5Writer` (family `gp5`, version `5.10`), registry entry with `WriteSame, ValidateReread, LossAnalysis` and `experimental: true`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `gp5_roundtrip_of_supported_subset`: builder song (Task 21 `fixture::song`) with ties, dead notes, a repeat with two endings, tempo change, a tuplet: `write_candidate(&Gp5Writer, &s, ..)?.reread.song == s`.
   `unsupported_feature_is_reported_not_silent`: song with `Note.letRing` on a track kind the target cannot hold is absent from `reread`; the test asserts the diff exists (Task 11 would flag it).
   `registry_marks_gp5_writer_experimental`: `writable()` true, `certified()` false, `experimental` true.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test gp5_write`
-- [ ] **Step 3: Implement `Gp5Writer::write` in `gp5_write.rs`** emitting only features its reader can re-read; clean-room per the spec's provenance requirement (record decision in the module doc comment).
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test gp5_write`
-- [ ] **Step 5: Commit** `git commit -m "feat(formats): experimental same-version gp5 writer"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test gp5_write`
+- [x] **Step 3: Implement `Gp5Writer::write` in `gp5_write.rs`** emitting only features its reader can re-read; clean-room per the spec's provenance requirement (record decision in the module doc comment).
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test --test gp5_write`
+- [x] **Step 5: Commit** `git commit -m "feat(formats): experimental same-version gp5 writer"`
 
 ### Task 14: Direct-save session state machine
 **Files:** Create `app/src/savesession.ts`; Test `app/src/savesession.test.ts`

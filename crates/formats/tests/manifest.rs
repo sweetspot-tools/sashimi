@@ -18,7 +18,10 @@ fn read_only_families_are_not_writable() {
         assert!(all.iter().any(|f| f.family == name), "{name} is declared");
     }
     for f in all.iter().filter(|f| readers.contains(&f.family)) {
-        assert!(!f.writable(), "{} {} must not be writable", f.family, f.version);
+        // the one exception is the experimental gp5 5.10 writer, which `gp5_write.rs` tests
+        let experimental_writer = f.family == "gp5" && f.version == "5.10";
+        assert_eq!(f.writable(), experimental_writer, "{} {}", f.family, f.version);
+        assert_eq!(f.experimental, experimental_writer, "{} {}", f.family, f.version);
         assert!(f.caps.contains(&Capability::Detect) && f.caps.contains(&Capability::Read));
         assert!(f.caps.contains(&Capability::ReadRecovery));
     }
@@ -79,7 +82,8 @@ fn the_profile_view_follows_the_registry() {
         let f = family(name, None).expect("declared");
         let c = capabilities(&FormatId { family: fam, version: String::new() });
         assert_eq!(c.read, f.caps.contains(&Capability::Read), "{name}");
-        assert_eq!(c.write_same, f.caps.contains(&Capability::WriteSame), "{name}");
+        // experimental writers are declared in the registry but are never the implicit save target
+        assert_eq!(c.write_same, f.caps.contains(&Capability::WriteSame) && !f.experimental, "{name}");
         assert_eq!(c.validate_by_reread, f.caps.contains(&Capability::ValidateReread), "{name}");
         assert_eq!(c.preserve_unknown, f.caps.contains(&Capability::PreserveUnknown), "{name}");
     }

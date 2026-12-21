@@ -70,7 +70,8 @@ pub fn capabilities(id: &FormatId) -> Capabilities {
                 detect: can(Detect),
                 read: can(Read),
                 preserve_unknown: can(PreserveUnknown),
-                write_same: can(WriteSame),
+                // an experimental writer is never selected implicitly: Save does not target it, only an explicit choice does
+                write_same: can(WriteSame) && f.as_ref().is_some_and(|f| !f.experimental),
                 write_other_version: can(WriteOther),
                 loss_analysis: can(LossAnalysis),
                 validate_by_reread: can(ValidateReread),
