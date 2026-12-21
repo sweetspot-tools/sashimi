@@ -180,8 +180,8 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
     for (i, d) in dirs.iter().enumerate().filter(|(_, d)| **d > 0) {
         let Some(bar) = bars.get_mut(*d as usize - 1) else { continue };
         match i {
-            0 => bar.sign = Some("coda"),
-            2 => bar.sign = Some("segno"),
+            0 => bar.sign = Some("coda".into()),
+            2 => bar.sign = Some("segno".into()),
             _ => rep.missing("Salti (Da Capo, Dal Segno, Fine)", Some([0, *d as usize - 1])),
         }
     }
@@ -225,18 +225,19 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         let low = kind == "bass" || strings.iter().max().is_some_and(|s| *s < 50);
         tracks.push(Track {
             name: if name.is_empty() { format!("Traccia {}", i + 1) } else { name },
-            kind,
+            kind: kind.into(),
             strings: if drums { vec![0; strings.len()] } else { strings },
             capo: if drums { 0 } else { capo },
-            clef: if drums { "P" } else if low { "F8" } else { "G8" },
+            clef: (if drums { "P" } else if low { "F8" } else { "G8" }).into(),
             color,
-            show: "both",
+            show: "both".into(),
             volume: (slot.1.clamp(0, 16) as u32 * 100 / 16).min(100),
             pan: (slot.2.clamp(0, 16) - 8) * 100 / 8,
             mute: flags & 0x20 != 0,
             solo: flags & 0x10 != 0,
             visible: true,
             bars: Vec::new(),
+            ..Default::default()
         });
         ctx.push(Ctx { v510, frets: [0; 7], dynamic: 0, drums });
     }
@@ -288,7 +289,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
         to_keys(t);
         rep.approx("Pianoforte: solo pentagramma, senza corde e tasti", Some([i, 0]));
     }
-    Ok(Opened { song: Song { title, artist, bars, tracks }, format: if future { format!("Guitar Pro 5 (.gp5, {} non riconosciuta)", &tag[1..]) } else { format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }) }, issues: rep.finish_capped(budget.limits.max_diagnostics), level: if future { Level::Recovery } else { Level::Normal }, damaged: Vec::new(), provenance: Default::default(), recovery_reason: future.then(|| format!("La versione {} non è riconosciuta: il file è stato letto con cautela e si può salvare solo in un file nuovo.", &tag[1..])) })
+    Ok(Opened { song: Song { title, artist, bars, tracks, ..Default::default() }, format: if future { format!("Guitar Pro 5 (.gp5, {} non riconosciuta)", &tag[1..]) } else { format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }) }, issues: rep.finish_capped(budget.limits.max_diagnostics), level: if future { Level::Recovery } else { Level::Normal }, damaged: Vec::new(), provenance: Default::default(), recovery_reason: future.then(|| format!("La versione {} non è riconosciuta: il file è stato letto con cautela e si può salvare solo in un file nuovo.", &tag[1..])) })
 }
 
 type At = Option<[usize; 2]>;
@@ -380,7 +381,7 @@ fn beat_effects(r: &mut Rd, b: &mut Beat, rep: &mut Report, at: At) -> Result<()
         rep.missing("Vibrato con la leva", at);
     }
     if a & 0x20 != 0 {
-        b.hand = match r.u8()? { 1 => Some("tap"), 2 => Some("slap"), 3 => Some("pop"), _ => None };
+        b.hand = match r.u8()? { 1 => Some("tap".into()), 2 => Some("slap".into()), 3 => Some("pop".into()), _ => None };
     }
     if z & 4 != 0 {
         curve(r)?;
@@ -389,13 +390,13 @@ fn beat_effects(r: &mut Rd, b: &mut Beat, rep: &mut Report, at: At) -> Result<()
     if a & 0x40 != 0 {
         // first byte: strum towards the treble strings (down), second: the opposite
         let (down, up) = (r.u8()?, r.u8()?);
-        b.stroke = if up > 0 { Some("up") } else if down > 0 { Some("down") } else { None };
+        b.stroke = if up > 0 { Some("up".into()) } else if down > 0 { Some("down".into()) } else { None };
     }
     if z & 1 != 0 {
         rep.missing("Rasgueado", at);
     }
     if z & 2 != 0 {
-        b.stroke = match r.u8()? { 1 => Some("up"), 2 => Some("down"), _ => b.stroke };
+        b.stroke = match r.u8()? { 1 => Some("up".into()), 2 => Some("down".into()), _ => b.stroke.take() };
     }
     Ok(())
 }
@@ -443,11 +444,11 @@ fn note(r: &mut Rd, c: &mut Ctx, s: usize, b: &mut Beat, rep: &mut Report, at: A
     n.tie = kind == 2;
     n.dead = kind == 3;
     n.ghost = flags & 4 != 0;
-    n.accent = if flags & 2 != 0 { Some("heavy") } else if flags & 0x40 != 0 { Some("accent") } else { None };
+    n.accent = if flags & 2 != 0 { Some("heavy".into()) } else if flags & 0x40 != 0 { Some("accent".into()) } else { None };
     let dynamic = if flags & 0x10 != 0 { r.i8()? } else { 6 };
     if dynamic != c.dynamic && (1..=8).contains(&dynamic) {
         c.dynamic = dynamic;
-        b.dynamic = Some(["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"][dynamic as usize - 1]);
+        b.dynamic = Some(["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"][dynamic as usize - 1].into());
     }
     if flags & 0x20 != 0 {
         let f = r.i8()?;
@@ -478,7 +479,7 @@ fn note_effects(r: &mut Rd, n: &mut Note, b: &mut Beat, rep: &mut Report, at: At
     n.staccato = z & 1 != 0;
     n.palm_mute = z & 2 != 0;
     if z & 0x40 != 0 {
-        n.vibrato = Some("slight");
+        n.vibrato = Some("slight".into());
     }
     if a & 1 != 0 {
         n.bend = bend(&curve(r)?, 25.0, rep, at);
@@ -494,15 +495,15 @@ fn note_effects(r: &mut Rd, n: &mut Note, b: &mut Beat, rep: &mut Report, at: At
         b.tremolo = Some((r.u8()? as u32).clamp(1, 3));
     }
     if z & 8 != 0 {
-        n.slide = slides(r.u8()? as u32, rep, at);
+        n.slide = slides(r.u8()? as u32, rep, at).map(String::from);
     }
     if z & 0x10 != 0 {
         n.harmonic = match r.u8()? {
-            1 => Some("natural"),
-            2 => { r.skip(3)?; Some("artificial") }
-            3 => { r.skip(1)?; Some("tap") }
-            4 => Some("pinch"),
-            5 => Some("semi"),
+            1 => Some("natural".into()),
+            2 => { r.skip(3)?; Some("artificial".into()) }
+            3 => { r.skip(1)?; Some("tap".into()) }
+            4 => Some("pinch".into()),
+            5 => Some("semi".into()),
             _ => None,
         };
     }

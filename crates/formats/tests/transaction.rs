@@ -12,7 +12,7 @@ fn dir(name: &str) -> PathBuf {
     d
 }
 fn song(bars: usize) -> Song {
-    Song { title: "Prova".into(), artist: String::new(), bars: (0..bars).map(|_| Bar { ts: [4, 4], ..Default::default() }).collect(), tracks: Vec::new() }
+    Song { title: "Prova".into(), artist: String::new(), bars: (0..bars).map(|_| Bar { ts: [4, 4], ..Default::default() }).collect(), tracks: Vec::new(), ..Default::default() }
 }
 
 /// Writes "bars:N" and reads it back. Hooks let a test misbehave at each step.

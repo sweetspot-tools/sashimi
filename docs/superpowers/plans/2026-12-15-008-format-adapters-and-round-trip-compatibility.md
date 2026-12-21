@@ -208,15 +208,16 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat(formats): adapter manifests and capability registry"`
 
 ### Task 10: Round-trippable interchange model
+**Evidence:** crates/formats/src/model.rs: Deserialize+PartialEq on Song/Bar/Beat/Note/Track, String vocabulary, extra maps; tests/model_serde.rs
 **Files:** Modify `crates/formats/src/model.rs` (derive `Deserialize`, `PartialEq`; replace `&'static str` fields by `String` or small enums), `gp5.rs`, `gpif.rs`; Test `crates/formats/tests/model_serde.rs`
 **Interfaces:** Produces `Song`, `Bar`, `Beat`, `Note`, `Track: Serialize + Deserialize + Clone + PartialEq`; unknown TS-only fields (`link`, `instrument`, `flip`) are accepted and kept in `extra: serde_json::Map` on `Bar`, `Track`, `Note`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `song_json_round_trip_is_identity`: build a song with an accent, slide, harmonic, repeat ending, tuplet; `serde_json::from_str(&serde_json::to_string(&s)?)? == s`.
   `ts_only_fields_survive`: JSON note with `"flip": true` deserializes and re-serializes with `"flip": true`.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test model_serde` (does not compile: `Deserialize` missing).
-- [ ] **Step 3: Implement the derives and field type changes in `model.rs`**; update readers for the changed types.
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
-- [ ] **Step 5: Commit** `git commit -m "refactor(formats): deserializable interchange model"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test model_serde` (does not compile: `Deserialize` missing).
+- [x] **Step 3: Implement the derives and field type changes in `model.rs`**; update readers for the changed types.
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
+- [x] **Step 5: Commit** `git commit -m "refactor(formats): deserializable interchange model"`
 
 ### Task 11: Semantic loss comparison
 **Files:** Create `app/src/loss.ts`; Test `app/src/loss.test.ts`

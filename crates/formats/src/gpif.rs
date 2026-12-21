@@ -123,18 +123,19 @@ fn track(n: Node, colour: usize) -> TrackInfo {
     TrackInfo {
         track: Track {
             name: text(n, &["Name"]).unwrap_or("Traccia").to_owned(),
-            kind,
+            kind: kind.into(),
             strings,
             capo: num(prop(holder, "CapoFret").and_then(|p| text(p, &["Fret"]))).unwrap_or(0),
-            clef: if drums { "P" } else if octave < 0 { "G8" } else { "G" },
+            clef: (if drums { "P" } else if octave < 0 { "G8" } else { "G" }).into(),
             color,
-            show: "both",
+            show: "both".into(),
             volume: 80,
             pan: 0,
             mute: text(n, &["PlaybackState"]) == Some("Mute"),
             solo: text(n, &["PlaybackState"]) == Some("Solo"),
             visible: true,
             bars: Vec::new(),
+            ..Default::default()
         },
         kit,
         chords,
@@ -157,7 +158,7 @@ fn note(n: Node, t: &TrackInfo, rep: &mut Report, at: Option<[usize; 2]>, used: 
         return None;
     }
     let mut o = Note { s, f, ..Default::default() };
-    o.tie = child(n, "Tie").is_some_and(|t| t.attribute("destination") == Some("true"));
+    o.tie = child(n, "Tie").is_some_and(|t| t.attribute("destination") == Some("true".into()));
     o.dead = on(n, "Muted");
     o.ghost = child(n, "AntiAccent").is_some();
     o.let_ring = child(n, "LetRing").is_some();
@@ -169,17 +170,17 @@ fn note(n: Node, t: &TrackInfo, rep: &mut Report, at: Option<[usize; 2]>, used: 
     }
     let acc: u32 = num(text(n, &["Accent"])).unwrap_or(0);
     o.staccato = acc & 1 != 0;
-    o.accent = if acc & 4 != 0 { Some("heavy") } else if acc & 8 != 0 { Some("accent") } else { None };
+    o.accent = if acc & 4 != 0 { Some("heavy".into()) } else if acc & 8 != 0 { Some("accent".into()) } else { None };
     if acc & 16 != 0 {
         rep.missing("Tenuto", at);
     }
     o.vibrato = match text(n, &["Vibrato"]) {
-        Some("Slight") => Some("slight"),
-        Some("Wide") => Some("wide"),
+        Some("Slight") => Some("slight".into()),
+        Some("Wide") => Some("wide".into()),
         _ => None,
     };
     let slide: u32 = num(prop(n, "Slide").and_then(|p| text(p, &["Flags"]))).unwrap_or(0);
-    o.slide = slides(slide, rep, at);
+    o.slide = slides(slide, rep, at).map(String::from);
     if on(n, "Bended") {
         let v = |name: &str| num::<f64>(prop(n, name).and_then(|p| text(p, &["Float"]))).unwrap_or(0.0);
         let (a, m, z) = (v("BendOriginValue"), v("BendMiddleValue"), v("BendDestinationValue"));
@@ -187,15 +188,15 @@ fn note(n: Node, t: &TrackInfo, rep: &mut Report, at: Option<[usize; 2]>, used: 
     }
     if on(n, "Harmonic") {
         o.harmonic = match prop(n, "HarmonicType").and_then(|p| text(p, &["HType"])) {
-            Some("Natural") | None => Some("natural"),
-            Some("Pinch") => Some("pinch"),
-            Some("Tap") => Some("tap"),
-            Some("Semi") => Some("semi"),
+            Some("Natural") | None => Some("natural".into()),
+            Some("Pinch") => Some("pinch".into()),
+            Some("Tap") => Some("tap".into()),
+            Some("Semi") => Some("semi".into()),
             Some(k) => {
                 if k != "Artificial" {
                     rep.approx("Armonici di altro tipo mostrati come artificiali", at);
                 }
-                Some("artificial")
+                Some("artificial".into())
             }
         };
     }
@@ -215,10 +216,10 @@ pub fn slides(flags: u32, rep: &mut Report, at: Option<[usize; 2]>) -> Option<&'
         rep.approx("Direzione di alcuni slide in entrata o in uscita", at);
     }
     match flags {
-        f if f & 1 != 0 => Some("shift"),
-        f if f & 2 != 0 => Some("legato"),
-        f if f & 12 != 0 => Some("out"),
-        f if f & 48 != 0 => Some("in"),
+        f if f & 1 != 0 => Some("shift".into()),
+        f if f & 2 != 0 => Some("legato".into()),
+        f if f & 12 != 0 => Some("out".into()),
+        f if f & 48 != 0 => Some("in".into()),
         _ => None,
     }
 }
@@ -287,8 +288,8 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
             bar.section = Some(parts.join(" ")).filter(|s| !s.is_empty());
         }
         if let Some(r) = child(*mb, "Repeat") {
-            bar.repeat_start = r.attribute("start") == Some("true");
-            if r.attribute("end") == Some("true") {
+            bar.repeat_start = r.attribute("start") == Some("true".into());
+            if r.attribute("end") == Some("true".into()) {
                 bar.repeat_end = Some(num(r.attribute("count")).unwrap_or(2).clamp(2, 99));
             }
         }
@@ -303,8 +304,8 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
         }
         for dir in child(*mb, "Directions").into_iter().flat_map(|d| d.children().filter(Node::is_element)) {
             match (dir.tag_name().name(), dir.text()) {
-                ("Target", Some("Segno")) => bar.sign = Some("segno"),
-                ("Target", Some("Coda")) => bar.sign = Some("coda"),
+                ("Target", Some("Segno")) => bar.sign = Some("segno".into()),
+                ("Target", Some("Coda")) => bar.sign = Some("coda".into()),
                 _ => rep.missing("Salti (Da Capo, Dal Segno, Fine)", here),
             }
         }
@@ -335,7 +336,7 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
                         (_, true) => "G8",
                         _ => "G",
                     };
-                    if m == 0 { info.track.clef = clef } else if clef != info.track.clef { rep.approx("Cambi di chiave durante il brano", at) }
+                    if m == 0 { info.track.clef = clef.into() } else if clef != info.track.clef.as_str() { rep.approx("Cambi di chiave durante il brano", at) }
                     if !["G2", "F4"].contains(&c) { rep.approx("Chiavi diverse da violino e basso", at) }
                 }
                 if child(b, "SimileMark").is_some() { rep.missing("Segni di ripetizione di battuta", at) }
@@ -369,7 +370,7 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
         let unit = match v.get(1).copied().unwrap_or(2.0) as i32 { 1 => 0.5, 3 => 1.5, 4 => 2.0, 5 => 3.0, _ => 1.0 };
         let (Some(bpm), Some(bar)) = (v.first().map(|b| b * unit).filter(|b| (10.0..=1000.0).contains(b)), out.get_mut(at)) else { continue };
         let pos: f64 = num(text(a, &["Position"])).unwrap_or(0.0);
-        if text(a, &["Linear"]) == Some("true") { rep.approx("Accelerandi e rallentandi graduali: il tempo cambia di colpo", Some([0, at])) }
+        if text(a, &["Linear"]) == Some("true".into()) { rep.approx("Accelerandi e rallentandi graduali: il tempo cambia di colpo", Some([0, at])) }
         if pos > 0.0 {
             // the interchange keeps tempo at bar starts: snap to the nearest one
             rep.approx("Cambi di velocità a metà battuta: spostati all'inizio della battuta più vicina", Some([0, at]));
@@ -398,7 +399,7 @@ pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
     if damaged.len() * 4 > out.len() * infos_len {
         return Err("Il file è danneggiato in troppe battute per essere aperto, nemmeno in modalità di recupero.".into());
     }
-    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish_capped(budget.limits.max_diagnostics), level, damaged, provenance: Default::default(), recovery_reason: None })
+    Ok(Opened { song: Song { title, artist, bars: out, tracks, ..Default::default() }, format: format.into(), issues: rep.finish_capped(budget.limits.max_diagnostics), level, damaged, provenance: Default::default(), recovery_reason: None })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -416,7 +417,7 @@ fn read_voice<'a>(v: Node<'a, '_>, beats: &Index<'a, '_>, notes: &Index<'a, '_>,
             let n = *notes.get(id).ok_or_else(broken)?;
             match note(n, info, rep, at, beat.notes.len()) {
                 Some(o) => {
-                    if on(n, "Tapped") || on(n, "LeftHandTapped") { beat.hand = Some("tap") }
+                    if on(n, "Tapped") || on(n, "LeftHandTapped") { beat.hand = Some("tap".into()) }
                     if !beat.notes.iter().any(|x| x.s == o.s) { beat.notes.push(o) }
                 }
                 None => rep.missing("Note senza una posizione leggibile", at),
@@ -439,17 +440,17 @@ fn read_voice<'a>(v: Node<'a, '_>, beats: &Index<'a, '_>, notes: &Index<'a, '_>,
             && !beat.notes.is_empty() && info.dynamic != Some(dy)
         {
             info.dynamic = Some(dy);
-            beat.dynamic = Some(dy);
+            beat.dynamic = Some(dy.into());
         }
         beat.text = text(b, &["FreeText"]).map(str::to_owned);
         beat.chord = text(b, &["Chord"]).map(|c| info.chords.get(c).cloned().unwrap_or_else(|| c.to_owned()));
         let dir = |name: &str| prop(b, name).and_then(|p| text(p, &["Direction"]));
-        beat.stroke = match dir("PickStroke").or(dir("Brush")).or(text(b, &["Arpeggio"])) { Some("Down") => Some("down"), Some("Up") => Some("up"), _ => None };
+        beat.stroke = match dir("PickStroke").or(dir("Brush")).or(text(b, &["Arpeggio"])) { Some("Down") => Some("down".into()), Some("Up") => Some("up".into()), _ => None };
         if child(b, "Arpeggio").is_some() { rep.approx("Arpeggi mostrati come pennate", at) }
-        if on(b, "Slapped") { beat.hand = Some("slap") }
-        if on(b, "Popped") { beat.hand = Some("pop") }
+        if on(b, "Slapped") { beat.hand = Some("slap".into()) }
+        if on(b, "Popped") { beat.hand = Some("pop".into()) }
         beat.tremolo = match text(b, &["Tremolo"]) { Some("1/2") => Some(1), Some("1/4") => Some(2), Some("1/8") => Some(3), _ => None };
-        beat.hairpin = match text(b, &["Hairpin"]) { Some("Crescendo") => Some("cresc"), Some("Decrescendo") => Some("dim"), _ => None };
+        beat.hairpin = match text(b, &["Hairpin"]) { Some("Crescendo") => Some("cresc".into()), Some("Decrescendo") => Some("dim".into()), _ => None };
         beat.fermata = fermatas.iter().any(|f| (f * 4.0 - pos).abs() < 1e-6 || (f - pos).abs() < 1e-6);
         for (tag, what) in [("Whammy", "Leva del tremolo"), ("Fadding", "Dissolvenze"), ("Wah", "Wah"), ("Legato", "Legature di frase"), ("Timer", "Indicazioni di minutaggio")] {
             if child(b, tag).is_some() { rep.missing(what, at) }

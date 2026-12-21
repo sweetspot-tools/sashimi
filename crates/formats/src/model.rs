@@ -1,15 +1,15 @@
 //! Transient interchange document, serialized for the interface.
 
 use crate::Result;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 fn no(b: &bool) -> bool {
     !*b
 }
 
-#[derive(Serialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Note {
     /// String index, 0 = highest.
     pub s: usize,
@@ -21,7 +21,7 @@ pub struct Note {
     #[serde(skip_serializing_if = "no")]
     pub ghost: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub accent: Option<&'static str>,
+    pub accent: Option<String>,
     #[serde(skip_serializing_if = "no")]
     pub staccato: bool,
     #[serde(skip_serializing_if = "no")]
@@ -31,19 +31,23 @@ pub struct Note {
     #[serde(skip_serializing_if = "no")]
     pub hopo: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub slide: Option<&'static str>,
+    pub slide: Option<String>,
     /// Quarter tones.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bend: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub vibrato: Option<&'static str>,
+    pub vibrato: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub harmonic: Option<&'static str>,
+    pub harmonic: Option<String>,
     #[serde(skip_serializing_if = "no")]
     pub trill: bool,
+    /// Fields only Sashimi's own model knows (identities, links, comments): kept as they came, so a write never drops them.
+    #[serde(flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-#[derive(Serialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct Beat {
     pub d: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,15 +56,15 @@ pub struct Beat {
     pub tup: Option<[u32; 2]>,
     pub notes: Vec<Note>,
     #[serde(rename = "dyn", skip_serializing_if = "Option::is_none")]
-    pub dynamic: Option<&'static str>,
+    pub dynamic: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chord: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stroke: Option<&'static str>,
+    pub stroke: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hand: Option<&'static str>,
+    pub hand: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tremolo: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -68,11 +72,14 @@ pub struct Beat {
     #[serde(skip_serializing_if = "no")]
     pub fermata: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hairpin: Option<&'static str>,
+    pub hairpin: Option<String>,
+    /// Fields only Sashimi's own model knows (identities, links, comments): kept as they came, so a write never drops them.
+    #[serde(flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-#[derive(Serialize, Clone, Debug, Default)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Bar {
     pub ts: [u32; 2],
     pub key: i32,
@@ -89,19 +96,23 @@ pub struct Bar {
     #[serde(skip_serializing_if = "no")]
     pub double: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sign: Option<&'static str>,
+    pub sign: Option<String>,
+    /// Fields only Sashimi's own model knows (identities, links, comments): kept as they came, so a write never drops them.
+    #[serde(flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct Track {
     pub name: String,
-    pub kind: &'static str,
+    pub kind: String,
     /// MIDI open pitches, highest first.
     pub strings: Vec<i32>,
     pub capo: i32,
-    pub clef: &'static str,
+    pub clef: String,
     pub color: String,
-    pub show: &'static str,
+    pub show: String,
     pub volume: u32,
     pub pan: i32,
     pub mute: bool,
@@ -109,14 +120,21 @@ pub struct Track {
     pub visible: bool,
     /// `[bar][voice][beat]`
     pub bars: Vec<Vec<Vec<Beat>>>,
+    /// Fields only Sashimi's own model knows (identities, links, comments): kept as they came, so a write never drops them.
+    #[serde(flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-#[derive(Serialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct Song {
     pub title: String,
     pub artist: String,
     pub bars: Vec<Bar>,
     pub tracks: Vec<Track>,
+    /// Fields only Sashimi's own model knows (identities, links, comments): kept as they came, so a write never drops them.
+    #[serde(flatten, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// How an adapter stands behind one part of the document it produced.
@@ -296,6 +314,6 @@ pub fn to_keys(t: &mut Track) {
             n.s = i.min(9);
         }
     }
-    t.show = "staff";
-    t.clef = if t.clef.starts_with('F') { "F" } else { "G" };
+    t.show = "staff".into();
+    t.clef = if t.clef.starts_with('F') { "F" } else { "G" }.into();
 }
