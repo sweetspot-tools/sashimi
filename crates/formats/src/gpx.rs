@@ -1,6 +1,7 @@
 //! Guitar Pro 6 container: LZ-style bit stream (BCFZ) around a sector file system (BCFS).
 
-use crate::{MAX_BYTES, Result};
+use crate::Result;
+use crate::limits::Budget;
 
 const SECTOR: usize = 0x1000;
 
@@ -27,11 +28,14 @@ fn u32_at(d: &[u8], p: usize) -> Option<usize> {
     Some(u32::from_le_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?) as usize)
 }
 
-fn inflate(d: &[u8]) -> Result<Vec<u8>> {
+fn inflate(d: &[u8], budget: &Budget) -> Result<Vec<u8>> {
     let bad = || "Il file .gpx è danneggiato.".to_owned();
     let size = u32_at(d, 4).ok_or_else(bad)?;
-    if size as u64 > MAX_BYTES {
+    if size as u64 > budget.limits.max_bytes {
         return Err("Il file .gpx supera la dimensione massima.".into());
+    }
+    if size as u64 > budget.limits.expansion_cap(d.len() as u64) {
+        return Err("Il file .gpx dichiara un'espansione sproporzionata rispetto alla sua dimensione.".into());
     }
     let mut bits = Bits { data: d.get(8..).ok_or_else(bad)?, pos: 0 };
     let mut out: Vec<u8> = Vec::new();
@@ -54,12 +58,13 @@ fn inflate(d: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-pub fn score(bytes: &[u8]) -> Result<String> {
+pub fn score(bytes: &[u8], budget: &Budget) -> Result<String> {
     let bad = || "Il contenitore .gpx è danneggiato.".to_owned();
-    let raw = if bytes.starts_with(b"BCFZ") { inflate(bytes)? } else { bytes.to_vec() };
+    let raw = if bytes.starts_with(b"BCFZ") { inflate(bytes, budget)? } else { bytes.to_vec() };
     let fs = raw.strip_prefix(b"BCFS").ok_or_else(bad)?;
     let mut at = SECTOR;
     while let Some(tag) = u32_at(fs, at) {
+        budget.check()?;
         if tag == 2 {
             let name = fs.get(at + 4..at + 131).ok_or_else(bad)?;
             let name = name.split(|b| *b == 0).next().unwrap_or_default();

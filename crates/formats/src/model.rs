@@ -172,8 +172,18 @@ impl Report {
         self.add("missing", what, at);
     }
     pub fn finish(self) -> Vec<Issue> {
+        self.finish_capped(crate::limits::Limits::default().max_diagnostics)
+    }
+    /// At most `max` issues plus one summary that folds the rest in, so a hostile file cannot flood the review pane.
+    /// The worst folded level wins and the counts add up: nothing disappears from the totals.
+    pub fn finish_capped(self, max: usize) -> Vec<Issue> {
         let mut v: Vec<_> = self.0.into_iter().map(|((level, what), (count, at))| Issue { level, what, count, at }).collect();
         v.sort_by_key(|i| (i.level == "approx", std::cmp::Reverse(i.count)));
+        if v.len() > max {
+            let rest = v.split_off(max);
+            let level = if rest.iter().any(|i| i.level == "missing") { "missing" } else { "approx" };
+            v.push(Issue { level, what: format!("e altri {} problemi non elencati", rest.len()), count: rest.iter().map(|i| i.count).sum(), at: Vec::new() });
+        }
         v
     }
 }

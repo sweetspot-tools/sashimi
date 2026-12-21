@@ -1,6 +1,7 @@
 //! Guitar Pro 6/7/8 score document (GPIF XML).
 
 use crate::Result;
+use crate::limits::Budget;
 use crate::model::*;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::HashMap;
@@ -232,9 +233,18 @@ pub fn bend(points: &[f64], per_quarter_tone: f64, rep: &mut Report, at: Option<
     Some((top / per_quarter_tone).round() as i32).filter(|q| *q > 0)
 }
 
-pub fn parse(xml: &str, format: &str) -> Result<Opened> {
-    let opt = ParsingOptions { allow_dtd: false, nodes_limit: 5_000_000 };
-    let doc = Document::parse_with_options(xml, opt).map_err(|e| format!("La partitura non è leggibile: {e}."))?;
+pub fn parse(xml: &str, format: &str, budget: &Budget) -> Result<Opened> {
+    let opt = ParsingOptions { allow_dtd: false, nodes_limit: u32::try_from(budget.limits.max_entities).unwrap_or(u32::MAX) };
+    let doc = Document::parse_with_options(xml, opt).map_err(|e| match e {
+        roxmltree::Error::NodesLimitReached => "Il file contiene troppe entità: supera il limite di lettura.".to_owned(),
+        e => format!("La partitura non è leggibile: {e}."),
+    })?;
+    budget.check()?;
+    // an element nested deeper than the ceiling is not a score: refuse it before any recursion can follow it
+    let max_depth = budget.limits.max_recursion;
+    if doc.descendants().any(|n| n.is_element() && n.ancestors().nth(max_depth).is_some()) {
+        return Err("Il file ha un annidamento troppo profondo: supera il limite di lettura.".into());
+    }
     let root = doc.root_element();
     if !root.has_tag_name("GPIF") {
         return Err("Il documento non è una partitura di Guitar Pro.".into());
@@ -247,6 +257,7 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
     let mut infos = Vec::new();
     let mut columns = Vec::new(); // a track with several staves occupies several bar columns
     for id in order {
+        budget.check()?;
         let n = *track_ix.get(id).ok_or("Il file cita una traccia inesistente.")?;
         let staves = child(n, "Staves").map_or(1, |s| s.children().filter(|c| c.has_tag_name("Staff")).count().max(1));
         infos.push(track(n, infos.len()));
@@ -267,6 +278,7 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
     let mut damaged: Vec<[usize; 2]> = Vec::new();
 
     for (m, mb) in masters.iter().enumerate() {
+        budget.check()?;
         let ts: Vec<u32> = text(*mb, &["Time"]).unwrap_or("4/4").split('/').filter_map(|x| x.parse().ok()).collect();
         let [n, d] = ts[..] else { return Err(format!("Tempo non valido alla battuta {}.", m + 1)) };
         let mut bar = Bar { ts: [n, d], key: num::<i32>(text(*mb, &["Key", "AccidentalCount"])).unwrap_or(0).clamp(-7, 7), ..Default::default() };
@@ -386,7 +398,7 @@ pub fn parse(xml: &str, format: &str) -> Result<Opened> {
     if damaged.len() * 4 > out.len() * infos_len {
         return Err("Il file è danneggiato in troppe battute per essere aperto, nemmeno in modalità di recupero.".into());
     }
-    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish(), level, damaged })
+    Ok(Opened { song: Song { title, artist, bars: out, tracks }, format: format.into(), issues: rep.finish_capped(budget.limits.max_diagnostics), level, damaged })
 }
 
 #[allow(clippy::too_many_arguments)]

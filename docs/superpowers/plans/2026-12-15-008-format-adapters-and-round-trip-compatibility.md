@@ -129,17 +129,18 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git add crates/formats && git commit -m "feat(formats): ranked detection with evidence"`
 
 ### Task 5: Resource ceilings
+**Evidence:** crates/formats/src/limits.rs:Limits/Budget, lib.rs:open_with, model.rs:Report::finish_capped, crates/formats/tests/limits.rs
 **Files:** Create `crates/formats/src/limits.rs`; Modify `lib.rs`, `gpx.rs`, `gpif.rs`, `gp5.rs`, `model.rs` (Report cap); Test `crates/formats/tests/limits.rs`
 **Interfaces:** Consumes `MAX_BYTES`. Produces `pub struct Limits { max_bytes: u64, max_expansion_ratio: u32, max_entities: usize, max_diagnostics: usize, max_recursion: usize, deadline: std::time::Duration }` with `Limits::default()` (64 MiB, 100, 5_000_000, 500, 64, 30 s) and `pub fn open_with(bytes: &[u8], limits: &Limits) -> Result<Opened>`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `rejects_expansion_ratio_bomb`: a 2 KiB deflate zip whose `Content/score.gpif` expands to 8 MiB errors with "expansion".
   `diagnostics_are_capped`: a `Report` fed 10_000 distinct issues finishes with `len() <= 501` and the last issue's `what` contains "altri" with a summed `count`.
   `deadline_stops_parse`: `Limits { deadline: Duration::ZERO, .. }` on any sample returns `Err` containing "tempo".
   `entity_cap`: gpif with 6 tracks and `max_entities: 5` errors.
-- [ ] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test limits`
-- [ ] **Step 3: Implement `open_with` in `lib.rs`**; `open` becomes `open_with(bytes, &Limits::default())`; `Report::finish(max)` folds overflow into one summary issue; check `Instant` at each bar/track loop.
-- [ ] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
-- [ ] **Step 5: Commit** `git commit -m "feat(formats): resource ceilings for bounded reads"`
+- [x] **Step 2: Run test to verify it fails** `cd crates/formats && cargo test --test limits`
+- [x] **Step 3: Implement `open_with` in `lib.rs`**; `open` becomes `open_with(bytes, &Limits::default())`; `Report::finish(max)` folds overflow into one summary issue; check `Instant` at each bar/track loop.
+- [x] **Step 4: Run test to verify it passes** `cd crates/formats && cargo test`
+- [x] **Step 5: Commit** `git commit -m "feat(formats): resource ceilings for bounded reads"`
 
 ### Task 6: Provenance and certainty in the interchange document
 **Files:** Modify `crates/formats/src/model.rs`, `lib.rs`, `gp5.rs`, `gpif.rs`, `Cargo.toml` (add `sha2`); Modify `app/src/state.ts` (`Issue.certainty`), `app/src/open.ts` (`Opened.provenance`); Test `crates/formats/tests/provenance.rs`

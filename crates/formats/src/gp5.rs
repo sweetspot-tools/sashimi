@@ -62,7 +62,7 @@ struct Ctx {
     drums: bool,
 }
 
-pub fn parse(bytes: &[u8]) -> Result<Opened> {
+pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
     let mut r = Rd { d: bytes, p: 0 };
     let version = r.fixed(30)?;
     let v510 = match version.rsplit(' ').next() {
@@ -122,7 +122,9 @@ pub fn parse(bytes: &[u8]) -> Result<Opened> {
 
     let mut bars: Vec<Bar> = Vec::new();
     let mut ts = [4, 4];
+    budget.entities(nb as usize)?;
     for m in 0..nb as usize {
+        budget.check()?;
         if m > 0 {
             r.skip(1)?;
         }
@@ -179,7 +181,9 @@ pub fn parse(bytes: &[u8]) -> Result<Opened> {
 
     let mut tracks: Vec<Track> = Vec::new();
     let mut ctx: Vec<Ctx> = Vec::new();
+    budget.entities(nt as usize)?;
     for i in 0..nt as usize {
+        budget.check()?;
         if i == 0 || !v510 {
             r.skip(1)?;
         }
@@ -277,7 +281,7 @@ pub fn parse(bytes: &[u8]) -> Result<Opened> {
         to_keys(t);
         rep.approx("Pianoforte: solo pentagramma, senza corde e tasti", Some([i, 0]));
     }
-    Ok(Opened { song: Song { title, artist, bars, tracks }, format: format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }), issues: rep.finish(), level: Level::Normal, damaged: Vec::new() })
+    Ok(Opened { song: Song { title, artist, bars, tracks }, format: format!("Guitar Pro 5 (.gp5, {})", if v510 { "5.10" } else { "5.00" }), issues: rep.finish_capped(budget.limits.max_diagnostics), level: Level::Normal, damaged: Vec::new() })
 }
 
 type At = Option<[usize; 2]>;

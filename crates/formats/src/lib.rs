@@ -7,6 +7,7 @@ pub mod detect;
 pub mod fsio;
 pub mod gitpack;
 pub mod history;
+pub mod limits;
 pub mod lock;
 mod gpif;
 mod gpx;
@@ -29,18 +30,24 @@ pub type Result<T> = std::result::Result<T, String>;
 
 /// Detects the format from content, never from the extension.
 pub fn open(bytes: &[u8]) -> Result<Opened> {
-    if bytes.len() as u64 > MAX_BYTES {
+    open_with(bytes, &limits::Limits::default())
+}
+
+/// `open` under explicit resource ceilings.
+pub fn open_with(bytes: &[u8], limits: &limits::Limits) -> Result<Opened> {
+    if bytes.len() as u64 > limits.max_bytes {
         return Err("Il file è troppo grande per essere una tablatura.".into());
     }
+    let budget = limits::Budget::new(limits);
     use profile::Family;
     // an archive the application cannot look into is reported before any parser runs
     if let detect::Detection::Inaccessible(why) = detect::detect(bytes, None) {
         return Err(why);
     }
     let opened = match profile::detect(bytes).map(|id| id.family) {
-        Some(Family::Gp) => gpif::parse(&zip_score(bytes)?, "Guitar Pro 7/8 (.gp)")?,
-        Some(Family::Gpx) => gpif::parse(&gpx::score(bytes)?, "Guitar Pro 6 (.gpx)")?,
-        Some(Family::Gp5) => gp5::parse(bytes)?,
+        Some(Family::Gp) => gpif::parse(&zip_score(bytes, &budget)?, "Guitar Pro 7/8 (.gp)", &budget)?,
+        Some(Family::Gpx) => gpif::parse(&gpx::score(bytes, &budget)?, "Guitar Pro 6 (.gpx)", &budget)?,
+        Some(Family::Gp5) => gp5::parse(bytes, &budget)?,
         Some(Family::Score) => return Err("Un file .score è un documento nativo: si apre con il suo lettore, non con un adattatore esterno.".into()),
         _ => return Err("Formato non riconosciuto. Per ora Sashimi apre i file .gp, .gpx e .gp5.".into()),
     };
@@ -48,15 +55,17 @@ pub fn open(bytes: &[u8]) -> Result<Opened> {
     Ok(opened)
 }
 
-fn zip_score(bytes: &[u8]) -> Result<String> {
+fn zip_score(bytes: &[u8], budget: &limits::Budget) -> Result<String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| "L'archivio .gp è danneggiato.")?;
     let file = zip
         .by_name("Content/score.gpif")
         .map_err(|_| "L'archivio non contiene una partitura di Guitar Pro leggibile.")?;
+    // the cap follows the compressed size, so a few KiB of deflate cannot become megabytes of XML
+    let cap = budget.limits.expansion_cap(file.compressed_size());
     let mut xml = Vec::new();
-    file.take(MAX_BYTES + 1).read_to_end(&mut xml).map_err(|_| "La partitura nell'archivio è danneggiata.")?;
-    if xml.len() as u64 > MAX_BYTES {
-        return Err("La partitura nell'archivio supera la dimensione massima.".into());
+    file.take(cap + 1).read_to_end(&mut xml).map_err(|_| "La partitura nell'archivio è danneggiata.")?;
+    if xml.len() as u64 > cap {
+        return Err(if cap < budget.limits.max_bytes { "L'espansione della partitura nell'archivio è sproporzionata rispetto alla sua dimensione compressa." } else { "La partitura nell'archivio supera la dimensione massima." }.into());
     }
     String::from_utf8(xml).map_err(|_| "La partitura non è testo UTF-8 valido.".into())
 }
