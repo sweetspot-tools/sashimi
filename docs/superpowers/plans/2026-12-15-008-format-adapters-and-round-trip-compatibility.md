@@ -334,21 +334,22 @@ Plans 003 and 005 landed before this plan was executed and already deliver part 
 - [x] **Step 5: Commit** `git commit -m "feat: consolidation check when an external session closes"`
 
 ### Task 17: Target chooser for Save As and Save a Copy
+**Evidence:** app/src/targets.ts orderTargets/rowText/targetsHtml/nextIndex/chooseTarget; targets.test.ts 15; e2e/targets.mjs (port 5198) ok; mutants killed
 **Files:** Create `app/src/targets.ts`; Modify `app/src/commands.ts` (`saveCopy`), `app/src/dialogs.ts`; Test `app/src/targets.test.ts`
 **Interfaces:** Consumes the registry from Task 9, `LossReport`. Produces
 `interface TargetOption { family: string; version: string; experimental: boolean; summary: {material: number; approximated: number} }`,
 `orderTargets(opts: TargetOption[], o: {experimental: boolean; writableOnly?: boolean; losslessOnly?: boolean}): (TargetOption & {recommended: boolean})[]`.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `order_is_by_family_then_descending_version_and_stable`: shuffled input gives the same output; family `a` versions 5.10, 5.0, 3.0 in that order.
   `recommended_is_least_destructive_non_experimental`: lowest `material`, ties broken by order; exactly one `recommended`.
   `experimental_hidden_without_preference_and_never_recommended`: with `experimental: true` it appears, `recommended === false` even when it has zero loss.
   `read_only_versions_never_listed`: options lacking `WriteSame` are not in the input; `orderTargets` ignores entries with `writable: false`.
   `order_does_not_jump_between_documents`: two songs with different summaries give the same sequence of `(family,version)`.
   `lossless_filter`.
-- [ ] **Step 2: Run test to verify it fails** `pnpm --dir app test -- targets`
-- [ ] **Step 3: Implement `orderTargets`**; the dialog is a keyboard-operable list (`role="listbox"`) with the summary text per row, and changing the selection recomputes the comparison via `write_candidate` into a temporary file only.
-- [ ] **Step 4: Run test to verify it passes** `pnpm --dir app test -- targets`
-- [ ] **Step 5: Commit** `git commit -m "feat: target chooser with recommended destination"`
+- [x] **Step 2: Run test to verify it fails** `pnpm --dir app test -- targets`
+- [x] **Step 3: Implement `orderTargets`**; the dialog is a keyboard-operable list (`role="listbox"`) with the summary text per row, and changing the selection recomputes the comparison via `write_candidate` into a temporary file only.
+- [x] **Step 4: Run test to verify it passes** `pnpm --dir app test -- targets`
+- [x] **Step 5: Commit** `git commit -m "feat: target chooser with recommended destination"`
 
 ### Task 18: Opaque payloads and conservative round trip
 **Files:** Create `app/src/opaque.ts`; Modify `app/src/model.ts` (`Bar.uid?: string`), `app/src/open.ts` (assign uids), `crates/formats/src/{model,gp5}.rs` (`opaque: Vec<Opaque>` on `Opened`); Test `app/src/opaque.test.ts`, `crates/formats/tests/opaque.rs`
