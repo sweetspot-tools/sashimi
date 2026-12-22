@@ -40,7 +40,7 @@ impl<'a> Rd<'a> {
     fn string(&mut self) -> Result<String> {
         let size = self.i32()?;
         let n = self.u8()? as usize;
-        let b = self.take(usize::try_from(size - 1).unwrap_or(0))?;
+        let b = self.take(usize::try_from(size.saturating_sub(1)).unwrap_or(0))?;
         Ok(latin(&b[..n.min(b.len())]))
     }
 }
@@ -307,6 +307,7 @@ pub fn parse(bytes: &[u8], budget: &crate::limits::Budget) -> Result<Opened> {
             .map(|(kind, track, from, to)| crate::native::OpaqueEntry {
                 source: "gp5@5.10".into(),
                 track: *track,
+                track_id: None,
                 bar: 0,
                 bar_hash: String::new(),
                 payload: crate::b64::encode(&[&[*kind][..], &bytes[*from..*to]].concat()),

@@ -148,3 +148,36 @@ describe("opaque data in the live document", () => {
     expect(provenanceLog(s.opaque!, other)).toEqual({ preserved: 0, invalidated: 3 });
   });
 });
+
+describe("blocks follow their track, not its position", () => {
+  const twins = () => {
+    // two tracks with identical bars: only their identity tells them apart
+    const s = songOf([[0, 1].map(bar), [0, 1].map(bar)]);
+    ensureIds(s);
+    attachOpaque(s, [{ source: "gp5@5.10", track: 0, bar: 0, payload: "AQ==" }, { source: "gp5@5.10", track: 1, bar: 0, payload: "Ag==" }]);
+    return s;
+  };
+  it("a block remembers the identity of its track", () => {
+    const s = twins();
+    expect(s.opaque!.map(b => b.trackId)).toEqual([s.tracks[0].id, s.tracks[1].id]);
+    expect(s.tracks[0].id).not.toBe(s.tracks[1].id);
+  });
+  it("swapping two identical tracks moves each block with its own track", () => {
+    const s = twins();
+    s.tracks.reverse();
+    expect(revalidate(s)).toBe(0);
+    expect(s.opaque!.map(b => [b.payload, b.track])).toEqual([["AQ==", 1], ["Ag==", 0]]);
+  });
+  it("deleting a track invalidates its block, and the next track's block follows its track", () => {
+    const s = twins();
+    s.tracks.splice(0, 1);
+    expect(revalidate(s)).toBe(1);
+    expect(s.opaque!.map(b => [b.payload, b.valid, b.track])).toEqual([["AQ==", false, 0], ["Ag==", true, 0]]);
+  });
+  it("a block without a track identity (from before) still works by position", () => {
+    const s = twins();
+    for (const b of s.opaque!) delete b.trackId;
+    expect(revalidate(s)).toBe(0);
+    expect(s.opaque!.every(b => b.valid)).toBe(true);
+  });
+});

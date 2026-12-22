@@ -47,7 +47,11 @@ export async function tick(now: number, io: RecoveryIo = defaultIo()): Promise<v
   if (!shouldCapture(mine.changedSince, mine.lastCapture, now)) return;
   try {
     const source = exportSource(); // il recupero riporta l'Originale: un'alternativa attiva non diventa mai il documento
-    await io.capture(docKey(), serializeScore(source), source.opaque ?? []);
+    const text = serializeScore(source);
+    // un documento già salvato che ha solo contenuto fuori dal file non cambia: lo stato catturato resta quello
+    if (!st.dirty && text === mine.lastText) { mine.changedSince = null; return; }
+    await io.capture(docKey(), text, source.opaque ?? []);
+    mine.lastText = text;
     captured(mine, now);
   } catch (e) { console.warn("recupero automatico non riuscito", e); }
 }

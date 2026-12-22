@@ -4,7 +4,7 @@ use sashimi_formats::profile::Family;
 #[test]
 fn reads_a_native_score_without_the_external_adapters() {
     let mut doc = NativeDoc::new("doc-7", r#"{"title":"Prova","artist":"","bars":[],"tracks":[]}"#);
-    doc.opaque.push(OpaqueEntry { source: "gp5".into(), track: 0, bar: 1, bar_hash: "h".into(), payload: "AA==".into(), valid: true });
+    doc.opaque.push(OpaqueEntry { source: "gp5".into(), track: 0, track_id: None, bar: 1, bar_hash: "h".into(), payload: "AA==".into(), valid: true });
     let loaded = sashimi_formats::read(&pack(&doc).unwrap()).unwrap();
     assert_eq!(loaded.family, Family::Score);
     assert_eq!(loaded.identity.as_deref(), Some("doc-7"));

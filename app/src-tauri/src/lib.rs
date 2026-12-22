@@ -160,7 +160,9 @@ fn expected_of(path: &Path, expected: Option<String>) -> Result<Option<fsio::Fin
     match expected.as_deref() {
         // a name that gained its extension after the chooser confirmed it: an existing file of that name is not replaced
         Some("absent") if path.exists() => Err("Esiste già un file con questo nome: scegline un altro.".into()),
-        Some("absent") | None => Ok(None),
+        // the name is free now, and the write itself refuses to replace a file that appears before it lands
+        Some("absent") => Ok(Some(fsio::MUST_BE_ABSENT)),
+        None => Ok(None),
         Some(text) => fsio::from_hex(text).map(Some).ok_or_else(|| "L'impronta del file non è valida.".to_string()),
     }
 }

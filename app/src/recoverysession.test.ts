@@ -50,6 +50,23 @@ describe("a document whose external file lacks part of it", () => {
       expect(fake.capture).toHaveBeenCalledTimes(1);
     } finally { setHeldOnlyHere(() => false); }
   });
+  it("is captured again only when it has changed", async () => {
+    open(); recovery.reset();
+    setHeldOnlyHere(() => true);
+    try {
+      const fake = io();
+      await tick(1000, fake);
+      await tick(1000 + 130_000, fake);
+      await tick(1000 + 260_000, fake);
+      await tick(1000 + 390_000, fake);
+      expect(fake.capture).toHaveBeenCalledTimes(1);
+      // the same document with something else in it, still saved
+      st.song.title = "Un altro titolo"; S.markSaved();
+      await tick(1000 + 400_000, fake);
+      await tick(1000 + 530_000, fake);
+      expect(fake.capture).toHaveBeenCalledTimes(2);
+    } finally { setHeldOnlyHere(() => false); }
+  });
   it("is not captured when nothing is held only in memory and nothing changed", async () => {
     open(); recovery.reset();
     const fake = io();

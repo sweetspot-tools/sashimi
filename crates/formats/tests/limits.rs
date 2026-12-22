@@ -202,3 +202,14 @@ fn a_gpx_entry_over_the_size_ceiling_is_refused_whatever_the_container() {
     let err = open_with(&f, &Limits { max_bytes: 0x4000, ..Limits::default() }).unwrap_err();
     assert!(err.contains("massima"), "{err}");
 }
+
+mod fixture;
+
+#[test]
+fn a_gp5_that_declares_more_bars_or_tracks_than_the_ceiling_is_refused() {
+    let f = fixture::gp5_minimal(b"");
+    assert!(open_with(&f, &Limits::default()).is_ok());
+    // the file declares one bar and one track: a ceiling of zero refuses at the first count it reads
+    let err = open_with(&f, &Limits { max_entities: 0, ..Limits::default() }).unwrap_err();
+    assert!(err.contains("entità"), "{err}");
+}

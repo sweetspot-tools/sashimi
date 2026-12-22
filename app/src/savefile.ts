@@ -48,7 +48,7 @@ export interface SaveIo {
   /** Prende il blocco di `path` e lascia quello di `release`; gli altri documenti aperti tengono i loro. */
   lock?(path: string | null, release?: string | null): Promise<boolean>;
 }
-const tauriIo: SaveIo = {
+export const tauriIo: SaveIo = {
   choosePath: suggested => invoke<string | null>("choose_save_path", { suggested }),
   save: a => invoke<SavedInfo>("save_document", { format: "score", ...a }),
   report: (t, x) => void message(t, x),
@@ -71,7 +71,7 @@ async function lockFile(path: string | null, release: string | null = null): Pro
   const r = await invoke<{ readOnly: boolean; holderPid: number }>("lock_acquire", { path, release });
   return r.readOnly;
 }
-const lockPath = (source: SourceProfile | null | undefined): string | null => (source?.format === "score" ? source.path : null);
+export const lockPath = (source: SourceProfile | null | undefined): string | null => (source?.format === "score" ? source.path : null);
 /**
  * Ogni documento aperto tiene il blocco del suo file, anche in una scheda dietro: qui si prende quello di `source` e, se serve, si lascia quello di `release`
  * (il file di prima, quando il documento cambia file). Un file non nativo non ha blocco e non tocca quello degli altri.
@@ -98,6 +98,20 @@ export async function checkExternal(sys: Pick<SaveIo, "changed"> = tauriIo): Pro
   return session.externalChanged;
 }
 
+/** Il file di origine è cambiato fuori: si chiede che cosa fare. Senza una scelta possibile il salvataggio resta sospeso e si dice perché. */
+export async function settleExternal(sys: Pick<SaveIo, "report" | "chooseExternal" | "reload" | "compareDisk" | "mergeDisk">, file: SourceProfile | null, copy: () => Promise<void>): Promise<void> {
+  if (!sys.chooseExternal) return sys.report("Salvataggio sospeso", WHY.externalChange);
+  const choice = await sys.chooseExternal();
+  if (choice === "copy") return copy();
+  if (choice === "reject" && file) return sys.reload?.(file.path);
+  if ((choice === "compare" || choice === "merge") && file) {
+    // il salvataggio resta sospeso: confrontare o rivedere non cambia il file, e il lavoro non si sovrascrive senza una scelta
+    const act = choice === "compare" ? sys.compareDisk : sys.mergeDisk;
+    if (!act) sys.report("Non ancora disponibile", "Confrontare e unire non sono disponibili qui. Per ora puoi salvare una copia del tuo lavoro o ricaricare il file.");
+    else try { await act.call(sys, file.path); } catch (e) { sys.report(choice === "compare" ? "Confronto non riuscito" : "Unione non riuscita", e instanceof Error ? e.message : String(e)); }
+  }
+}
+
 /** I formati di arrivo che si sanno descrivere: oggi solo il nativo, che porta tutto. Gli scrittori del piano 008 aggiungono i loro. */
 export const targetFor = (file: SourceProfile | null): TargetSupport | null => (file?.format === "score" ? fullSupport("score") : null);
 
@@ -110,7 +124,8 @@ export const WHY = {
 /** Che cosa sa fare chi ha aperto il file: lo si ricava dal profilo, finché non c'è un registro di scrittori. */
 function capsOf(file: SourceProfile | null): Capabilities {
   const native = file?.format === "score";
-  return { detect: true, read: true, preserveUnknown: native, writeSame: !!file && !file.readOnly, writeOtherVersion: native, lossAnalysis: native, validateByReread: native };
+  // un file esterno non si sovrascrive con i byte del formato nativo: lo scrive solo il percorso dei candidati verificati
+  return { detect: true, read: true, preserveUnknown: native, writeSame: native && !file.readOnly, writeOtherVersion: native, lossAnalysis: native, validateByReread: native };
 }
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
@@ -140,17 +155,8 @@ async function save(op: SaveOp, io?: SaveIo): Promise<void> {
   const source = exportSource(), loss = target ? analyzeLoss(source, target) : null;
   let plan = planSave(op, file, capsOf(file), loss?.lossy ?? false, session);
   if (plan.kind === "suspended") {
-    if (plan.reason !== "externalChange" || !sys.chooseExternal) return sys.report("Salvataggio sospeso", WHY[plan.reason]);
-    const choice = await sys.chooseExternal();
-    if (choice === "copy") return save("saveCopy", io);
-    if (choice === "reject" && file) return sys.reload?.(file.path);
-    if ((choice === "compare" || choice === "merge") && file) {
-      // il salvataggio resta sospeso: confrontare o rivedere non cambia il file, e il lavoro non si sovrascrive senza una scelta
-      const act = choice === "compare" ? sys.compareDisk : sys.mergeDisk;
-      if (!act) sys.report("Non ancora disponibile", "Confrontare e unire non sono disponibili qui. Per ora puoi salvare una copia del tuo lavoro o ricaricare il file.");
-      else try { await act.call(sys, file.path); } catch (e) { sys.report(choice === "compare" ? "Confronto non riuscito" : "Unione non riuscita", e instanceof Error ? e.message : String(e)); }
-    }
-    return;
+    if (plan.reason !== "externalChange") return sys.report("Salvataggio sospeso", WHY[plan.reason]);
+    return settleExternal(sys, file, () => save("saveCopy", io));
   }
   if (plan.kind === "reviewLoss") {
     const choice = await (sys.review ?? reviewLoss)(loss!);

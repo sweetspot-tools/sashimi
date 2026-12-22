@@ -28,11 +28,11 @@ export function lossRows(r: LossReport): LossRow[] {
 }
 
 /** Mostra le perdite e lascia scegliere: annullare, restare in questo formato, o salvare una copia nativa completa. */
-export function reviewLoss(r: LossReport, texts: { title?: string; accept?: string } = {}): Promise<LossChoice> {
+export function reviewLoss(r: LossReport, texts: { title?: string; accept?: string; native?: string } = {}): Promise<LossChoice> {
   const rows = lossRows(r);
   const body = `<p>Questo formato non sa portare tutto. Il file nativo .score non perde nulla.</p><ul class="issues">${rows.map((x, i) =>
     `<li><button type="button" data-row="${i}" title="Vai al primo punto"><b>${WORD[x.category]}</b><span>${h(x.label)}</span><small>${h(x.where)}</small></button></li>`).join("")}</ul>`;
-  return choiceDialog<LossChoice>(texts.title ?? "Che cosa si perde salvando", body, [["cancel", "Annulla"], ["saveNative", "Salva con nome in formato nativo…"], ["accept", texts.accept ?? "Salva comunque", true]], "cancel", e => {
+  return choiceDialog<LossChoice>(texts.title ?? "Che cosa si perde salvando", body, [["cancel", "Annulla"], ["saveNative", texts.native ?? "Salva con nome in formato nativo…"], ["accept", texts.accept ?? "Salva comunque", true]], "cancel", e => {
     const b = (e.target as Element).closest<HTMLElement>("[data-row]");
     if (b) goTo(...rows[+b.dataset.row!].goto);
   });

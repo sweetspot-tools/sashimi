@@ -55,6 +55,13 @@ describe("runSave", () => {
     await runSave("saveAs", io);
     expect(session.direct).toBeNull();
   });
+  it("an external file that Sashimi may write is never overwritten with native bytes by the native Save", async () => {
+    open({ ...external, readOnly: false });
+    const [io, c] = fakeIo();
+    await runSave("save", io);
+    expect(c.chose).toEqual(["Il mio brano.score"]);
+    expect(c.saved.every(x => x.path !== external.path)).toBe(true);
+  });
   it("Save As becomes the active file after the write", async () => {
     open(external); edit();
     expect(st.dirty).toBe(true);

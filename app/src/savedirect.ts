@@ -6,7 +6,7 @@ import { LossReport, assemble } from "./loss";
 import { compareSongs } from "./lossdiff";
 import { LossChoice, reviewLoss } from "./lossdialog";
 import { DirectSession, SaveOp, Target, afterSave, afterSaveAs, planCopy, planDirect } from "./save";
-import { WHY, guarded, runSave, session } from "./savefile";
+import { SaveIo, WHY, guarded, holdLock, lockPath, runSave, session, settleExternal, tauriIo, checkExternal } from "./savefile";
 import type { SourceProfile } from "./score";
 import { Row, TargetOption, chooseTarget, orderTargets, rowText } from "./targets";
 import { exportSource } from "./experiments/exportSource";
@@ -21,7 +21,7 @@ export interface CandidateInfo { token: string; reread: Song; fingerprint: strin
 export interface ExternalTarget { family: string; version: string; experimental: boolean }
 
 /** Ciò che serve dal sistema: si sostituisce nei test. */
-export interface DirectIo {
+export interface DirectIo extends Pick<SaveIo, "changed" | "chooseExternal" | "reload" | "compareDisk" | "mergeDisk" | "lock"> {
   /** Le destinazioni esterne che il core sa scrivere. */
   targets(): Promise<ExternalTarget[]>;
   writeCandidate(song: Song, family: string, version: string): Promise<CandidateInfo>;
@@ -29,7 +29,7 @@ export interface DirectIo {
   /** `added`: il nome ha ricevuto l'estensione dopo la scelta, e il sistema non ha chiesto se sostituire il file che ora indica. */
   choosePath(suggested: string, ext: string, label: string): Promise<{ path: string; added: boolean } | null>;
   /** Il confronto semantico: decide chi lo vede. */
-  review(r: LossReport): Promise<LossChoice>;
+  review(r: LossReport, copy?: boolean): Promise<LossChoice>;
   choose(rows: Row[], describe: (r: Row) => Promise<string>): Promise<Row | null>;
   report(title: string, text: string): void;
 }
@@ -40,7 +40,10 @@ const tauriDirect: DirectIo = {
   writeCandidate: (song, family, version) => invoke<CandidateInfo>("write_candidate", { song, family, version }),
   commitCandidate: a => invoke<{ path: string; fingerprint: string }>("commit_candidate", a),
   choosePath: (suggested, ext, label) => invoke<{ path: string; added: boolean } | null>("choose_target_path", { suggested, ext, label }),
-  review: r => reviewLoss(r, { title: "Confronto semantico", accept: "Salva nel formato esterno" }),
+  review: (r, copy) => reviewLoss(r, { title: "Confronto semantico", accept: "Salva nel formato esterno", ...(copy ? { native: "Salva una copia in formato nativo…" } : {}) }),
+  // le funzioni si prendono al momento dell'uso: questo modulo e savefile.ts si importano a vicenda
+  changed: (p, f) => tauriIo.changed!(p, f), chooseExternal: () => tauriIo.chooseExternal!(), reload: p => tauriIo.reload!(p),
+  compareDisk: p => tauriIo.compareDisk!(p), mergeDisk: p => tauriIo.mergeDisk!(p), lock: (p, r) => tauriIo.lock!(p, r),
   choose: (rows, describe) => chooseTarget(rows, describe),
   report: (t, x) => void message(t, x),
 };
@@ -60,6 +63,8 @@ function directOf(file: SourceProfile, targets: ExternalTarget[]): DirectSession
   return (session.direct ??= { target: t ? { ...t } : null, sourceReadOnly: file.readOnly, accepted: false, verified: null });
 }
 
+/** Come il core dice che il file è cambiato dopo l'ultima lettura. */
+const CHANGED = "è cambiato dopo l'ultima lettura";
 const summaryOf = (r: LossReport) => ({ material: r.entries.filter(e => e.material).length, approximated: r.counts().approximated });
 const describe = async (r: Row) => rowText(r);
 
@@ -74,16 +79,24 @@ async function direct(mode: SaveOp, io: DirectIo): Promise<SaveOp | null> {
   const file = st.file?.source ?? null;
   const external = !!file && file.format !== "score";
   if (mode === "save" && !external) return "save";
-  if (mode === "save") {
-    if (session.recoveryLevel) return void io.report("Salvataggio sospeso", WHY.recovery), null;
-    if (session.externalChanged) return void io.report("Salvataggio sospeso", WHY.externalChange), null;
-  }
+  if (mode === "save" && session.recoveryLevel) return void io.report("Salvataggio sospeso", WHY.recovery), null;
   let targets: ExternalTarget[];
   try { targets = (await io.targets()).filter(t => prefs.experimentalWriters || !t.experimental); } catch { targets = []; }
   const ds = file && external ? directOf(file, targets) : null;
+  if (mode === "save") {
+    await checkExternal(io);
+    if (session.externalChanged) {
+      // il file è cambiato fuori: si chiede che fare, e salvare una copia passa dalla scelta del formato come sempre
+      const after: { op: SaveOp | null } = { op: null };
+      await settleExternal({ ...io }, file, async () => { after.op = await pick("saveCopy", io, targets, ds); });
+      return after.op;
+    }
+  }
 
   // Salva: sul file attivo, se c'è e Sashimi l'ha già scritto e verificato; altrimenti si sceglie la destinazione
   if (mode === "save" && ds && file) {
+    // spenti gli scrittori sperimentali, il file che Sashimi aveva scelto non si scrive più da qui: si torna a scegliere
+    if (ds.target && !targets.some(t => t.family === ds.target!.family && t.version === ds.target!.version)) return "saveAs";
     if (planDirect(ds, nothing).kind === "write") {
       const target = ds.target!;
       const cand = await build(io, target);
@@ -140,9 +153,10 @@ async function pick(mode: SaveOp, io: DirectIo, targets: ExternalTarget[], ds: D
   const step = planCopy(cand.report);
   let accepted = false;
   if (step.kind === "decide") {
-    const choice = await io.review(step.report);
+    const choice = await io.review(step.report, mode === "saveCopy");
     if (choice === "cancel") return null;
-    if (choice === "saveNative") return "saveAs";
+    // salvare in nativo da una copia resta una copia: il file attivo, la scheda e la sessione non cambiano
+    if (choice === "saveNative") return mode;
     accepted = true;
   }
   const chosen = await io.choosePath(`${exportSource().title || "Senza titolo"}.${fmt.ext}`, fmt.ext, fmt.label);
@@ -156,7 +170,12 @@ async function pick(mode: SaveOp, io: DirectIo, targets: ExternalTarget[], ds: D
 async function place(mode: SaveOp, io: DirectIo, cand: Built, target: Target, dest: string, expected: string | null, ds: DirectSession | null, accepted: boolean): Promise<void> {
   const file = st.file?.source ?? null, before = docKey(), dh = docHistory(), seen = cand.source;
   let saved: { path: string; fingerprint: string };
-  try { saved = await io.commitCandidate({ token: cand.info.token, dest, expected }); } catch (e) { return void io.report("Il salvataggio non è riuscito", String(e instanceof Error ? e.message : e)); }
+  try { saved = await io.commitCandidate({ token: cand.info.token, dest, expected }); } catch (e) {
+    const why = String(e instanceof Error ? e.message : e);
+    // un file cambiato fuori non si sovrascrive, e finché non si sceglie come procedere il Salva resta sospeso
+    if (mode === "save" && why.includes(CHANGED)) session.externalChanged = true;
+    return void io.report("Il salvataggio non è riuscito", why);
+  }
   if (mode === "saveCopy") {
     if (docHistory() !== dh) return;
     st.hint = `Copia salvata in «${base(saved.path)}»`;
@@ -165,6 +184,8 @@ async function place(mode: SaveOp, io: DirectIo, cand: Built, target: Target, de
   // un altro documento si è aperto mentre si scriveva: il file è scritto, ma il documento che si vede non è questo e non si tocca
   if (docHistory() !== dh) return recovery.saved(before);
   const written = profileOf(target, saved.path, saved.fingerprint);
+  // il file nativo che si lascia torna libero per le altre finestre
+  if (mode === "saveAs" && file?.format === "score" && file.path !== saved.path) await holdLock(written, io, lockPath(file));
   if (mode === "save") {
     if (file) file.fingerprint = saved.fingerprint;
     session.direct = afterSave(ds!, cand.info.reread, accepted);

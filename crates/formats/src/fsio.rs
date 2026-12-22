@@ -38,6 +38,11 @@ pub fn fingerprint(bytes: &[u8]) -> Fingerprint {
     Sha256::digest(bytes).into()
 }
 
+/// What `write_atomic` is given as `expected` to say "no file may exist at the destination": the write creates it, or fails with
+/// `DestinationChanged`, and a file that appears between the caller's check and the write is never replaced. It is not the hash of any
+/// content (a SHA-256 of all ones cannot be found), so it can never be mistaken for the fingerprint of a real file.
+pub const MUST_BE_ABSENT: Fingerprint = [0xff; 32];
+
 /// Fingerprint of a file's content; `None` when the file does not exist.
 pub fn file_fingerprint(path: &Path) -> io::Result<Option<Fingerprint>> {
     let mut f = match File::open(path) {
@@ -121,16 +126,32 @@ pub fn write_atomic(
     // the check and the rename are one step: two writers that saw the same file must not both pass the check
     static REPLACING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _replacing = REPLACING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(want) = expected {
-        if file_fingerprint(&real)? != Some(want) {
-            return Err(WriteError::DestinationChanged);
+    if expected == Some(MUST_BE_ABSENT) {
+        // a hard link fails when the name is taken, and it does so in the same step that takes it: no window between the check and the write
+        match fs::hard_link(&tmp, &real) {
+            Ok(()) => {} // the temporary still exists as a second name for the same file: the guard removes it
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(WriteError::DestinationChanged),
+            Err(_) => {
+                // a file system without hard links: the check and the rename still happen under the same lock
+                if fs::symlink_metadata(&real).is_ok() {
+                    return Err(WriteError::DestinationChanged);
+                }
+                fs::rename(&tmp, &real)?;
+                guard.1 = false;
+            }
         }
+    } else {
+        if let Some(want) = expected {
+            if file_fingerprint(&real)? != Some(want) {
+                return Err(WriteError::DestinationChanged);
+            }
+        }
+        if let Ok(meta) = fs::metadata(&real) {
+            let _ = fs::set_permissions(&tmp, meta.permissions());
+        }
+        fs::rename(&tmp, &real)?;
+        guard.1 = false;
     }
-    if let Ok(meta) = fs::metadata(&real) {
-        let _ = fs::set_permissions(&tmp, meta.permissions());
-    }
-    fs::rename(&tmp, &real)?;
-    guard.1 = false;
     // the rename is only durable once the directory entry is
     #[cfg(unix)]
     if let Ok(d) = File::open(dir) {

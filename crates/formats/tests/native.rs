@@ -13,7 +13,7 @@ fn doc() -> NativeDoc {
         id: "doc-1".into(),
         schema: SCHEMA,
         current: OVERFULL.into(),
-        opaque: vec![OpaqueEntry { source: "gp5".into(), track: 0, bar: 0, bar_hash: "ab".into(), payload: "AQID".into(), valid: true }],
+        opaque: vec![OpaqueEntry { source: "gp5".into(), track: 0, track_id: None, bar: 0, bar_hash: "ab".into(), payload: "AQID".into(), valid: true }],
         ..Default::default()
     }
 }
@@ -123,4 +123,17 @@ fn unpack_rejects_unknown_schema_with_message() {
 fn unpack_rejects_missing_current_state() {
     assert!(unpack(&zip_of(&[("meta.json", META)])).is_err());
     assert!(unpack(b"not a zip").is_err());
+}
+
+#[test]
+fn a_block_keeps_the_identity_of_its_track_through_a_pack_and_an_old_file_without_one_still_reads() {
+    let mut d = doc();
+    d.opaque[0].track_id = Some("t-7".into());
+    assert_eq!(unpack(&pack(&d).unwrap()).unwrap().opaque[0].track_id.as_deref(), Some("t-7"));
+    // an entry written before the field existed
+    let old = r#"{"source":"gp5","track":0,"bar":0,"barHash":"ab","payload":"AQID","valid":true}"#;
+    let e: OpaqueEntry = serde_json::from_str(old).unwrap();
+    assert_eq!(e.track_id, None);
+    // and an entry with no identity does not write the field
+    assert!(!serde_json::to_string(&e).unwrap().contains("trackId"));
 }

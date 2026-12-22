@@ -60,3 +60,12 @@ fn extreme_port_and_channel_values_never_overflow() {
         assert!(r.is_ok() || r.is_err(), "{port} {channel}");
     }
 }
+
+#[test]
+fn the_smallest_string_size_never_overflows() {
+    // the length field of the first string after the version header (a length byte and 30 bytes), at its most negative: `size - 1` must not wrap or panic
+    let mut f = fixture::gp5_minimal(b"");
+    f[31..35].copy_from_slice(&i32::MIN.to_le_bytes());
+    let r = std::panic::catch_unwind(|| sashimi_formats::open(&f));
+    assert!(r.is_ok(), "the reader panicked on a string size of i32::MIN");
+}

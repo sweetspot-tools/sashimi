@@ -2,8 +2,10 @@
 //!
 //! What the child gets: the input on stdin, nothing else. Its output is read from stdout and capped. The environment is empty (no home,
 //! no tokens, no `PATH`), the working directory is `/`, stderr is discarded, the memory and CPU ceilings are set with `ulimit` (a
-//! `setrlimit` in the shell that execs the program), and the whole process group is killed on a timeout, on an oversized output and
-//! on any exit, so nothing is left running.
+//! `setrlimit` in the shell that execs the program; if a ceiling cannot be set the program does not run), and the whole process group
+//! is killed on a timeout, on an oversized output and on any exit. A descendant that leaves the group on purpose (`setsid`) is out of
+//! that signal's reach: it keeps the memory and CPU ceilings it inherited, and it can no longer hold this call open, because the read of
+//! the output is given a short grace after the exit and then let go.
 //!
 //! Validated platform policy, Linux: the child is started in a new network namespace (`unshare -n`, or `unshare -rn` when not root and
 //! user namespaces are allowed), which leaves it only a loopback interface. That is the only isolation of the network this host
@@ -19,6 +21,9 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// How long the output is still collected after the child has gone: what it wrote before exiting is already in the pipe.
+const READER_GRACE: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trust {
@@ -61,13 +66,21 @@ pub fn run_isolated(cmd: &Path, input: &[u8], limits: &Limits, trust: Trust) -> 
 
 /// `run_isolated` with the network-namespace prefix given, so the refusal on a machine without one can be tested on a machine with one.
 #[doc(hidden)]
+#[cfg(not(unix))]
+pub fn run_with(_ns: Option<&[&str]>, _cmd: &Path, _input: &[u8], _limits: &Limits, _trust: Trust) -> Result<Vec<u8>> {
+    Err("Questo sistema non esegue adattatori esterni.".into())
+}
+
+/// `run_isolated` with the network-namespace prefix given, so the refusal on a machine without one can be tested on a machine with one.
+#[cfg(unix)]
+#[doc(hidden)]
 pub fn run_with(ns: Option<&[&str]>, cmd: &Path, input: &[u8], limits: &Limits, trust: Trust) -> Result<Vec<u8>> {
     use std::os::unix::process::CommandExt;
     if ns.is_none() && trust != Trust::Official {
         return Err("Questo sistema non può isolare la rete di un adattatore non ufficiale: non lo eseguo.".into());
     }
     let cpu = limits.deadline.as_secs().saturating_add(2);
-    let wrapper = format!("ulimit -v {MEMORY_KB}; ulimit -t {cpu}; exec \"$0\"");
+    let wrapper = format!("ulimit -v {MEMORY_KB} && ulimit -t {cpu} && exec \"$0\"");
     let mut c = match ns {
         Some(p) => {
             let mut c = Command::new(p[0]);
@@ -127,7 +140,14 @@ pub fn run_with(ns: Option<&[&str]>, cmd: &Path, input: &[u8], limits: &Limits, 
     let _ = child.kill();
     let status = child.wait();
     let _ = writer.join();
-    let _ = reader.join();
+    // a descendant outside the group may still hold the pipe: the output is collected for a moment and then let go
+    let until = Instant::now() + READER_GRACE;
+    while !reader.is_finished() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    if reader.is_finished() {
+        let _ = reader.join();
+    }
     if over.load(Ordering::SeqCst) {
         return Err(format!("L'output dell'adattatore è troppo grande (oltre {cap} byte): fermato."));
     }

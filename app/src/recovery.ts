@@ -2,7 +2,7 @@
 export const CAPTURE_INTERVAL_MS = 120_000;
 
 /** Dalla prima modifica non salvata e dall'ultima cattura. */
-export interface Tracker { changedSince: number | null; lastCapture: number | null }
+export interface Tracker { changedSince: number | null; lastCapture: number | null; /** Il testo dell'ultima cattura: uno stato uguale non si cattura di nuovo. */ lastText?: string }
 export const newTracker = (): Tracker => ({ changedSince: null, lastCapture: null });
 /** Ricorda la prima modifica dall'ultima cattura. */
 export function noteChange(t: Tracker, now: number) { t.changedSince ??= now; }

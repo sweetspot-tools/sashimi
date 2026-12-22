@@ -36,6 +36,9 @@ const HISTORY_PACK: &str = "history/pack";
 pub struct OpaqueEntry {
     pub source: String,
     pub track: usize,
+    /// Identity of the track the block was bound to, so it follows the track when tracks are moved. Absent in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_id: Option<String>,
     pub bar: usize,
     pub bar_hash: String,
     pub payload: String,

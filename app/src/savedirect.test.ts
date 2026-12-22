@@ -28,16 +28,17 @@ const edit = () => S.edit("x", () => { st.song.tracks[0].bars[0][0][1].notes[0].
 const lossless = (s: Song): Song => plain(s);
 const dropsAccent = (s: Song): Song => { const c = plain(s); delete c.tracks[0].bars[0][0][0].notes[0].accent; return c; };
 
-interface Calls { candidates: [string, string][]; commits: { token: string; dest: string; expected: string | null }[]; reviews: LossReport[]; paths: [string, string][]; rows: string[][]; reports: string[] }
+interface Calls { candidates: [string, string][]; commits: { token: string; dest: string; expected: string | null }[]; reviews: LossReport[]; paths: [string, string][]; rows: string[][]; reports: string[]; copyReviews: number; locks: [string | null, string | null][] }
 function fakeIo(over: Partial<DirectIo> = {}, reread: (s: Song) => Song = lossless): [DirectIo, Calls] {
-  const calls: Calls = { candidates: [], commits: [], reviews: [], paths: [], rows: [], reports: [] };
+  const calls: Calls = { candidates: [], commits: [], reviews: [], paths: [], rows: [], reports: [], copyReviews: 0, locks: [] };
   let n = 0;
   const io: DirectIo = {
     targets: async () => [gp5],
     writeCandidate: async (song, family, version) => { calls.candidates.push([family, version]); return { token: `t${++n}`, reread: reread(song), fingerprint: "aa".repeat(32), bytes: 10 }; },
     commitCandidate: async a => { calls.commits.push(a); return { path: a.dest, fingerprint: "bb".repeat(32) }; },
     choosePath: async (suggested, ext) => { calls.paths.push([suggested, ext]); return { path: `/m/new.${ext}`, added: false }; },
-    review: async r => { calls.reviews.push(r); return "accept"; },
+    review: async (r, copy) => { calls.reviews.push(r); if (copy) calls.copyReviews++; return "accept"; },
+    lock: async (path, release) => { calls.locks.push([path, release ?? null]); return false; },
     choose: async rows => { calls.rows.push(rows.map(r => `${r.family} ${r.version}${r.recommended ? " *" : ""}`)); return rows.find(r => r.family === "gp5") ?? null; },
     report: (t, x) => { calls.reports.push(`${t}: ${x}`); },
     ...over,
@@ -369,5 +370,88 @@ describe("what a verified write clears", () => {
       expect(docKey()).not.toBe(old);
       expect(closed).toHaveBeenCalledWith(old);
     } finally { saved.mockRestore(); closed.mockRestore(); }
+  });
+});
+
+describe("the minors of the final review", () => {
+  it("M1: the native button of a copy's review stays a copy, and says so", async () => {
+    activeTarget();
+    const [io, c] = fakeIo({ review: async (_r, copy) => { if (copy) c0.copy++; return "saveNative"; } }, dropsAccent), old = legacy(), c0 = { copy: 0 };
+    await saveDocument("saveCopy", io, old);
+    expect(old).toHaveBeenCalledWith("saveCopy");
+    expect(old).not.toHaveBeenCalledWith("saveAs");
+    expect(c0.copy).toBe(1);
+    expect(c.commits).toHaveLength(0);
+  });
+  it("M1: the review of a Save As is not worded as a copy", async () => {
+    open(opened); edit();
+    const [io, c] = fakeIo({}, dropsAccent);
+    await saveDocument("saveAs", io, legacy());
+    expect(c.copyReviews).toBe(0);
+  });
+  it("M2: Save As from a native file to the external one lets the native file's lock go", async () => {
+    open(native); edit();
+    const [io, c] = fakeIo();
+    await saveDocument("saveAs", io, legacy());
+    expect(c.commits).toHaveLength(1);
+    expect(c.locks).toEqual([[null, "/m/b.score"]]);
+    expect(session.lockedReadOnly).toBe(false);
+  });
+  it("M2: a copy and a Save keep the locks as they are", async () => {
+    open(native); edit();
+    const [io, c] = fakeIo();
+    await saveDocument("saveCopy", io, legacy());
+    expect(c.locks).toEqual([]);
+    activeTarget(); edit();
+    await saveDocument("save", io, legacy());
+    expect(c.locks).toEqual([]);
+  });
+  it("M3: with experimental writers off, a target chosen earlier is not written to again: Save asks for a destination", async () => {
+    activeTarget(); edit();
+    prefs.experimentalWriters = false;
+    const [io, c] = fakeIo(), old = legacy();
+    await saveDocument("save", io, old);
+    expect(old).toHaveBeenCalledWith("saveAs");
+    expect(c.commits).toHaveLength(0);
+    expect(c.candidates).toHaveLength(0);
+  });
+  it("M4: a destination changed while the candidate was reviewed suspends Save until a choice is made", async () => {
+    activeTarget(); edit();
+    const [io, c] = fakeIo({ commitCandidate: async () => { throw "Il file è cambiato dopo l'ultima lettura: non è stato sovrascritto."; } });
+    await saveDocument("save", io, legacy());
+    expect(session.externalChanged).toBe(true);
+    expect(c.reports[0]).toMatch(/cambiato dopo l'ultima lettura/);
+    expect(st.dirty).toBe(true);
+    // the next Save asks what to do instead of building another candidate
+    let asked = 0;
+    const [io2, c2] = fakeIo({ chooseExternal: async () => { asked++; return "reject"; }, reload: path => { c2.reports.push(`reload ${path}`); } });
+    await saveDocument("save", io2, legacy());
+    expect(asked).toBe(1);
+    expect(c2.reports).toEqual(["reload /m/a.gp5"]);
+    expect(c2.commits).toHaveLength(0);
+  });
+  it("M4: a failed write of anything else does not suspend Save", async () => {
+    activeTarget(); edit();
+    const [io] = fakeIo({ commitCandidate: async () => { throw "disco pieno"; } });
+    await saveDocument("save", io, legacy());
+    expect(session.externalChanged).toBe(false);
+  });
+  it("M4: a file found changed on disk before the candidate is built offers the choices, and a copy goes through the chooser", async () => {
+    activeTarget(); edit();
+    const [io, c] = fakeIo({ changed: async () => true, chooseExternal: async () => "copy" });
+    await saveDocument("save", io, legacy());
+    expect(c.candidates.length).toBeGreaterThan(0);
+    expect(c.commits).toHaveLength(1);
+    expect(c.commits[0].expected).toBeNull(); // a copy is a new file
+    expect(c.commits[0].dest).toBe("/m/new.gp5");
+    expect(st.file?.source?.path).toBe("/m/a.gp5"); // the active file did not change
+    expect(st.dirty).toBe(true);
+  });
+  it("M4: without a way to choose, the suspension says why", async () => {
+    activeTarget(); edit();
+    const [io, c] = fakeIo({ changed: async () => true });
+    await saveDocument("save", io, legacy());
+    expect(c.reports[0]).toMatch(/Salvataggio sospeso: .*cambiato/);
+    expect(c.commits).toHaveLength(0);
   });
 });

@@ -15,7 +15,7 @@ fn dir(name: &str) -> PathBuf {
 
 fn versioned() -> NativeDoc {
     let mut d = NativeDoc::new("doc-1", r#"{"title":"Brano","artist":"","bars":[],"tracks":[]}"#);
-    d.opaque.push(OpaqueEntry { source: "gp5@5.10".into(), track: 0, bar: 0, bar_hash: "h".into(), payload: "AA==".into(), valid: true });
+    d.opaque.push(OpaqueEntry { source: "gp5@5.10".into(), track: 0, track_id: None, bar: 0, bar_hash: "h".into(), payload: "AA==".into(), valid: true });
     d.history = Some(History::empty(true));
     d.commit(Kind::Automatic).unwrap();
     d

@@ -1,4 +1,4 @@
-use sashimi_formats::fsio::{WriteError, file_fingerprint, fingerprint, write_atomic};
+use sashimi_formats::fsio::{MUST_BE_ABSENT, WriteError, file_fingerprint, fingerprint, write_atomic};
 use std::fs;
 use std::path::PathBuf;
 
@@ -163,4 +163,42 @@ fn two_writers_that_saw_the_same_file_do_not_both_replace_it() {
         std::fs::remove_dir_all(&d).ok();
         assert_eq!(wins, 1, "round {round}");
     }
+}
+
+#[test]
+fn a_write_that_expects_no_file_never_replaces_one() {
+    let d = dir("absent-exists");
+    let p = d.join("a.bin");
+    fs::write(&p, b"mine").unwrap();
+    assert!(matches!(write_atomic(&p, b"new", Some(MUST_BE_ABSENT), &ok), Err(WriteError::DestinationChanged)));
+    assert_eq!(fs::read(&p).unwrap(), b"mine");
+    assert_eq!(leftovers(&d), Vec::<String>::new());
+}
+
+#[test]
+fn a_write_that_expects_no_file_creates_it() {
+    let d = dir("absent-new");
+    let p = d.join("a.bin");
+    let fp = write_atomic(&p, b"new", Some(MUST_BE_ABSENT), &ok).unwrap();
+    assert_eq!(fs::read(&p).unwrap(), b"new");
+    assert_eq!(fp, fingerprint(b"new"));
+    assert_eq!(leftovers(&d), Vec::<String>::new());
+}
+
+#[test]
+fn of_many_writers_to_a_new_name_exactly_one_wins_and_the_others_change_nothing() {
+    let d = dir("absent-race");
+    let p = d.join("race.bin");
+    let handles: Vec<_> = (0..8u8)
+        .map(|i| {
+            let p = p.clone();
+            std::thread::spawn(move || write_atomic(&p, &[i; 64], Some(MUST_BE_ABSENT), &|_| Ok(())).map(|_| i))
+        })
+        .collect();
+    let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    let winners: Vec<u8> = results.iter().filter_map(|r| r.as_ref().ok().copied()).collect();
+    assert_eq!(winners.len(), 1, "{results:?}");
+    assert_eq!(fs::read(&p).unwrap(), vec![winners[0]; 64]);
+    assert!(results.iter().filter(|r| r.is_err()).all(|r| matches!(r, Err(WriteError::DestinationChanged))));
+    assert_eq!(leftovers(&d), Vec::<String>::new());
 }

@@ -181,3 +181,46 @@ fn stderr_never_reaches_the_output() {
     let c = script(&d, "err.sh", "echo noise >&2; head -c 2000000 /dev/zero >&2; echo out");
     assert_eq!(run_isolated(&c, b"", &lim(5000, 1 << 20), Trust::Official).unwrap(), b"out\n");
 }
+
+#[test]
+fn a_descendant_that_leaves_the_process_group_does_not_hold_the_parent_past_the_exit() {
+    // `setsid` puts the grandchild in a group of its own, out of the group kill's reach, and it keeps the output pipe open
+    if std::process::Command::new("setsid").arg("--version").output().is_err() {
+        return;
+    }
+    let d = tmp("setsid");
+    let c = script(&d, "escape.sh", "setsid sleep 6 &\nprintf done");
+    let t = Instant::now();
+    let out = run_isolated(&c, b"", &lim(20_000, 1 << 20), Trust::Official).unwrap();
+    assert_eq!(out, b"done");
+    assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+}
+
+/// Runs `body` in a copy of this test binary whose address-space hard limit is below the host's own ceiling, so that `ulimit -v` fails.
+fn under_a_low_hard_limit(name: &str, body: impl FnOnce()) {
+    if std::env::var("SASHIMI_LOW_LIMIT_CHILD").is_ok() {
+        return body();
+    }
+    let exe = std::env::current_exe().unwrap();
+    let st = std::process::Command::new("sh")
+        .arg("-c")
+        .arg("ulimit -v 1572864 && exec \"$0\" --exact \"$1\" --test-threads=1")
+        .arg(exe)
+        .arg(name)
+        .env("SASHIMI_LOW_LIMIT_CHILD", "1")
+        .output()
+        .unwrap();
+    assert!(st.status.success(), "{}{}", String::from_utf8_lossy(&st.stdout), String::from_utf8_lossy(&st.stderr));
+}
+
+#[test]
+fn a_ceiling_that_cannot_be_set_stops_the_program_from_running_unbounded() {
+    under_a_low_hard_limit("a_ceiling_that_cannot_be_set_stops_the_program_from_running_unbounded", || {
+        let d = tmp("ulimit");
+        let marker = d.join("ran");
+        let c = script(&d, "mark.sh", &format!("echo x > {}", marker.display()));
+        let r = run_isolated(&c, b"", &lim(5_000, 1 << 20), Trust::Official);
+        assert!(r.is_err(), "{r:?}");
+        assert!(!marker.exists(), "the program ran without its memory ceiling");
+    });
+}

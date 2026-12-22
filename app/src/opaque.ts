@@ -8,6 +8,8 @@ export interface OpaqueBlock {
   /** Formato e versione di provenienza, per esempio "gp5@5.10". */
   source: string;
   track: number;
+  /** Identità della traccia al momento del legame: il blocco segue la traccia anche se cambia posto. Assente nei blocchi più vecchi. */
+  trackId?: string;
   bar: number;
   /** Impronta della battuta (tempo, tonalità e contenuto della traccia) quando il blocco è stato legato. */
   barHash: string;
@@ -30,8 +32,8 @@ function hashAt(song: Song, track: number, bar: number): string {
 }
 
 /** Lega blocchi appena letti alle loro battute: restano validi finché la battuta non cambia. */
-export function attachOpaque(song: Song, blocks: Omit<OpaqueBlock, "barHash" | "valid">[]): void {
-  song.opaque = [...(song.opaque ?? []), ...blocks.map(b => ({ ...b, barHash: hashAt(song, b.track, b.bar), valid: true }))];
+export function attachOpaque(song: Song, blocks: Omit<OpaqueBlock, "barHash" | "valid" | "trackId">[]): void {
+  song.opaque = [...(song.opaque ?? []), ...blocks.map(b => ({ ...b, ...(song.tracks[b.track]?.id ? { trackId: song.tracks[b.track].id } : {}), barHash: hashAt(song, b.track, b.bar), valid: true }))];
 }
 
 /**
@@ -45,6 +47,12 @@ export function revalidate(song: Song): number {
   const row = (t: number) => { let r = rows.get(t); if (!r) rows.set(t, (r = song.bars.map((_, i) => hashAt(song, t, i)))); return r; };
   let invalidated = 0;
   for (const b of blocks) {
+    if (b.valid && b.trackId !== undefined) {
+      // la traccia ha cambiato posto, o non c'è più
+      const at = song.tracks.findIndex(t => t.id === b.trackId);
+      if (at < 0) { b.valid = false; invalidated++; continue; }
+      b.track = at;
+    }
     if (!b.valid || hashAt(song, b.track, b.bar) === b.barHash) continue;
     let best = -1;
     row(b.track).forEach((h, i) => { if (h === b.barHash && h !== "" && (best < 0 || Math.abs(i - b.bar) < Math.abs(best - b.bar))) best = i; });
