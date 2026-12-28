@@ -3,9 +3,10 @@
 //! nothing in it is ever run.
 
 use crate::atomic::{self, Stop, Transaction};
-use crate::project::{Project, ProjectId, SCHEMA};
+use crate::profile::{FieldValue, ProfileDef};
+use crate::project::{Group, Occurrence, Pin, Project, ProjectId, SCHEMA};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -67,17 +68,34 @@ pub fn validate(p: &Project) -> Result<(), ManifestError> {
     if p.schema != SCHEMA {
         return Err(ManifestError::UnsupportedSchema(p.schema));
     }
-    if p.occurrences.len() > MAX_OCCURRENCES || p.groups.len() > MAX_GROUPS {
+    check_body(&p.name, &p.profile, &p.fields, &p.groups, &p.occurrences)?;
+    let mut versions = HashSet::new();
+    for v in &p.versions {
+        if !versions.insert(&v.id) {
+            return invalid(format!("versione con nome ripetuta: {}", v.id.0));
+        }
+        if v.name.chars().count() > MAX_NAME {
+            return invalid("nome di versione troppo lungo");
+        }
+        let s = &v.snapshot;
+        check_body(&s.name, &s.profile, &s.fields, &s.groups, &s.occurrences)?;
+    }
+    Ok(())
+}
+
+/// The part a project and each of its named snapshots have in common.
+fn check_body(name: &str, profile: &ProfileDef, fields: &BTreeMap<String, FieldValue>, groups: &[Group], occurrences: &[Occurrence]) -> Result<(), ManifestError> {
+    crate::profile::validate_profile(profile).map_err(|e| ManifestError::Invalid(format!("profilo: {e}")))?;
+    if occurrences.len() > MAX_OCCURRENCES || groups.len() > MAX_GROUPS {
         return Err(ManifestError::TooLarge);
     }
-    crate::profile::validate_profile(&p.profile).map_err(|e| ManifestError::Invalid(format!("profilo: {e}")))?;
     let long = |s: &str, max: usize| s.chars().count() > max;
-    if long(&p.name, MAX_NAME) || p.fields.len() > MAX_FIELDS {
+    if long(name, MAX_NAME) || fields.len() > MAX_FIELDS {
         return invalid("nome o campi del progetto troppo lunghi");
     }
-    let mut groups = HashSet::new();
-    for g in &p.groups {
-        if !groups.insert(&g.id) {
+    let mut known = HashSet::new();
+    for g in groups {
+        if !known.insert(&g.id) {
             return invalid(format!("gruppo ripetuto: {}", g.id.0));
         }
         if long(&g.name, MAX_NAME) || g.fields.len() > MAX_FIELDS {
@@ -85,7 +103,7 @@ pub fn validate(p: &Project) -> Result<(), ManifestError> {
         }
     }
     let mut seen = HashSet::new();
-    for o in &p.occurrences {
+    for o in occurrences {
         if !seen.insert(&o.id) {
             return invalid(format!("occorrenza ripetuta: {}", o.id.0));
         }
@@ -93,7 +111,7 @@ pub fn validate(p: &Project) -> Result<(), ManifestError> {
             return invalid("identificatore di composizione vuoto o troppo lungo");
         }
         if let Some(g) = &o.group {
-            if !groups.contains(g) {
+            if !known.contains(g) {
                 return invalid(format!("l'occorrenza {} cita il gruppo inesistente {}", o.id.0, g.0));
             }
         }
@@ -106,18 +124,9 @@ pub fn validate(p: &Project) -> Result<(), ManifestError> {
             }
         }
         match &o.pin {
-            crate::project::Pin::Revision(r) if r.0.is_empty() || long(&r.0, MAX_REF) => return invalid("revisione vuota o troppo lunga"),
-            crate::project::Pin::Unversioned(f) if f.0.is_empty() || long(&f.0, MAX_REF) => return invalid("impronta vuota o troppo lunga"),
+            Pin::Revision(r) if r.0.is_empty() || long(&r.0, MAX_REF) => return invalid("revisione vuota o troppo lunga"),
+            Pin::Unversioned(f) if f.0.is_empty() || long(&f.0, MAX_REF) => return invalid("impronta vuota o troppo lunga"),
             _ => {}
-        }
-    }
-    let mut versions = HashSet::new();
-    for v in &p.versions {
-        if !versions.insert(&v.id) {
-            return invalid(format!("versione con nome ripetuta: {}", v.id.0));
-        }
-        if v.pins.len() > MAX_OCCURRENCES {
-            return Err(ManifestError::TooLarge);
         }
     }
     Ok(())

@@ -112,22 +112,26 @@ pub struct Group {
     pub fields: BTreeMap<String, FieldValue>,
 }
 
-/// A named, immutable snapshot of what every occurrence was pinned to. Task 11 creates and guards them.
+/// A named, immutable snapshot of a project: its metadata and every occurrence with the exact revision it was pinned to. Continuing
+/// work makes a later project state; the snapshot never moves. It holds no earlier snapshots.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NamedVersion {
     pub id: NamedVersionId,
     pub name: String,
     pub created_at: i64,
-    pub pins: Vec<NamedPin>,
+    pub snapshot: ProjectSnapshot,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct NamedPin {
-    pub occurrence: OccurrenceId,
-    pub composition: CompositionId,
-    pub pin: Pin,
+pub struct ProjectSnapshot {
+    pub name: String,
+    pub profile: ProfileDef,
+    pub groups: Vec<Group>,
+    pub occurrences: Vec<Occurrence>,
+    pub shared_tags: BTreeSet<String>,
+    pub fields: BTreeMap<String, FieldValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

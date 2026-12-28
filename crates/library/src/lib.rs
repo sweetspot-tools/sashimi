@@ -10,5 +10,6 @@ pub mod profile;
 pub mod project;
 pub mod quarantine;
 pub mod resolve;
+pub mod revisions;
 pub mod scan;
 pub mod search;
