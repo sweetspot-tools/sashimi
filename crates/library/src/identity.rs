@@ -11,6 +11,24 @@ impl CompositionId {
         CompositionId(uuid::Uuid::new_v4().to_string())
     }
 }
+impl CompositionId {
+    const EXTERNAL: &'static str = "external:";
+
+    /// How a project refers to an external-format document, which has no durable identity of its own: by its content. The
+    /// reference ends when the document is saved as `.score` and gets a real identifier.
+    pub fn external(content: &Fingerprint) -> CompositionId {
+        CompositionId(format!("{}{}", Self::EXTERNAL, content.0))
+    }
+
+    pub fn is_external(&self) -> bool {
+        self.0.starts_with(Self::EXTERNAL)
+    }
+
+    /// The content an external reference stands for.
+    pub fn external_content(&self) -> Option<Fingerprint> {
+        self.0.strip_prefix(Self::EXTERNAL).map(|h| Fingerprint(h.to_string()))
+    }
+}
 impl Default for CompositionId {
     fn default() -> Self {
         CompositionId::new()

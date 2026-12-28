@@ -69,6 +69,9 @@ pub fn validate(p: &Project) -> Result<(), ManifestError> {
         return Err(ManifestError::UnsupportedSchema(p.schema));
     }
     check_body(&p.name, &p.profile, &p.fields, &p.groups, &p.occurrences)?;
+    if p.versioned && p.occurrences.iter().any(|o| matches!(o.pin, Pin::Unversioned(_))) {
+        return invalid("un progetto con versioni non può contenere composizioni senza versione");
+    }
     let mut versions = HashSet::new();
     for v in &p.versions {
         if !versions.insert(&v.id) {

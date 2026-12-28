@@ -14,3 +14,4 @@ pub mod resolve;
 pub mod revisions;
 pub mod scan;
 pub mod search;
+pub mod versioning;

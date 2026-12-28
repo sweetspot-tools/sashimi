@@ -154,6 +154,10 @@ pub struct Project {
     /// Values of the profile's project-scope fields.
     #[serde(default)]
     pub fields: BTreeMap<String, FieldValue>,
+    /// Backed by a private metadata repository: every member is a native versioned composition pinned to a real revision. Turned on
+    /// only by `versioning::enable_versioning`.
+    #[serde(default)]
+    pub versioned: bool,
     pub schema: u32,
 }
 
@@ -163,6 +167,8 @@ pub enum ProjectError {
     NoSuchGroup,
     DuplicateOccurrence,
     IndexOutOfRange,
+    /// A versioned project never takes in an unversioned member or gives it made-up history.
+    UnversionedInVersionedProject,
 }
 impl std::fmt::Display for ProjectError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -171,6 +177,7 @@ impl std::fmt::Display for ProjectError {
             ProjectError::NoSuchGroup => write!(f, "Il gruppo non esiste in questo progetto."),
             ProjectError::DuplicateOccurrence => write!(f, "Questa occorrenza è già nel progetto."),
             ProjectError::IndexOutOfRange => write!(f, "Posizione fuori dall'elenco."),
+            ProjectError::UnversionedInVersionedProject => write!(f, "Un progetto con versioni accetta solo composizioni già versionate."),
         }
     }
 }
@@ -178,7 +185,7 @@ impl std::error::Error for ProjectError {}
 
 impl Project {
     pub fn new(name: &str) -> Project {
-        Project { id: ProjectId::new(), name: name.into(), profile: ProfileDef::generic(), groups: Vec::new(), occurrences: Vec::new(), frozen: false, shared_tags: BTreeSet::new(), versions: Vec::new(), fields: BTreeMap::new(), schema: SCHEMA }
+        Project { id: ProjectId::new(), name: name.into(), profile: ProfileDef::generic(), groups: Vec::new(), occurrences: Vec::new(), frozen: false, shared_tags: BTreeSet::new(), versions: Vec::new(), fields: BTreeMap::new(), versioned: false, schema: SCHEMA }
     }
 
     /// A new project that starts from one of the curated profiles.
@@ -210,6 +217,9 @@ impl Project {
     pub fn try_add_occurrence(&mut self, o: Occurrence) -> Result<OccurrenceId, ProjectError> {
         if self.occurrence(&o.id).is_some() {
             return Err(ProjectError::DuplicateOccurrence);
+        }
+        if self.versioned && matches!(o.pin, Pin::Unversioned(_)) {
+            return Err(ProjectError::UnversionedInVersionedProject);
         }
         let id = o.id.clone();
         self.occurrences.push(o);
@@ -292,6 +302,7 @@ impl Project {
         let id = ProjectId::parse(&l.id).map_err(crate::manifest::ManifestError::Invalid)?;
         let mut p = Project::new(&l.name);
         p.id = id;
+        p.versioned = true;
         for m in l.members {
             let pin = match m.revision {
                 Some(r) => Pin::Revision(RevisionId(r)),
