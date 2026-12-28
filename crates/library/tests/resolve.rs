@@ -358,3 +358,19 @@ fn re_applying_a_file_without_a_root_keeps_the_root_it_was_found_under() {
     cat.apply_probe(&lib.join("a.score"), None, probe).unwrap();
     assert_eq!(by_title(&cat, "Song a").paths[0].root, Some(root));
 }
+
+#[test]
+fn a_file_added_by_hand_that_leaves_is_noticed_without_any_folder_scan() {
+    let (mut cat, lib) = setup("individual-gone");
+    song(&lib.join("alone.score"), "a", "r1");
+    song(&lib.join("stays.score"), "s", "r1");
+    let gone = cat.add_individual(&lib.join("alone.score"), &HeaderProbe).unwrap();
+    let stays = cat.add_individual(&lib.join("stays.score"), &HeaderProbe).unwrap();
+    fs::remove_file(lib.join("alone.score")).unwrap();
+    cat.reconcile_individuals().unwrap();
+    let item = cat.item(gone).unwrap().unwrap();
+    assert!(item.paths[0].missing);
+    assert_eq!(item.availability, Availability::Unavailable);
+    assert_eq!(item.meta.title, "Song a");
+    assert_eq!(cat.item(stays).unwrap().unwrap().availability, Availability::Local);
+}

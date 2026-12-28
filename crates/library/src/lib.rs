@@ -5,5 +5,6 @@ pub mod catalog;
 pub mod duplicates;
 pub mod identity;
 pub mod probe;
+pub mod quarantine;
 pub mod resolve;
 pub mod scan;

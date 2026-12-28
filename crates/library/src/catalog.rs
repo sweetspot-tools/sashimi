@@ -4,6 +4,8 @@
 use crate::identity::{CompositionId, Fingerprint, ItemKey, RevisionId};
 use crate::probe::{IndexedMeta, ModifiedState};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const SCHEMA_VERSION: u32 = 1;
@@ -15,10 +17,10 @@ pub fn schema_version() -> u32 {
 }
 
 /// The catalog's own number for an item. Never reused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ItemId(pub i64);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Availability {
     Local,
     RemoteOnly,
@@ -46,7 +48,7 @@ impl Availability {
 }
 
 /// What a local copy is to its composition. A copy nobody classified yet is `Unclassified`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CopyRole {
     Primary,
     Replica,
@@ -73,7 +75,7 @@ impl CopyRole {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct RootId(pub i64);
 
 /// A set of accessible files that declare one identity and wait for the user to classify them: named by the item they belong to.
@@ -82,8 +84,9 @@ pub struct DuplicateId(pub ItemId);
 
 /// Where an item was last seen. A mapping never disappears on its own: an unseen file is marked `missing`.
 /// The role belongs to the copy: one composition may have a primary, a replica and a backup at three paths.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PathMapping {
+    #[serde(with = "path_serde")]
     pub path: PathBuf,
     pub role: CopyRole,
     /// The revision this file declared when it was last read.
@@ -100,7 +103,7 @@ pub struct PathMapping {
     pub missing: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     /// `ItemId(0)` until the item is stored.
     pub id: ItemId,
@@ -123,6 +126,29 @@ impl Item {
     pub fn indexed_paths(&self) -> impl Iterator<Item = &PathMapping> {
         self.paths.iter().filter(|m| !m.missing && m.role != CopyRole::Backup)
     }
+}
+
+/// A path as its bytes, so a record of a name that is not UTF-8 still reads back as the same path.
+pub(crate) mod path_serde {
+    use super::{path_bytes, path_from};
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::path::{Path, PathBuf};
+
+    pub fn serialize<S: Serializer>(p: &Path, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(path_bytes(p))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<PathBuf, D::Error> {
+        Ok(path_from(Vec::<u8>::deserialize(d)?))
+    }
+}
+
+/// What the user keeps for themselves about an item. It lives in the catalog and goes nowhere else: not into a composition,
+/// a project, a package or a collaborator's library.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonalState {
+    pub labels: BTreeSet<String>,
+    pub favorite: bool,
+    pub note: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,6 +205,22 @@ CREATE TABLE IF NOT EXISTS paths(
   PRIMARY KEY(item, path)
 );
 CREATE INDEX IF NOT EXISTS paths_by_path ON paths(path);
+CREATE TABLE IF NOT EXISTS personal(
+  item INTEGER PRIMARY KEY,
+  data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS quarantine(
+  item INTEGER PRIMARY KEY,
+  removed_at INTEGER NOT NULL,
+  record TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ignored(
+  path BLOB PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS settings(
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS roots(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   path BLOB NOT NULL UNIQUE,
@@ -188,6 +230,13 @@ CREATE TABLE IF NOT EXISTS roots(
   online INTEGER NOT NULL
 );
 ";
+
+fn insert_paths(conn: &Connection, id: i64, paths: &[PathMapping]) -> Result<()> {
+    for (ord, p) in paths.iter().enumerate() {
+        conn.execute("INSERT INTO paths(item, path, root, mtime, size, fingerprint, missing, ord, role, revision, modified, declared) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)", params![id, path_bytes(&p.path), p.root.map(|r| r.0), p.mtime, p.size as i64, p.probe_fingerprint.0, p.missing, ord as i64, p.role.as_str(), p.revision.as_ref().map(|r| r.0.clone()), p.modified.as_str(), p.declared.as_ref().map(key_text)])?;
+    }
+    Ok(())
+}
 
 fn key_text(k: &ItemKey) -> String {
     match k {
@@ -280,6 +329,10 @@ impl Catalog {
         self.load("WHERE id = (SELECT item FROM paths WHERE path = ?1 AND missing = 0 LIMIT 1)", params![path_bytes(path)]).map(|mut v| v.pop())
     }
 
+    pub(crate) fn items_with_live_individual_path(&self) -> Result<Vec<Item>> {
+        self.load("WHERE id IN (SELECT item FROM paths WHERE root IS NULL AND missing = 0) ORDER BY id", [])
+    }
+
     pub(crate) fn items_with_live_path_under(&self, root: RootId) -> Result<Vec<Item>> {
         self.load("WHERE id IN (SELECT item FROM paths WHERE root = ?1 AND missing = 0) ORDER BY id", params![root.0])
     }
@@ -318,13 +371,61 @@ impl Catalog {
                 tx.execute("DELETE FROM paths WHERE item = ?1", [item.id.0])?;
                 item.id.0
             };
-            for (ord, p) in item.paths.iter().enumerate() {
-                tx.execute("INSERT INTO paths(item, path, root, mtime, size, fingerprint, missing, ord, role, revision, modified, declared) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)", params![id, path_bytes(&p.path), p.root.map(|r| r.0), p.mtime, p.size as i64, p.probe_fingerprint.0, p.missing, ord as i64, p.role.as_str(), p.revision.as_ref().map(|r| r.0.clone()), p.modified.as_str(), p.declared.as_ref().map(key_text)])?;
-            }
+            insert_paths(&tx, id, &item.paths)?;
             ids.push(ItemId(id));
         }
         tx.commit()?;
         Ok(ids)
+    }
+
+    /// Puts an item back under the number it had (a restore from quarantine). Refuses a number or an identity that is taken.
+    pub(crate) fn insert_with_id(&mut self, item: Item) -> Result<()> {
+        let meta = serde_json::to_string(&item.meta).map_err(|e| CatalogError::Sql(e.to_string()))?;
+        let tx = self.conn.savepoint()?;
+        tx.execute("INSERT INTO items(id, key, availability, last_seen, stale, meta, provenance) VALUES (?1,?2,?3,?4,?5,?6,?7)", params![item.id.0, key_text(&item.key), item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone())])?;
+        insert_paths(&tx, item.id.0, &item.paths)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn personal(&self, id: ItemId) -> Result<PersonalState> {
+        match self.conn.query_row("SELECT data FROM personal WHERE item = ?1", [id.0], |r| r.get::<_, String>(0)).optional()? {
+            Some(text) => serde_json::from_str(&text).map_err(|e| CatalogError::Sql(e.to_string())),
+            None => Ok(PersonalState::default()),
+        }
+    }
+
+    pub fn set_personal(&mut self, id: ItemId, state: PersonalState) -> Result<()> {
+        if self.item(id)?.is_none() {
+            return Err(CatalogError::NotFound);
+        }
+        let text = serde_json::to_string(&state).map_err(|e| CatalogError::Sql(e.to_string()))?;
+        self.conn.execute("INSERT INTO personal(item, data) VALUES (?1,?2) ON CONFLICT(item) DO UPDATE SET data = excluded.data", params![id.0, text])?;
+        Ok(())
+    }
+
+    /// A file the user took out of the library: scans leave it alone until the user adds it again.
+    pub fn is_ignored(&self, path: &Path) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT 1 FROM ignored WHERE path = ?1", [path_bytes(path)], |_| Ok(())).optional()?.is_some())
+    }
+
+    pub(crate) fn ignore(&mut self, path: &Path) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO ignored(path) VALUES (?1)", [path_bytes(path)])?;
+        Ok(())
+    }
+
+    pub(crate) fn unignore(&mut self, path: &Path) -> Result<()> {
+        self.conn.execute("DELETE FROM ignored WHERE path = ?1", [path_bytes(path)])?;
+        Ok(())
+    }
+
+    pub(crate) fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get::<_, String>(0)).optional()?)
+    }
+
+    pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute("INSERT INTO settings(key, value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, value])?;
+        Ok(())
     }
 
     pub fn item(&self, id: ItemId) -> Result<Option<Item>> {

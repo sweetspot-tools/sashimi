@@ -46,6 +46,8 @@ pub struct ScanReport {
     /// Files whose identity another accessible file already declares.
     pub duplicates: u64,
     pub skipped_excluded: u64,
+    /// Files the user took out of the library: a scan does not add them back.
+    pub skipped_removed: u64,
     pub unreadable: Vec<(PathBuf, String)>,
     pub truncated: bool,
     pub root_offline: bool,
@@ -339,6 +341,10 @@ fn walk(cat: &mut Catalog, root: &Root, probe: &dyn DocumentProbe, limits: &Scan
                     }
                 };
                 if !seen_paths.insert(canonical.clone()) {
+                    continue;
+                }
+                if cat.is_ignored(&canonical)? {
+                    report.skipped_removed += 1;
                     continue;
                 }
                 files += 1;

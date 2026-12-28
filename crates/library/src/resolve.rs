@@ -171,10 +171,33 @@ impl Catalog {
         Ok(())
     }
 
+    /// Files added by hand belong to no folder, so no scan would notice one leave: this looks at each of them. Same rule as a scan:
+    /// only a file that is really gone is marked missing, and nothing is deleted.
+    pub fn reconcile_individuals(&mut self) -> Result<(), CatalogError> {
+        for mut item in self.items_with_live_individual_path()? {
+            let mut changed = false;
+            for m in item.paths.iter_mut().filter(|m| m.root.is_none() && !m.missing) {
+                if matches!(fs::symlink_metadata(&m.path), Err(e) if e.kind() == io::ErrorKind::NotFound) {
+                    m.missing = true;
+                    changed = true;
+                }
+            }
+            if changed {
+                if item.paths.iter().all(|m| m.missing) {
+                    item.availability = Availability::Unavailable;
+                }
+                self.upsert_item(item)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Adds one file the user opened, wherever it is. Its folder is not scanned.
     pub fn add_individual(&mut self, path: &Path, probe: &dyn DocumentProbe) -> Result<ItemId, CatalogError> {
         let canonical = fs::canonicalize(path).map_err(sql)?;
         let p = probe.probe(&canonical).map_err(|e| CatalogError::Sql(e.to_string()))?;
+        // adding a file by hand is the user's own decision: it overrides an earlier removal of that file
+        self.unignore(&canonical)?;
         let root = self.roots()?.into_iter().filter(|r| canonical.starts_with(&r.path)).max_by_key(|r| r.path.components().count()).map(|r| r.id);
         Ok(match self.apply_probe(&canonical, root, p)? {
             Applied::New(id) | Applied::Repaired(id) | Applied::Unchanged(id) | Applied::Moved { item: id, .. } => id,
