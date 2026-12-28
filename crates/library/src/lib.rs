@@ -1,0 +1,4 @@
+//! The library is an index over files the user owns and remotes the user authorized. It never owns, moves or copies a song.
+
+pub mod identity;
+pub mod probe;
