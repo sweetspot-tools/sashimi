@@ -2,7 +2,7 @@
 //! its content) decides, so renames, moves between roots and swapped names keep each identity with its content.
 //! Nothing here deletes an item, and a second accessible file with a known identity is never taken for a move.
 
-use crate::catalog::{Availability, Catalog, CatalogError, DuplicateId, Item, ItemId, PathMapping, RootId};
+use crate::catalog::{Availability, Catalog, CatalogError, CopyRole, DuplicateId, Item, ItemId, PathMapping, RootId};
 use crate::identity::fingerprint;
 use crate::probe::{DocumentProbe, Probe, read_capped};
 use std::collections::HashSet;
@@ -70,13 +70,17 @@ impl Catalog {
 
     pub fn apply_probe_at(&mut self, path: &Path, root: Option<RootId>, p: Probe, now: i64) -> Result<Applied, CatalogError> {
         let (mtime, size) = stat(path).map_err(sql)?;
-        let mut fresh = PathMapping { path: path.to_path_buf(), root, mtime, size, probe_fingerprint: p.content.clone(), missing: false };
+        let mut fresh = PathMapping { path: path.to_path_buf(), role: CopyRole::Unclassified, revision: p.revision.clone(), modified: p.modified_state, declared: None, root, mtime, size, probe_fingerprint: p.content.clone(), missing: false };
 
         // 1. the path may have held another identity: that item no longer lives here
         if let Some(mut x) = self.item_by_live_path(path)? {
-            if x.key == p.key {
+            // a copy that was given a new identity still declares the old one until its file is rewritten: that is not a change
+            let still_declares = x.paths.iter().any(|m| m.path == path && m.declared.as_ref() == Some(&p.key));
+            if x.key == p.key || still_declares {
                 if let Some(m) = x.paths.iter_mut().find(|m| m.path == path) {
                     fresh.root = root.or(m.root);
+                    fresh.role = m.role;
+                    fresh.declared = if x.key == p.key { None } else { m.declared.clone() };
                     *m = fresh;
                 }
                 x.meta = p.meta;
@@ -106,25 +110,28 @@ impl Catalog {
         let mut another_copy_holds = false;
         let mut gone_from: Option<PathBuf> = None;
         let mut gone: HashSet<PathBuf> = HashSet::new();
+        let mut gone_role: Option<CopyRole> = None;
+        let here_role = y.paths.iter().find(|m| m.path == path).map(|m| m.role);
         for m in y.paths.iter_mut().filter(|m| m.path != path && !m.missing) {
             match holds(m, &p.content) {
                 Holds::Same => another_copy_holds = true,
                 Holds::Gone => {
                     gone_from.get_or_insert_with(|| m.path.clone());
+                    gone_role.get_or_insert(m.role);
                     gone.insert(m.path.clone());
                 }
                 Holds::Other => m.missing = true,
             }
         }
         y.paths.retain(|m| m.path != path);
-        if another_copy_holds {
-            // a copy, not a move: the others stay exactly as they are; a vanished one is only marked
-            for m in y.paths.iter_mut().filter(|m| gone.contains(&m.path)) {
-                m.missing = true;
-            }
-        } else {
+        // a file that comes back, or a primary that was renamed, keeps the role the user gave that copy
+        fresh.role = here_role.or(gone_role).unwrap_or(CopyRole::Unclassified);
+        if !another_copy_holds {
             // the identity now lives here: what it was mapped to before is replaced
             y.paths.clear();
+        } else {
+            // other copies stay exactly as they are; a path that vanished while this file arrived is the one it was moved from
+            y.paths.retain(|m| !gone.contains(&m.path));
         }
         y.paths.push(fresh);
         y.meta = p.meta;
@@ -132,12 +139,12 @@ impl Catalog {
         y.last_seen = now;
         let id = y.id;
         self.upsert_item(y)?;
-        Ok(if another_copy_holds {
-            Applied::Duplicate(DuplicateId(id))
-        } else if had_mapping_here {
+        Ok(if had_mapping_here {
             Applied::Repaired(id)
         } else if let Some(from) = gone_from {
             Applied::Moved { item: id, from }
+        } else if another_copy_holds {
+            Applied::Duplicate(DuplicateId(id))
         } else {
             Applied::Repaired(id)
         })

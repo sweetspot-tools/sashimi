@@ -1,6 +1,6 @@
 use sashimi_library::catalog::{Availability, Catalog, CatalogError, CopyRole, Item, ItemId, PathMapping, schema_version};
-use sashimi_library::identity::{CompositionId, Fingerprint, ItemKey};
-use sashimi_library::probe::IndexedMeta;
+use sashimi_library::identity::{CompositionId, Fingerprint, ItemKey, RevisionId};
+use sashimi_library::probe::{IndexedMeta, ModifiedState};
 use std::fs;
 use std::path::PathBuf;
 
@@ -12,7 +12,7 @@ fn dir(name: &str) -> PathBuf {
 }
 fn item(n: u32) -> Item {
     let mut i = Item::new(ItemKey::Native(CompositionId(format!("id-{n}"))), IndexedMeta { title: format!("Song {n}"), artist: "Someone".into(), track_count: 2, ..Default::default() });
-    i.paths.push(PathMapping { path: format!("/music/{n}.score").into(), root: None, mtime: 100 + n as i64, size: 2048, probe_fingerprint: Fingerprint(format!("{n:064x}")), missing: false });
+    i.paths.push(PathMapping { path: format!("/music/{n}.score").into(), root: None, mtime: 100 + n as i64, size: 2048, probe_fingerprint: Fingerprint(format!("{n:064x}")), missing: false, role: CopyRole::Primary, revision: Some(RevisionId(format!("r{n}"))), modified: ModifiedState::Clean, declared: None });
     i.last_seen = 1_700_000_000;
     i
 }
@@ -44,11 +44,11 @@ fn an_update_replaces_the_paths_and_state_of_the_same_item() {
     let mut again = c.item(id).unwrap().unwrap();
     // two copies, deliberately not in alphabetical order: the order they were given is the order they come back
     again.paths = vec![
-        PathMapping { path: "/zeta/1.score".into(), root: None, mtime: 5, size: 7, probe_fingerprint: Fingerprint("ab".into()), missing: false },
-        PathMapping { path: "/alpha/1.score".into(), root: Some(sashimi_library::catalog::RootId(3)), mtime: 6, size: 8, probe_fingerprint: Fingerprint("cd".into()), missing: true },
+        PathMapping { path: "/zeta/1.score".into(), root: None, mtime: 5, size: 7, probe_fingerprint: Fingerprint("ab".into()), missing: false, role: CopyRole::Replica, revision: None, modified: ModifiedState::Modified, declared: None },
+        PathMapping { path: "/alpha/1.score".into(), root: Some(sashimi_library::catalog::RootId(3)), mtime: 6, size: 8, probe_fingerprint: Fingerprint("cd".into()), missing: true, role: CopyRole::Backup, revision: Some(RevisionId("r9".into())), modified: ModifiedState::Unknown, declared: Some(ItemKey::Native(CompositionId("old".into()))) },
     ];
     again.availability = Availability::Unavailable;
-    again.role = CopyRole::Replica;
+    again.provenance = Some(CompositionId("origin".into()));
     again.stale = true;
     c.upsert_item(again.clone()).unwrap();
     assert_eq!(c.item(id).unwrap().unwrap(), again);

@@ -51,7 +51,7 @@ fn rename_inside_root_keeps_identity_and_labels() {
     run(&mut cat, root);
     let mut item = by_title(&cat, "Song a");
     let id = item.id;
-    item.role = CopyRole::Primary;
+    item.paths[0].role = CopyRole::Primary;
     cat.upsert_item(item).unwrap();
     fs::rename(lib.join("old.score"), lib.join("new name.score")).unwrap();
     let report = run(&mut cat, root);
@@ -60,7 +60,7 @@ fn rename_inside_root_keeps_identity_and_labels() {
     let item = cat.item(id).unwrap().unwrap();
     assert_eq!(live(&item), vec![lib.join("new name.score")]);
     assert_eq!(item.paths.len(), 1, "the old path is replaced, not kept beside the new one");
-    assert_eq!(item.role, CopyRole::Primary);
+    assert_eq!(item.paths[0].role, CopyRole::Primary);
     assert_eq!(item.availability, Availability::Local);
 }
 
@@ -232,7 +232,7 @@ fn a_second_live_copy_is_a_duplicate_not_a_move() {
     // nothing is resolved by itself, and a rescan does not change that
     run(&mut cat, root);
     assert_eq!(live(&cat.item(id).unwrap().unwrap()).len(), 2);
-    assert_eq!(cat.item(id).unwrap().unwrap().role, CopyRole::Unclassified);
+    assert!(cat.item(id).unwrap().unwrap().paths.iter().all(|m| m.role == CopyRole::Unclassified));
 }
 
 #[test]
@@ -325,23 +325,26 @@ fn a_copy_of_a_file_edited_since_it_was_indexed_is_still_a_copy() {
 }
 
 #[test]
-fn a_copy_marks_the_vanished_sibling_missing_at_once() {
-    let (mut cat, lib) = setup("copy-with-gone-sibling");
+fn a_file_that_arrives_as_a_sibling_vanishes_is_that_siblings_move_and_the_other_copy_stays() {
+    let (mut cat, lib, root) = {
+        let (cat, lib) = setup("move-beside-a-copy");
+        let mut cat = cat;
+        let root = cat.authorize_root(&lib).unwrap();
+        (cat, lib, root)
+    };
     song(&lib.join("a.score"), "a", "r1");
     fs::copy(lib.join("a.score"), lib.join("b.score")).unwrap();
-    let root = cat.authorize_root(&lib).unwrap();
     run(&mut cat, root);
     let id = by_title(&cat, "Song a").id;
     assert_eq!(live(&cat.item(id).unwrap().unwrap()).len(), 2);
-    fs::remove_file(lib.join("b.score")).unwrap();
-    fs::copy(lib.join("a.score"), lib.join("c.score")).unwrap();
+    fs::rename(lib.join("b.score"), lib.join("c.score")).unwrap();
     let probe = HeaderProbe.probe(&lib.join("c.score")).unwrap();
-    assert!(matches!(cat.apply_probe(&lib.join("c.score"), Some(root), probe).unwrap(), Applied::Duplicate(_)));
+    assert_eq!(cat.apply_probe(&lib.join("c.score"), Some(root), probe).unwrap(), Applied::Moved { item: id, from: lib.join("b.score") });
     let item = cat.item(id).unwrap().unwrap();
     let mut live_now = live(&item);
     live_now.sort();
     assert_eq!(live_now, vec![lib.join("a.score"), lib.join("c.score")]);
-    assert!(item.paths.iter().any(|m| m.path == lib.join("b.score") && m.missing));
+    assert_eq!(item.paths.len(), 2, "the vanished path is replaced by the new one, not kept");
 }
 
 #[test]

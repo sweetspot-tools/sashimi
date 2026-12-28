@@ -1,8 +1,8 @@
 //! The local catalog: a cache that maps identities to paths and holds search metadata. It is never the authority for musical content:
 //! deleting it loses nothing a file or a remote does not still say, and it never touches a document.
 
-use crate::identity::{CompositionId, Fingerprint, ItemKey};
-use crate::probe::IndexedMeta;
+use crate::identity::{CompositionId, Fingerprint, ItemKey, RevisionId};
+use crate::probe::{IndexedMeta, ModifiedState};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 
@@ -81,9 +81,17 @@ pub struct RootId(pub i64);
 pub struct DuplicateId(pub ItemId);
 
 /// Where an item was last seen. A mapping never disappears on its own: an unseen file is marked `missing`.
+/// The role belongs to the copy: one composition may have a primary, a replica and a backup at three paths.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PathMapping {
     pub path: PathBuf,
+    pub role: CopyRole,
+    /// The revision this file declared when it was last read.
+    pub revision: Option<RevisionId>,
+    pub modified: ModifiedState,
+    /// The identity the file at this path still declares when the user gave the copy a new one and the file has not been rewritten yet.
+    /// While it matches, a rescan does not undo the decision. It clears once the file declares the identity of its item.
+    pub declared: Option<ItemKey>,
     pub root: Option<RootId>,
     /// Modification time in nanoseconds since the epoch: two files written in one second still tell apart.
     pub mtime: i64,
@@ -100,14 +108,20 @@ pub struct Item {
     pub paths: Vec<PathMapping>,
     pub meta: IndexedMeta,
     pub availability: Availability,
-    pub role: CopyRole,
     pub last_seen: i64,
     /// Remote metadata that a failed refresh could not renew.
     pub stale: bool,
+    /// The composition this one was split from by "new identity". Informational: it never propagates anything.
+    pub provenance: Option<CompositionId>,
 }
 impl Item {
     pub fn new(key: ItemKey, meta: IndexedMeta) -> Item {
-        Item { id: ItemId(0), key, paths: Vec::new(), meta, availability: Availability::Local, role: CopyRole::Unclassified, last_seen: 0, stale: false }
+        Item { id: ItemId(0), key, paths: Vec::new(), meta, availability: Availability::Local, last_seen: 0, stale: false, provenance: None }
+    }
+
+    /// The copies that take part in search: present, and not set aside as an unindexed backup.
+    pub fn indexed_paths(&self) -> impl Iterator<Item = &PathMapping> {
+        self.paths.iter().filter(|m| !m.missing && m.role != CopyRole::Backup)
     }
 }
 
@@ -144,10 +158,10 @@ CREATE TABLE IF NOT EXISTS items(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   key TEXT NOT NULL UNIQUE,
   availability TEXT NOT NULL,
-  role TEXT NOT NULL,
   last_seen INTEGER NOT NULL,
   stale INTEGER NOT NULL,
-  meta TEXT NOT NULL
+  meta TEXT NOT NULL,
+  provenance TEXT
 );
 CREATE TABLE IF NOT EXISTS paths(
   item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -158,6 +172,10 @@ CREATE TABLE IF NOT EXISTS paths(
   fingerprint TEXT NOT NULL,
   missing INTEGER NOT NULL,
   ord INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  revision TEXT,
+  modified TEXT NOT NULL,
+  declared TEXT,
   PRIMARY KEY(item, path)
 );
 CREATE INDEX IF NOT EXISTS paths_by_path ON paths(path);
@@ -290,10 +308,10 @@ impl Catalog {
                 if let Some(existing) = tx.query_row("SELECT id FROM items WHERE key = ?1", [&key], |r| r.get::<_, i64>(0)).optional()? {
                     return Err(CatalogError::KeyExists(ItemId(existing)));
                 }
-                tx.execute("INSERT INTO items(key, availability, role, last_seen, stale, meta) VALUES (?1,?2,?3,?4,?5,?6)", params![key, item.availability.as_str(), item.role.as_str(), item.last_seen, item.stale, meta])?;
+                tx.execute("INSERT INTO items(key, availability, last_seen, stale, meta, provenance) VALUES (?1,?2,?3,?4,?5,?6)", params![key, item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone())])?;
                 tx.last_insert_rowid()
             } else {
-                let n = tx.execute("UPDATE items SET key=?2, availability=?3, role=?4, last_seen=?5, stale=?6, meta=?7 WHERE id=?1", params![item.id.0, key, item.availability.as_str(), item.role.as_str(), item.last_seen, item.stale, meta])?;
+                let n = tx.execute("UPDATE items SET key=?2, availability=?3, last_seen=?4, stale=?5, meta=?6, provenance=?7 WHERE id=?1", params![item.id.0, key, item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone())])?;
                 if n == 0 {
                     return Err(CatalogError::NotFound);
                 }
@@ -301,7 +319,7 @@ impl Catalog {
                 item.id.0
             };
             for (ord, p) in item.paths.iter().enumerate() {
-                tx.execute("INSERT INTO paths(item, path, root, mtime, size, fingerprint, missing, ord) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)", params![id, path_bytes(&p.path), p.root.map(|r| r.0), p.mtime, p.size as i64, p.probe_fingerprint.0, p.missing, ord as i64])?;
+                tx.execute("INSERT INTO paths(item, path, root, mtime, size, fingerprint, missing, ord, role, revision, modified, declared) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)", params![id, path_bytes(&p.path), p.root.map(|r| r.0), p.mtime, p.size as i64, p.probe_fingerprint.0, p.missing, ord as i64, p.role.as_str(), p.revision.as_ref().map(|r| r.0.clone()), p.modified.as_str(), p.declared.as_ref().map(key_text)])?;
             }
             ids.push(ItemId(id));
         }
@@ -327,18 +345,32 @@ impl Catalog {
     }
 
     fn load(&self, clause: &str, args: impl rusqlite::Params) -> Result<Vec<Item>> {
-        let mut st = self.conn.prepare(&format!("SELECT id, key, availability, role, last_seen, stale, meta FROM items {clause}"))?;
-        let rows = st.query_map(args, |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, bool>(5)?, r.get::<_, String>(6)?)))?;
+        let mut st = self.conn.prepare(&format!("SELECT id, key, availability, last_seen, stale, meta, provenance FROM items {clause}"))?;
+        let rows = st.query_map(args, |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, bool>(4)?, r.get::<_, String>(5)?, r.get::<_, Option<String>>(6)?)))?;
         let mut out = Vec::new();
         for row in rows {
-            let (id, key, availability, role, last_seen, stale, meta) = row?;
+            let (id, key, availability, last_seen, stale, meta, provenance) = row?;
             let bad = |what: &str| CatalogError::Sql(format!("riga del catalogo non valida: {what}"));
             let mut paths = Vec::new();
-            let mut ps = self.conn.prepare("SELECT path, root, mtime, size, fingerprint, missing FROM paths WHERE item = ?1 ORDER BY ord")?;
-            let mapped = ps.query_map([id], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?, r.get::<_, bool>(5)?)))?;
+            let mut ps = self.conn.prepare("SELECT path, root, mtime, size, fingerprint, missing, role, revision, modified, declared FROM paths WHERE item = ?1 ORDER BY ord")?;
+            let mapped = ps.query_map([id], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?, r.get::<_, bool>(5)?, r.get::<_, String>(6)?, r.get::<_, Option<String>>(7)?, r.get::<_, String>(8)?, r.get::<_, Option<String>>(9)?)))?;
             for p in mapped {
-                let (path, root, mtime, size, fp, missing) = p?;
-                paths.push(PathMapping { path: path_from(path), root: root.map(RootId), mtime, size: size as u64, probe_fingerprint: Fingerprint(fp), missing });
+                let (path, root, mtime, size, fp, missing, role, revision, modified, declared) = p?;
+                paths.push(PathMapping {
+                    path: path_from(path),
+                    role: CopyRole::parse(&role).ok_or_else(|| bad("ruolo"))?,
+                    revision: revision.map(RevisionId),
+                    modified: ModifiedState::parse(&modified).ok_or_else(|| bad("stato"))?,
+                    declared: match declared {
+                        Some(d) => Some(key_parse(&d).ok_or_else(|| bad("identità dichiarata"))?),
+                        None => None,
+                    },
+                    root: root.map(RootId),
+                    mtime,
+                    size: size as u64,
+                    probe_fingerprint: Fingerprint(fp),
+                    missing,
+                });
             }
             out.push(Item {
                 id: ItemId(id),
@@ -346,9 +378,9 @@ impl Catalog {
                 paths,
                 meta: serde_json::from_str(&meta).map_err(|_| bad("metadati"))?,
                 availability: Availability::parse(&availability).ok_or_else(|| bad("disponibilità"))?,
-                role: CopyRole::parse(&role).ok_or_else(|| bad("ruolo"))?,
                 last_seen,
                 stale,
+                provenance: provenance.map(CompositionId),
             });
         }
         Ok(out)

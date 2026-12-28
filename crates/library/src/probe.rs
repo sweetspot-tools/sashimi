@@ -28,6 +28,24 @@ pub enum ModifiedState {
     Unknown,
 }
 
+impl ModifiedState {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            ModifiedState::Clean => "clean",
+            ModifiedState::Modified => "modified",
+            ModifiedState::Unknown => "unknown",
+        }
+    }
+    pub(crate) fn parse(s: &str) -> Option<ModifiedState> {
+        Some(match s {
+            "clean" => ModifiedState::Clean,
+            "modified" => ModifiedState::Modified,
+            "unknown" => ModifiedState::Unknown,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Probe {
     pub key: ItemKey,

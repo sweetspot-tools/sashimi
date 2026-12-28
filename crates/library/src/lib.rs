@@ -2,6 +2,7 @@
 
 pub mod atomic;
 pub mod catalog;
+pub mod duplicates;
 pub mod identity;
 pub mod probe;
 pub mod resolve;
