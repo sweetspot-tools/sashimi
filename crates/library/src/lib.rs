@@ -8,3 +8,4 @@ pub mod probe;
 pub mod quarantine;
 pub mod resolve;
 pub mod scan;
+pub mod search;

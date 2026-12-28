@@ -104,6 +104,7 @@ impl Catalog {
             let mut item = Item::new(p.key, p.meta);
             item.paths.push(fresh);
             item.last_seen = now;
+            item.created = now;
             return Ok(Applied::New(self.upsert_item(item)?));
         };
         let had_mapping_here = y.paths.iter().any(|m| m.path == path);

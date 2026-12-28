@@ -7,6 +7,7 @@ use std::path::Path;
 
 /// What the catalog caches for search. Never musical payload.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct IndexedMeta {
     pub title: String,
     pub subtitle: String,
@@ -18,6 +19,8 @@ pub struct IndexedMeta {
     pub key: Option<String>,
     pub duration_ms: Option<u64>,
     pub tempo_summary: Option<String>,
+    /// Tags that belong to the composition and travel with it. Personal labels are not here.
+    pub shared_tags: Vec<String>,
 }
 
 /// Whether a file differs from the revision it was last saved as. External documents carry no such record.

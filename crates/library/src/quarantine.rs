@@ -100,6 +100,8 @@ impl Catalog {
                 c.ignore(p)?;
             }
             c.conn.execute("DELETE FROM personal WHERE item = ?1", [id.0])?;
+            c.conn.execute("DELETE FROM item_fts WHERE rowid = ?1", [id.0])?;
+            c.conn.execute("DELETE FROM memberships WHERE item = ?1", [id.0])?;
             c.conn.execute("DELETE FROM items WHERE id = ?1", [id.0])?;
             Ok(())
         })??;

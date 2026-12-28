@@ -116,10 +116,16 @@ pub struct Item {
     pub stale: bool,
     /// The composition this one was split from by "new identity". Informational: it never propagates anything.
     pub provenance: Option<CompositionId>,
+    /// When the catalog first indexed it (seconds).
+    pub created: i64,
+    /// When the user last opened it (seconds).
+    pub opened: Option<i64>,
+    /// A newer revision exists remotely. Set by a refresh; it never changes anything a project pins.
+    pub update_available: bool,
 }
 impl Item {
     pub fn new(key: ItemKey, meta: IndexedMeta) -> Item {
-        Item { id: ItemId(0), key, paths: Vec::new(), meta, availability: Availability::Local, last_seen: 0, stale: false, provenance: None }
+        Item { id: ItemId(0), key, paths: Vec::new(), meta, availability: Availability::Local, last_seen: 0, stale: false, provenance: None, created: 0, opened: None, update_available: false }
     }
 
     /// The copies that take part in search: present, and not set aside as an unindexed backup.
@@ -158,6 +164,8 @@ pub enum CatalogError {
     MetaTooLarge,
     KeyExists(ItemId),
     NotFound,
+    /// A query that cannot be evaluated, such as a text filter on a numeric field.
+    BadQuery(String),
     Sql(String),
 }
 impl std::fmt::Display for CatalogError {
@@ -167,6 +175,7 @@ impl std::fmt::Display for CatalogError {
             CatalogError::MetaTooLarge => write!(f, "I metadati di un elemento superano il limite del catalogo."),
             CatalogError::KeyExists(_) => write!(f, "Esiste già un elemento con questa identità."),
             CatalogError::NotFound => write!(f, "Elemento non trovato nel catalogo."),
+            CatalogError::BadQuery(why) => write!(f, "Ricerca non valida: {why}"),
             CatalogError::Sql(e) => write!(f, "Errore del catalogo: {e}"),
         }
     }
@@ -187,7 +196,20 @@ CREATE TABLE IF NOT EXISTS items(
   last_seen INTEGER NOT NULL,
   stale INTEGER NOT NULL,
   meta TEXT NOT NULL,
-  provenance TEXT
+  provenance TEXT,
+  created INTEGER NOT NULL DEFAULT 0,
+  opened INTEGER,
+  update_available INTEGER NOT NULL DEFAULT 0
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS item_fts USING fts5(title, subtitle, artist, credits, instruments, tunings, key, tempo, tokenize = 'unicode61 remove_diacritics 2');
+CREATE TABLE IF NOT EXISTS memberships(
+  item INTEGER NOT NULL,
+  project TEXT NOT NULL,
+  PRIMARY KEY(item, project)
+);
+CREATE TABLE IF NOT EXISTS collections(
+  name TEXT PRIMARY KEY,
+  query TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS paths(
   item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -230,6 +252,16 @@ CREATE TABLE IF NOT EXISTS roots(
   online INTEGER NOT NULL
 );
 ";
+
+/// The words search looks in. The index is rebuilt from the item, so it holds exactly the cached metadata and nothing personal.
+fn index_text(conn: &Connection, id: i64, m: &IndexedMeta) -> Result<()> {
+    conn.execute("DELETE FROM item_fts WHERE rowid = ?1", [id])?;
+    conn.execute(
+        "INSERT INTO item_fts(rowid, title, subtitle, artist, credits, instruments, tunings, key, tempo) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        params![id, m.title, m.subtitle, m.artist, m.credits.join(" "), m.instruments.join(" "), m.tunings.join(" "), m.key.clone().unwrap_or_default(), m.tempo_summary.clone().unwrap_or_default()],
+    )?;
+    Ok(())
+}
 
 fn insert_paths(conn: &Connection, id: i64, paths: &[PathMapping]) -> Result<()> {
     for (ord, p) in paths.iter().enumerate() {
@@ -361,10 +393,10 @@ impl Catalog {
                 if let Some(existing) = tx.query_row("SELECT id FROM items WHERE key = ?1", [&key], |r| r.get::<_, i64>(0)).optional()? {
                     return Err(CatalogError::KeyExists(ItemId(existing)));
                 }
-                tx.execute("INSERT INTO items(key, availability, last_seen, stale, meta, provenance) VALUES (?1,?2,?3,?4,?5,?6)", params![key, item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone())])?;
+                tx.execute("INSERT INTO items(key, availability, last_seen, stale, meta, provenance, created, opened, update_available) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![key, item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone()), item.created, item.opened, item.update_available])?;
                 tx.last_insert_rowid()
             } else {
-                let n = tx.execute("UPDATE items SET key=?2, availability=?3, last_seen=?4, stale=?5, meta=?6, provenance=?7 WHERE id=?1", params![item.id.0, key, item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone())])?;
+                let n = tx.execute("UPDATE items SET key=?2, availability=?3, last_seen=?4, stale=?5, meta=?6, provenance=?7, created=?8, opened=?9, update_available=?10 WHERE id=?1", params![item.id.0, key, item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone()), item.created, item.opened, item.update_available])?;
                 if n == 0 {
                     return Err(CatalogError::NotFound);
                 }
@@ -372,6 +404,7 @@ impl Catalog {
                 item.id.0
             };
             insert_paths(&tx, id, &item.paths)?;
+            index_text(&tx, id, &item.meta)?;
             ids.push(ItemId(id));
         }
         tx.commit()?;
@@ -382,8 +415,28 @@ impl Catalog {
     pub(crate) fn insert_with_id(&mut self, item: Item) -> Result<()> {
         let meta = serde_json::to_string(&item.meta).map_err(|e| CatalogError::Sql(e.to_string()))?;
         let tx = self.conn.savepoint()?;
-        tx.execute("INSERT INTO items(id, key, availability, last_seen, stale, meta, provenance) VALUES (?1,?2,?3,?4,?5,?6,?7)", params![item.id.0, key_text(&item.key), item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone())])?;
+        tx.execute("INSERT INTO items(id, key, availability, last_seen, stale, meta, provenance, created, opened, update_available) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![item.id.0, key_text(&item.key), item.availability.as_str(), item.last_seen, item.stale, meta, item.provenance.as_ref().map(|p| p.0.clone()), item.created, item.opened, item.update_available])?;
         insert_paths(&tx, item.id.0, &item.paths)?;
+        index_text(&tx, item.id.0, &item.meta)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Remembers when the user last opened an item.
+    pub fn note_opened(&mut self, id: ItemId, now: i64) -> Result<()> {
+        match self.conn.execute("UPDATE items SET opened = ?2 WHERE id = ?1", params![id.0, now])? {
+            0 => Err(CatalogError::NotFound),
+            _ => Ok(()),
+        }
+    }
+
+    /// The items a project lists, as the catalog knows them for search. A project that lists fewer items lets go of the others.
+    pub fn set_project_members(&mut self, project: &str, members: &[ItemId]) -> Result<()> {
+        let tx = self.conn.savepoint()?;
+        tx.execute("DELETE FROM memberships WHERE project = ?1", [project])?;
+        for m in members {
+            tx.execute("INSERT OR IGNORE INTO memberships(item, project) VALUES (?1,?2)", params![m.0, project])?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -446,11 +499,11 @@ impl Catalog {
     }
 
     fn load(&self, clause: &str, args: impl rusqlite::Params) -> Result<Vec<Item>> {
-        let mut st = self.conn.prepare(&format!("SELECT id, key, availability, last_seen, stale, meta, provenance FROM items {clause}"))?;
-        let rows = st.query_map(args, |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, bool>(4)?, r.get::<_, String>(5)?, r.get::<_, Option<String>>(6)?)))?;
+        let mut st = self.conn.prepare(&format!("SELECT id, key, availability, last_seen, stale, meta, provenance, created, opened, update_available FROM items {clause}"))?;
+        let rows = st.query_map(args, |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, bool>(4)?, r.get::<_, String>(5)?, r.get::<_, Option<String>>(6)?, r.get::<_, i64>(7)?, r.get::<_, Option<i64>>(8)?, r.get::<_, bool>(9)?)))?;
         let mut out = Vec::new();
         for row in rows {
-            let (id, key, availability, last_seen, stale, meta, provenance) = row?;
+            let (id, key, availability, last_seen, stale, meta, provenance, created, opened, update_available) = row?;
             let bad = |what: &str| CatalogError::Sql(format!("riga del catalogo non valida: {what}"));
             let mut paths = Vec::new();
             let mut ps = self.conn.prepare("SELECT path, root, mtime, size, fingerprint, missing, role, revision, modified, declared FROM paths WHERE item = ?1 ORDER BY ord")?;
@@ -482,6 +535,9 @@ impl Catalog {
                 last_seen,
                 stale,
                 provenance: provenance.map(CompositionId),
+                created,
+                opened,
+                update_available,
             });
         }
         Ok(out)
