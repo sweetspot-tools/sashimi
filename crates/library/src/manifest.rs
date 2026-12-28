@@ -70,6 +70,7 @@ pub fn validate(p: &Project) -> Result<(), ManifestError> {
     if p.occurrences.len() > MAX_OCCURRENCES || p.groups.len() > MAX_GROUPS {
         return Err(ManifestError::TooLarge);
     }
+    crate::profile::validate_profile(&p.profile).map_err(|e| ManifestError::Invalid(format!("profilo: {e}")))?;
     let long = |s: &str, max: usize| s.chars().count() > max;
     if long(&p.name, MAX_NAME) || p.fields.len() > MAX_FIELDS {
         return invalid("nome o campi del progetto troppo lunghi");

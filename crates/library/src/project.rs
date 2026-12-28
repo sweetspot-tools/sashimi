@@ -177,6 +177,13 @@ impl Project {
         Project { id: ProjectId::new(), name: name.into(), profile: ProfileDef::generic(), groups: Vec::new(), occurrences: Vec::new(), frozen: false, shared_tags: BTreeSet::new(), versions: Vec::new(), fields: BTreeMap::new(), schema: SCHEMA }
     }
 
+    /// A new project that starts from one of the curated profiles.
+    pub fn from_template(name: &str, template: &str) -> Option<Project> {
+        let mut p = Project::new(name);
+        p.profile = crate::profile::builtin_profile(template)?;
+        Some(p)
+    }
+
     pub fn occurrence(&self, id: &OccurrenceId) -> Option<&Occurrence> {
         self.occurrences.iter().find(|o| &o.id == id)
     }
