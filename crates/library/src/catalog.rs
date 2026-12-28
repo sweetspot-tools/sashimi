@@ -156,6 +156,14 @@ CREATE TABLE IF NOT EXISTS paths(
   PRIMARY KEY(item, path)
 );
 CREATE INDEX IF NOT EXISTS paths_by_path ON paths(path);
+CREATE TABLE IF NOT EXISTS roots(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  path BLOB NOT NULL UNIQUE,
+  device INTEGER NOT NULL,
+  exclusions TEXT NOT NULL,
+  recursive INTEGER NOT NULL,
+  online INTEGER NOT NULL
+);
 ";
 
 fn key_text(k: &ItemKey) -> String {
@@ -172,7 +180,7 @@ fn key_parse(s: &str) -> Option<ItemKey> {
     }
 }
 /// A path as its raw bytes, so a name that is not valid UTF-8 still maps to the file it names.
-fn path_bytes(p: &Path) -> Vec<u8> {
+pub(crate) fn path_bytes(p: &Path) -> Vec<u8> {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -183,7 +191,7 @@ fn path_bytes(p: &Path) -> Vec<u8> {
         p.to_string_lossy().into_owned().into_bytes()
     }
 }
-fn path_from(b: Vec<u8>) -> PathBuf {
+pub(crate) fn path_from(b: Vec<u8>) -> PathBuf {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
@@ -196,8 +204,9 @@ fn path_from(b: Vec<u8>) -> PathBuf {
 }
 
 pub struct Catalog {
-    conn: Connection,
+    pub(crate) conn: Connection,
     dir: PathBuf,
+    in_batch: bool,
 }
 
 impl Catalog {
@@ -217,11 +226,30 @@ impl Catalog {
         } else {
             conn.execute_batch(SCHEMA)?;
         }
-        Ok(Catalog { conn, dir: dir.to_path_buf() })
+        Ok(Catalog { conn, dir: dir.to_path_buf(), in_batch: false })
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Runs `f` inside one transaction: a scan that stores thousands of items pays for one commit, not one per file.
+    /// An interrupted batch is rolled back whole; the next scan simply does the work again.
+    pub fn batch<R>(&mut self, f: impl FnOnce(&mut Catalog) -> R) -> Result<R> {
+        if self.in_batch {
+            return Ok(f(self));
+        }
+        self.conn.execute_batch("BEGIN")?;
+        self.in_batch = true;
+        let out = f(self);
+        self.in_batch = false;
+        self.conn.execute_batch("COMMIT")?;
+        Ok(out)
+    }
+
+    /// The item that has a mapping for exactly this path.
+    pub fn item_by_path(&self, path: &Path) -> Result<Option<Item>> {
+        self.load("WHERE id = (SELECT item FROM paths WHERE path = ?1 LIMIT 1)", params![path_bytes(path)]).map(|mut v| v.pop())
     }
 
     pub fn item_count(&self) -> Result<u64> {
@@ -235,7 +263,8 @@ impl Catalog {
 
     /// Stores several items in one transaction: all or none.
     pub fn upsert_items(&mut self, items: Vec<Item>) -> Result<Vec<ItemId>> {
-        let tx = self.conn.transaction()?;
+        // a savepoint nests inside a batch and is its own transaction outside one
+        let tx = self.conn.savepoint()?;
         let mut ids = Vec::with_capacity(items.len());
         for item in &items {
             let meta = serde_json::to_string(&item.meta).map_err(|e| CatalogError::Sql(e.to_string()))?;
