@@ -1,0 +1,313 @@
+//! The local catalog: a cache that maps identities to paths and holds search metadata. It is never the authority for musical content:
+//! deleting it loses nothing a file or a remote does not still say, and it never touches a document.
+
+use crate::identity::{CompositionId, Fingerprint, ItemKey};
+use crate::probe::IndexedMeta;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use std::path::{Path, PathBuf};
+
+const SCHEMA_VERSION: u32 = 1;
+/// A catalog row holds search metadata, never a musical payload.
+pub const META_MAX_BYTES: usize = 16 * 1024;
+
+pub fn schema_version() -> u32 {
+    SCHEMA_VERSION
+}
+
+/// The catalog's own number for an item. Never reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ItemId(pub i64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Availability {
+    Local,
+    RemoteOnly,
+    Offline,
+    Unavailable,
+}
+impl Availability {
+    fn as_str(self) -> &'static str {
+        match self {
+            Availability::Local => "local",
+            Availability::RemoteOnly => "remote-only",
+            Availability::Offline => "offline",
+            Availability::Unavailable => "unavailable",
+        }
+    }
+    fn parse(s: &str) -> Option<Availability> {
+        Some(match s {
+            "local" => Availability::Local,
+            "remote-only" => Availability::RemoteOnly,
+            "offline" => Availability::Offline,
+            "unavailable" => Availability::Unavailable,
+            _ => return None,
+        })
+    }
+}
+
+/// What a local copy is to its composition. A copy nobody classified yet is `Unclassified`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyRole {
+    Primary,
+    Replica,
+    Backup,
+    Unclassified,
+}
+impl CopyRole {
+    fn as_str(self) -> &'static str {
+        match self {
+            CopyRole::Primary => "primary",
+            CopyRole::Replica => "replica",
+            CopyRole::Backup => "backup",
+            CopyRole::Unclassified => "unclassified",
+        }
+    }
+    fn parse(s: &str) -> Option<CopyRole> {
+        Some(match s {
+            "primary" => CopyRole::Primary,
+            "replica" => CopyRole::Replica,
+            "backup" => CopyRole::Backup,
+            "unclassified" => CopyRole::Unclassified,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RootId(pub i64);
+
+/// Where an item was last seen. A mapping never disappears on its own: an unseen file is marked `missing`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PathMapping {
+    pub path: PathBuf,
+    pub root: Option<RootId>,
+    pub mtime: i64,
+    pub size: u64,
+    pub probe_fingerprint: Fingerprint,
+    pub missing: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    /// `ItemId(0)` until the item is stored.
+    pub id: ItemId,
+    pub key: ItemKey,
+    pub paths: Vec<PathMapping>,
+    pub meta: IndexedMeta,
+    pub availability: Availability,
+    pub role: CopyRole,
+    pub last_seen: i64,
+    /// Remote metadata that a failed refresh could not renew.
+    pub stale: bool,
+}
+impl Item {
+    pub fn new(key: ItemKey, meta: IndexedMeta) -> Item {
+        Item { id: ItemId(0), key, paths: Vec::new(), meta, availability: Availability::Local, role: CopyRole::Unclassified, last_seen: 0, stale: false }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CatalogError {
+    /// The file was written by a newer version: it is left exactly as it is.
+    TooNew { found: u32, supported: u32 },
+    MetaTooLarge,
+    KeyExists(ItemId),
+    NotFound,
+    Sql(String),
+}
+impl std::fmt::Display for CatalogError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CatalogError::TooNew { found, supported } => write!(f, "Il catalogo è di una versione più recente ({found}, questa legge fino alla {supported}): non è stato toccato."),
+            CatalogError::MetaTooLarge => write!(f, "I metadati di un elemento superano il limite del catalogo."),
+            CatalogError::KeyExists(_) => write!(f, "Esiste già un elemento con questa identità."),
+            CatalogError::NotFound => write!(f, "Elemento non trovato nel catalogo."),
+            CatalogError::Sql(e) => write!(f, "Errore del catalogo: {e}"),
+        }
+    }
+}
+impl std::error::Error for CatalogError {}
+impl From<rusqlite::Error> for CatalogError {
+    fn from(e: rusqlite::Error) -> Self {
+        CatalogError::Sql(e.to_string())
+    }
+}
+pub type Result<T> = std::result::Result<T, CatalogError>;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS items(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL UNIQUE,
+  availability TEXT NOT NULL,
+  role TEXT NOT NULL,
+  last_seen INTEGER NOT NULL,
+  stale INTEGER NOT NULL,
+  meta TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paths(
+  item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  path BLOB NOT NULL,
+  root INTEGER,
+  mtime INTEGER NOT NULL,
+  size INTEGER NOT NULL,
+  fingerprint TEXT NOT NULL,
+  missing INTEGER NOT NULL,
+  ord INTEGER NOT NULL,
+  PRIMARY KEY(item, path)
+);
+CREATE INDEX IF NOT EXISTS paths_by_path ON paths(path);
+";
+
+fn key_text(k: &ItemKey) -> String {
+    match k {
+        ItemKey::Native(id) => format!("n:{}", id.0),
+        ItemKey::External(fp) => format!("e:{}", fp.0),
+    }
+}
+fn key_parse(s: &str) -> Option<ItemKey> {
+    match s.split_once(':')? {
+        ("n", id) => Some(ItemKey::Native(CompositionId(id.to_string()))),
+        ("e", fp) => Some(ItemKey::External(Fingerprint(fp.to_string()))),
+        _ => None,
+    }
+}
+/// A path as its raw bytes, so a name that is not valid UTF-8 still maps to the file it names.
+fn path_bytes(p: &Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        p.as_os_str().as_bytes().to_vec()
+    }
+    #[cfg(not(unix))]
+    {
+        p.to_string_lossy().into_owned().into_bytes()
+    }
+}
+fn path_from(b: Vec<u8>) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        PathBuf::from(std::ffi::OsString::from_vec(b))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(String::from_utf8_lossy(&b).into_owned())
+    }
+}
+
+pub struct Catalog {
+    conn: Connection,
+    dir: PathBuf,
+}
+
+impl Catalog {
+    /// Opens or creates the catalog under `dir` (`catalog.db`). A database from a newer version is refused before anything is written.
+    pub fn open(dir: &Path) -> Result<Catalog> {
+        std::fs::create_dir_all(dir).map_err(|e| CatalogError::Sql(e.to_string()))?;
+        let conn = Connection::open_with_flags(dir.join("catalog.db"), OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        let found: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if found > SCHEMA_VERSION {
+            return Err(CatalogError::TooNew { found, supported: SCHEMA_VERSION });
+        }
+        // one writer, no write-ahead log: the catalog is a single file that a copy or a delete handles whole
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        if found < SCHEMA_VERSION {
+            conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"))?;
+        } else {
+            conn.execute_batch(SCHEMA)?;
+        }
+        Ok(Catalog { conn, dir: dir.to_path_buf() })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn item_count(&self) -> Result<u64> {
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM items", [], |r| r.get::<_, i64>(0))? as u64)
+    }
+
+    /// Stores one item. `ItemId(0)` inserts (and refuses a key that is already known); any other id updates that item in place.
+    pub fn upsert_item(&mut self, item: Item) -> Result<ItemId> {
+        Ok(self.upsert_items(vec![item])?.remove(0))
+    }
+
+    /// Stores several items in one transaction: all or none.
+    pub fn upsert_items(&mut self, items: Vec<Item>) -> Result<Vec<ItemId>> {
+        let tx = self.conn.transaction()?;
+        let mut ids = Vec::with_capacity(items.len());
+        for item in &items {
+            let meta = serde_json::to_string(&item.meta).map_err(|e| CatalogError::Sql(e.to_string()))?;
+            if meta.len() > META_MAX_BYTES {
+                return Err(CatalogError::MetaTooLarge);
+            }
+            let key = key_text(&item.key);
+            let id = if item.id.0 == 0 {
+                if let Some(existing) = tx.query_row("SELECT id FROM items WHERE key = ?1", [&key], |r| r.get::<_, i64>(0)).optional()? {
+                    return Err(CatalogError::KeyExists(ItemId(existing)));
+                }
+                tx.execute("INSERT INTO items(key, availability, role, last_seen, stale, meta) VALUES (?1,?2,?3,?4,?5,?6)", params![key, item.availability.as_str(), item.role.as_str(), item.last_seen, item.stale, meta])?;
+                tx.last_insert_rowid()
+            } else {
+                let n = tx.execute("UPDATE items SET key=?2, availability=?3, role=?4, last_seen=?5, stale=?6, meta=?7 WHERE id=?1", params![item.id.0, key, item.availability.as_str(), item.role.as_str(), item.last_seen, item.stale, meta])?;
+                if n == 0 {
+                    return Err(CatalogError::NotFound);
+                }
+                tx.execute("DELETE FROM paths WHERE item = ?1", [item.id.0])?;
+                item.id.0
+            };
+            for (ord, p) in item.paths.iter().enumerate() {
+                tx.execute("INSERT INTO paths(item, path, root, mtime, size, fingerprint, missing, ord) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)", params![id, path_bytes(&p.path), p.root.map(|r| r.0), p.mtime, p.size as i64, p.probe_fingerprint.0, p.missing, ord as i64])?;
+            }
+            ids.push(ItemId(id));
+        }
+        tx.commit()?;
+        Ok(ids)
+    }
+
+    pub fn item(&self, id: ItemId) -> Result<Option<Item>> {
+        self.load("WHERE id = ?1", params![id.0]).map(|mut v| v.pop())
+    }
+
+    pub fn item_by_key(&self, key: &ItemKey) -> Result<Option<Item>> {
+        self.load("WHERE key = ?1", params![key_text(key)]).map(|mut v| v.pop())
+    }
+
+    /// Every item, in the order they were first stored.
+    pub fn items(&self) -> Result<Vec<Item>> {
+        self.load("ORDER BY id", [])
+    }
+
+    pub fn largest_meta_bytes(&self) -> Result<u64> {
+        Ok(self.conn.query_row("SELECT COALESCE(MAX(LENGTH(meta)), 0) FROM items", [], |r| r.get::<_, i64>(0))? as u64)
+    }
+
+    fn load(&self, clause: &str, args: impl rusqlite::Params) -> Result<Vec<Item>> {
+        let mut st = self.conn.prepare(&format!("SELECT id, key, availability, role, last_seen, stale, meta FROM items {clause}"))?;
+        let rows = st.query_map(args, |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, bool>(5)?, r.get::<_, String>(6)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, key, availability, role, last_seen, stale, meta) = row?;
+            let bad = |what: &str| CatalogError::Sql(format!("riga del catalogo non valida: {what}"));
+            let mut paths = Vec::new();
+            let mut ps = self.conn.prepare("SELECT path, root, mtime, size, fingerprint, missing FROM paths WHERE item = ?1 ORDER BY ord")?;
+            let mapped = ps.query_map([id], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?, r.get::<_, bool>(5)?)))?;
+            for p in mapped {
+                let (path, root, mtime, size, fp, missing) = p?;
+                paths.push(PathMapping { path: path_from(path), root: root.map(RootId), mtime, size: size as u64, probe_fingerprint: Fingerprint(fp), missing });
+            }
+            out.push(Item {
+                id: ItemId(id),
+                key: key_parse(&key).ok_or_else(|| bad("identità"))?,
+                paths,
+                meta: serde_json::from_str(&meta).map_err(|_| bad("metadati"))?,
+                availability: Availability::parse(&availability).ok_or_else(|| bad("disponibilità"))?,
+                role: CopyRole::parse(&role).ok_or_else(|| bad("ruolo"))?,
+                last_seen,
+                stale,
+            });
+        }
+        Ok(out)
+    }
+}

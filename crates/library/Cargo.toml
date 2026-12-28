@@ -6,6 +6,7 @@ license = "AGPL-3.0-only"
 description = "Local library catalog, virtual projects and portable project exchange"
 
 [dependencies]
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 sashimi-formats = { path = "../formats" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
