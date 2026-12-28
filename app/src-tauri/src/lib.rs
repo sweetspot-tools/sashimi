@@ -6,7 +6,7 @@ use sashimi_formats::native::{NativeDoc, OpaqueEntry};
 use sashimi_formats::recovery::{self, Policy, Ring};
 use sashimi_formats::{Loaded, MAX_BYTES, fsio, lock, profile};
 use serde::Serialize;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
@@ -471,18 +471,7 @@ fn library_load(app: tauri::AppHandle) -> Result<Option<String>, String> {
 #[tauri::command(async)]
 fn library_save(app: tauri::AppHandle, text: String) -> Result<(), String> {
     let path = library_path(&app)?;
-    let partial = path.with_extension(format!("{}.tmp", std::process::id()));
-    let write = || {
-        std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
-        let mut file = std::fs::File::create(&partial)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&partial, &path)
-    };
-    write().map_err(|e| {
-        let _ = std::fs::remove_file(&partial);
-        format!("Non riesco a salvare i preset personali: {e}.")
-    })
+    sashimi_library::atomic::atomic_write(&path, text.as_bytes()).map_err(|e| format!("Non riesco a salvare i preset personali: {e}."))
 }
 
 /// Reads a `.scorec` change package. The file is only ever read: nothing in it is extracted, run or used as a path,
