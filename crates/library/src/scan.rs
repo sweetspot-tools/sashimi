@@ -1,7 +1,8 @@
 //! Authorized roots and the scanner. Nothing is scanned because it exists: a root is scanned after the user authorized it,
 //! within bounds, without following a loop, and without ever writing to a document.
 
-use crate::catalog::{Availability, Catalog, CatalogError, Item, PathMapping, RootId, path_bytes, path_from};
+use crate::catalog::{Availability, Catalog, CatalogError, RootId, path_bytes, path_from};
+use crate::resolve::{Applied, stat};
 use crate::probe::DocumentProbe;
 use rusqlite::{OptionalExtension, params};
 use std::collections::HashSet;
@@ -38,6 +39,12 @@ pub struct ScanReport {
     pub added: u64,
     pub updated: u64,
     pub unchanged: u64,
+    /// A file that left its path and was found at another one.
+    pub moved: u64,
+    /// A missing or stale mapping replaced by a file with the same identity.
+    pub repaired: u64,
+    /// Files whose identity another accessible file already declares.
+    pub duplicates: u64,
     pub skipped_excluded: u64,
     pub unreadable: Vec<(PathBuf, String)>,
     pub truncated: bool,
@@ -343,36 +350,33 @@ fn walk(cat: &mut Catalog, root: &Root, probe: &dyn DocumentProbe, limits: &Scan
             }
         }
     }
+    // only a walk that saw everything may say what is gone
+    if !report.truncated {
+        cat.reconcile_missing(root.id, &seen_paths)?;
+    }
     Ok(())
 }
 
-/// One file found under a root. A file whose size and time are those recorded is not read again.
-/// (Identity across moves, renames and duplicate copies is decided in `resolve`.)
+/// One file found under a root. A file whose size and time are those recorded is not read again; anything else is probed
+/// and its identity resolved in `resolve`.
 fn ingest(cat: &mut Catalog, root: RootId, path: &Path, probe: &dyn DocumentProbe, limits: &ScanLimits, env: &ScanEnv, report: &mut ScanReport) -> Result<(), CatalogError> {
-    let meta = match fs::metadata(path) {
-        Ok(m) => m,
+    let (mtime, size) = match stat(path) {
+        Ok(s) => s,
         Err(e) => {
             report.unreadable.push((path.to_path_buf(), e.to_string()));
             return Ok(());
         }
     };
-    let (mtime, size) = (meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0), meta.len());
-    let known = cat.item_by_path(path)?;
-    if let Some(item) = &known {
-        if let Some(m) = item.paths.iter().find(|m| m.path == path) {
-            if m.mtime == mtime && m.size == size {
-                if item.availability == Availability::Unavailable || m.missing {
-                    let mut back = item.clone();
-                    back.availability = Availability::Local;
-                    back.last_seen = env.now;
-                    for p in back.paths.iter_mut().filter(|p| p.path == path) {
-                        p.missing = false;
-                    }
-                    cat.upsert_item(back)?;
-                }
-                report.unchanged += 1;
-                return Ok(());
+    if let Some(item) = cat.item_by_live_path(path)? {
+        if item.paths.iter().any(|m| m.path == path && !m.missing && m.mtime == mtime && m.size == size) {
+            if item.availability == Availability::Unavailable {
+                let mut back = item;
+                back.availability = Availability::Local;
+                back.last_seen = env.now;
+                cat.upsert_item(back)?;
             }
+            report.unchanged += 1;
+            return Ok(());
         }
     }
     if size > limits.max_file_bytes {
@@ -386,25 +390,12 @@ fn ingest(cat: &mut Catalog, root: RootId, path: &Path, probe: &dyn DocumentProb
             return Ok(());
         }
     };
-    let mapping = PathMapping { path: path.to_path_buf(), root: Some(root), mtime, size, probe_fingerprint: p.content.clone(), missing: false };
-    match known {
-        Some(mut item) => {
-            item.meta = p.meta;
-            item.availability = Availability::Local;
-            item.last_seen = env.now;
-            for m in item.paths.iter_mut().filter(|m| m.path == path) {
-                *m = mapping.clone();
-            }
-            cat.upsert_item(item)?;
-            report.updated += 1;
-        }
-        None => {
-            let mut item = Item::new(p.key, p.meta);
-            item.paths.push(mapping);
-            item.last_seen = env.now;
-            cat.upsert_item(item)?;
-            report.added += 1;
-        }
+    match cat.apply_probe_at(path, Some(root), p, env.now)? {
+        Applied::New(_) => report.added += 1,
+        Applied::Unchanged(_) => report.updated += 1,
+        Applied::Moved { .. } => report.moved += 1,
+        Applied::Repaired(_) => report.repaired += 1,
+        Applied::Duplicate(_) => report.duplicates += 1,
     }
     Ok(())
 }

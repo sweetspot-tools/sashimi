@@ -4,4 +4,5 @@ pub mod atomic;
 pub mod catalog;
 pub mod identity;
 pub mod probe;
+pub mod resolve;
 pub mod scan;

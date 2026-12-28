@@ -76,11 +76,16 @@ impl CopyRole {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RootId(pub i64);
 
+/// A set of accessible files that declare one identity and wait for the user to classify them: named by the item they belong to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DuplicateId(pub ItemId);
+
 /// Where an item was last seen. A mapping never disappears on its own: an unseen file is marked `missing`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PathMapping {
     pub path: PathBuf,
     pub root: Option<RootId>,
+    /// Modification time in nanoseconds since the epoch: two files written in one second still tell apart.
     pub mtime: i64,
     pub size: u64,
     pub probe_fingerprint: Fingerprint,
@@ -247,9 +252,18 @@ impl Catalog {
         Ok(out)
     }
 
-    /// The item that has a mapping for exactly this path.
+    /// The item that has a mapping for exactly this path, live or missing (a live one first).
     pub fn item_by_path(&self, path: &Path) -> Result<Option<Item>> {
-        self.load("WHERE id = (SELECT item FROM paths WHERE path = ?1 LIMIT 1)", params![path_bytes(path)]).map(|mut v| v.pop())
+        self.load("WHERE id = (SELECT item FROM paths WHERE path = ?1 ORDER BY missing LIMIT 1)", params![path_bytes(path)]).map(|mut v| v.pop())
+    }
+
+    /// The item that lives at this path now: a mapping marked missing does not count.
+    pub fn item_by_live_path(&self, path: &Path) -> Result<Option<Item>> {
+        self.load("WHERE id = (SELECT item FROM paths WHERE path = ?1 AND missing = 0 LIMIT 1)", params![path_bytes(path)]).map(|mut v| v.pop())
+    }
+
+    pub(crate) fn items_with_live_path_under(&self, root: RootId) -> Result<Vec<Item>> {
+        self.load("WHERE id IN (SELECT item FROM paths WHERE root = ?1 AND missing = 0) ORDER BY id", params![root.0])
     }
 
     pub fn item_count(&self) -> Result<u64> {
