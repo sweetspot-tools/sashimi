@@ -18,6 +18,7 @@ export const CONTRACT = [
   "Reply with one JSON object and nothing else: {\"candidates\": [{\"name\": string, \"explanation\": string, \"ops\": [...]}]}. Give a short descriptive name for each candidate. Each op is one of:",
   "  {\"op\":\"addTrack\",\"id\":string,\"kind\":\"electric\"|\"acoustic\"|\"bass\"|\"keys\"|\"drums\",\"name\":string}",
   "  {\"op\":\"setBars\",\"track\":ref or addTrack id,\"from\":bar,\"to\":bar,\"bars\":[[note groups of bar 1],[note groups of bar 2],...]} where each note group is {\"d\":duration,\"dots\":0-2,\"tup\":[n,m],\"pitches\":[MIDI...],\"s\":string,\"f\":fret,\"text\":string,\"chord\":string}; an empty `pitches` is a rest. `s` and `f` are optional and only for an intentional fingering.",
+  "  setBars replaces everything in those bars of that track, every voice included.",
   "  {\"op\":\"clearBars\",\"track\":ref,\"from\":bar,\"to\":bar}",
   "  {\"op\":\"moveSection\",\"from\":section index,\"to\":section index} (only in whole-song review)",
   "",
