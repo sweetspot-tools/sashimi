@@ -85,6 +85,7 @@ const BAR_FIELDS: Record<string, { ok: Field; optional: boolean }> = {
   ending: { ok: listOf(intIn(1, 99), 99), optional: true },
   double: { ok: bool, optional: true },
   sign: { ok: oneOf("segno", "coda"), optional: true },
+  scale: { ok: v => isObj(v) && Object.keys(v).every(k => k === "tonic" || k === "id") && isInt(v.tonic, 0, 11) && typeof v.id === "string" && v.id.length > 0 && v.id.length <= 64, optional: true },
 };
 const TRACK_FIELDS: Record<string, { ok: Field; optional: boolean }> = {
   name: { ok: str, optional: false },
@@ -92,6 +93,7 @@ const TRACK_FIELDS: Record<string, { ok: Field; optional: boolean }> = {
   instrument: { ok: str, optional: true },
   strings: { ok: listOf(intIn(0, 127), 16), optional: false },
   capo: { ok: intIn(0, 24), optional: false },
+  transpose: { ok: intIn(-48, 48), optional: true },
   clef: { ok: oneOf("G", "F", "G8", "F8", "P"), optional: false },
   color: { ok: str, optional: false },
   show: { ok: oneOf("both", "staff", "tab"), optional: false },

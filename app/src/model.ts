@@ -73,6 +73,8 @@ export interface Bar {
   ending?: number[]; // volte in cui si suona
   double?: boolean;
   sign?: "segno" | "coda";
+  /** Scala dell'assistente (Spec 010): vale da questa battuta fino al prossimo evento di scala. È indipendente dall'armatura. */
+  scale?: { tonic: number; id: string };
 }
 
 export type Clef = "G" | "F" | "G8" | "F8" | "P";
@@ -86,6 +88,8 @@ export interface Track {
   instrument?: string; // voce del catalogo strumenti, se scelta
   strings: number[]; // MIDI, dalla più acuta
   capo: number;
+  /** Semitoni tra l'altezza scritta e quella che suona (uno strumento traspositore): assente vale 0. */
+  transpose?: number;
   clef: Clef;
   color: string;
   /** Come la traccia si mostra all'apertura. Ciò che si vede davvero lo sceglie chi lavora (`workspace.ts:showOf`). */
@@ -168,6 +172,8 @@ export const KEY_NAMES: [number, string][] = [
 
 export const fretted = (t: Track) => t.kind !== "drums" && t.kind !== "keys";
 export const midiOf = (t: Track, n: Note) => n.unassigned ?? t.strings[n.s] + t.capo + n.f;
+/** L'altezza che suona, dopo la trasposizione dello strumento: è quella che l'analisi armonica legge. */
+export const soundingMidi = (t: Track, n: Note) => midiOf(t, n) + (t.transpose ?? 0);
 /** Corda e tasto per un'altezza, tra le corde non in `used`, col tasto più vicino a `near`. Nullo se nessuna corda la raggiunge. */
 export function placeMidi(midi: number, t: Track, used: number[], near: number): { s: number; f: number } | null {
   const free = t.strings.map((_, s) => s).filter(s => !used.includes(s));
