@@ -3717,3 +3717,54 @@ dialog.library-sub fieldset {
 .greview button:hover {
   background: var(--hover);
 }
+
+dialog.ai-composer {
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+dialog.ai-composer fieldset {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 10px 0;
+  padding: 6px 10px;
+}
+
+dialog.ai-composer legend {
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+dialog.ai-composer textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 6px 8px;
+  color: var(--ink);
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+dialog.ai-composer h3 {
+  font-size: 13px;
+  margin: 12px 0 4px;
+}
+
+dialog.ai-composer #ai-summary {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink);
+}
+
+dialog.ai-composer .ai-newtrack {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+
+dialog.ai-composer button:disabled {
+  opacity: 0.5;
+}
