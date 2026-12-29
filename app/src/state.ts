@@ -12,7 +12,8 @@ import { route } from "./experiments/route";
 import { summary } from "./experiments/scope";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
-import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
+import { realize } from "./fretting";
+import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, setRepeat, voiceTicks } from "./model";
 import { type Prefs, normalizePrefs } from "./workspace";
 import { type ViewMode, isReadOnly } from "./performance";
 import { t } from "./i18n";
@@ -427,7 +428,8 @@ export function toggleBeats<K extends keyof Beat>(label: string, key: K, value: 
 
 /** Corda e tasto per un'altezza: corda libera con la posizione più vicina alla mano. */
 export function place(midi: number, t = track(), used: number[] = beat()?.notes.map(n => n.s) ?? [], near = note()?.f ?? beat()?.notes[0]?.f ?? 3): { s: number; f: number } | null {
-  return placeMidi(midi, t, used, near);
+  const r = realize(t, midi, used, near);
+  return "error" in r ? null : r;
 }
 export const noteName = (t: Track, midi: number) => (t.kind === "drums" ? drumName(midi) : `${pitchName(midi)}${Math.floor(midi / 12) - 1}`);
 /**
@@ -447,6 +449,17 @@ export function confirmChord(c: Chord, at: { bar: number; beat: number; track?: 
   if (!st.song.tracks[at.track ?? 0]?.bars[at.bar]?.[at.voice ?? 0]?.[at.beat]) { st.hint = `Non c'è un movimento alla battuta ${at.bar + 1}`; refresh(); return false; }
   edit("Accordo", () => writeChord(st.song, at, c));
   return !rejected;
+}
+
+/**
+ * Una modifica come un solo passo annullabile, con l'esito. Rifiutata (sezione bloccata, struttura, esperimento da estendere) non cambia nulla e dice perché:
+ * chi chiama non deve crederla riuscita.
+ */
+export function editReported(label: string, fn: (song: Song) => void): { ok: boolean; why?: string } {
+  rejected = null;
+  if (isReadOnly(st.mode)) return { ok: false, why: t("perf.readOnly") }; // `edit` si ferma qui senza dire di no
+  edit(label, () => fn(st.song));
+  return rejected ? { ok: false, why: rejected } : { ok: true };
 }
 
 /** Aggiunge al movimento attivo una nota scelta per altezza, o la toglie se c'è già. */

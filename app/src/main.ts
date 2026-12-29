@@ -16,6 +16,7 @@ import { outputLabel, statusKinds, statusPass } from "./status";
 import { Duration, KEY_NAMES, barTicks, beatTicks, fretted, pitchName, voiceTicks } from "./model";
 import { type PerfCell, cellAt, performanceRows, performanceSong, stepCell } from "./performance";
 import { Command, moveTrack, applyKeys, cmd, commands, enabled, keyLabel, keyName, tip } from "./commands";
+import { registerAssistant } from "./ai";
 import { confirmDialog, form, h, message, setSearchIcon } from "./dialogs";
 import { badgeHtml, issuesHtml, toggleImpact } from "./compatview";
 import { indicatorBars, Impact } from "./compat";
@@ -935,6 +936,7 @@ addEventListener("focus", () => { clearTimeout(dozing); awake = true; player.wak
 addEventListener("blur", () => { dozing = window.setTimeout(() => { awake = false; player.sleep(); }, 10000); });
 
 /* ---------- tastiera ---------- */
+registerAssistant(commands);
 applyKeys();
 const keymap = () => new Map(commands.filter(c => c.key).map(c => [c.key!, c]));
 const DURS: Duration[] = [1, 2, 4, 8, 16, 32, 64];

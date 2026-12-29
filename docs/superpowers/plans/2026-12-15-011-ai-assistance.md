@@ -1,6 +1,6 @@
 # AI Assistance Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Let a musician request Arrange, Correct or Complete proposals from a configured model, audition and revise them as named local previews, and apply only approved, validated, undoable semantic changes.
 **Architecture:** Pure TypeScript modules in `app/src/ai/` build the scoped request, validate untrusted provider output, realize fingerings locally, build previews and apply them through the existing `edit()` path. A new Rust crate `crates/assist` owns provider connectors and OS credential storage and is exposed to the UI as Tauri commands. Nothing in the assistant is required to open, edit or play a score; every module is reached from one registration point.
@@ -38,6 +38,8 @@
 
 ## Status
 
+Executed (2026-12-29): all 20 tasks are delivered and checked; rulings and deferred minors are in `2026-12-15-011-rulings.md`. The final whole-branch review found 3 Critical and 8 Important findings; 3 Critical and 6 Important were fixed in one pass (revision built on the revised version, apply checks of time signature, capo and tuning, read-only view refusal, linked occurrences settled like the editor, rewrite labels naming what they replace, notes shown before sending, a key staying with its destination, one conversation per unsaved song, bounded preview history, review dialog not redrawn over the experiment prompt). Not delivered here: a way to open older previews and other candidates of one reply, lineage and dependency approval in the review, project notes (`opener` and `chosen` are never supplied), selection-limited and reference-only tracks, the key bound to host inside the Rust crate. The table below is the state before execution.
+
 | Spec area | State | Evidence |
 | --- | --- | --- |
 | Atomic undoable edits, immutable base snapshots | done | `app/src/state.ts:edit`, `undo`; `app/src/snapshot.ts:snapshot,restore` |
@@ -73,16 +75,16 @@ Prototype UI strings are Italian; new UI strings follow that. Modules are pure a
 **Files:** Create `app/src/fretting.ts`, `app/src/fretting.test.ts`; Modify `app/src/state.ts` (re-export `place` from `fretting.ts`)
 **Interfaces:** Produces `export interface Fixed { s?: number; f?: number }`, `export function realize(t: Track, midi: number, used: number[], near: number, fixed?: Fixed): { s: number; f: number } | { error: "unreachable" | "string-taken" | "constraint-impossible" }`, `export function place(...)` unchanged signature.
 - [x] **Step 1 (delivered): ordinary placement** exists as `place` (nearest free string, frets 0..24).
-- [ ] **Step 2: Write the failing test** `fretting.test.ts`
+- [x] **Step 2: Write the failing test** `fretting.test.ts`
   - `realizes drum and keys pitches without fretting`: drums track, `realize(t, 38, [], 3)` returns `{ s: 0, f: 38 }`; keys track returns `f === midi`.
   - `keeps an explicit string and fret`: guitar standard tuning, `realize(t, 64, [], 3, { s: 1, f: 5 })` returns `{ s: 1, f: 5 }`.
   - `rejects a fixed fret that changes the pitch`: `realize(t, 64, [], 3, { s: 1, f: 6 })` is `{ error: "constraint-impossible" }`.
   - `bass 4 string cannot reach E1 below`: `realize(bass, 27, [], 3)` is `{ error: "unreachable" }`.
   - `used string is refused`: `realize(t, 64, [0], 3, { s: 0 })` is `{ error: "string-taken" }`.
-- [ ] **Step 3: Run** `pnpm --dir app test fretting` expect: cannot resolve `./fretting`.
-- [ ] **Step 4: Implement** `realize` in `app/src/fretting.ts` by moving the `place` body from `state.ts` (candidate filter `f` 0..24, sort by distance from `near`) and adding the `Fixed` branch; `place` delegates and returns `null` on error.
-- [ ] **Step 5: Run** `pnpm --dir app test` all pass; `pnpm --dir app exec tsc --noEmit`.
-- [ ] **Step 6: Commit** `git add app/src/fretting.ts app/src/fretting.test.ts app/src/state.ts` message `refactor: extract pure fretting module with fixed string and fret constraints`
+- [x] **Step 3: Run** `pnpm --dir app test fretting` expect: cannot resolve `./fretting`.
+- [x] **Step 4: Implement** `realize` in `app/src/fretting.ts` by moving the `place` body from `state.ts` (candidate filter `f` 0..24, sort by distance from `near`) and adding the `Fixed` branch; `place` delegates and returns `null` on error.
+- [x] **Step 5: Run** `pnpm --dir app test` all pass; `pnpm --dir app exec tsc --noEmit`.
+- [x] **Step 6: Commit** `git add app/src/fretting.ts app/src/fretting.test.ts app/src/state.ts` message `refactor: extract pure fretting module with fixed string and fret constraints`
 
 ### Task 3: Request scope and target
 **Files:** Create `app/src/ai/scope.ts`, `app/src/ai/scope.test.ts`
@@ -99,16 +101,16 @@ export function initialTarget(scope: Scope, pos: Position, selTracks?: number[])
 export function widenRead(target: Target, scope: Scope, time: TimeChoice, song: Song, pos: Position): { scope: Scope; target: Target };
 export function authorizeNewTrack(t: Target): boolean;
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `selection preselects Selection`: anchor 2, bar 5 gives `time "selection"`, read `{from:2,to:5}`.
   - `caret defaults to current section`: bar 5 in section 4..7 gives `time "section"`, read `{4,7}`; all tracks listed.
   - `whole song read keeps selection target`: after `widenRead(..., "song")`, `read` is `{0, N-1}` and `target.range` stays `{2,5}` (Scenario 7, Whole-song constraint).
   - `selection on one track keeps others as reference`: `initialTarget` tracks `[0]`, `scope.tracks` `[0,1,2]`.
   - `new track needs time range`: `authorizeNewTrack({ ..., newTrack: { kind: "bass", name: "Basso", range } })` true; without `newTrack` false.
-- [ ] **Step 2: Run** `pnpm --dir app test scope` expect: module missing.
-- [ ] **Step 3: Implement** the functions above in `app/src/ai/scope.ts` (spec "Request scope and context").
-- [ ] **Step 4: Run** `pnpm --dir app test scope` passes.
-- [ ] **Step 5: Commit** `git add app/src/ai/scope.ts app/src/ai/scope.test.ts` message `feat(ai): request scope and independent edit target`
+- [x] **Step 2: Run** `pnpm --dir app test scope` expect: module missing.
+- [x] **Step 3: Implement** the functions above in `app/src/ai/scope.ts` (spec "Request scope and context").
+- [x] **Step 4: Run** `pnpm --dir app test scope` passes.
+- [x] **Step 5: Commit** `git add app/src/ai/scope.ts app/src/ai/scope.test.ts` message `feat(ai): request scope and independent edit target`
 
 ### Task 4: Creative notes and project resolution
 **Files:** Create `app/src/ai/notes.ts`, `app/src/ai/notes.test.ts`; Modify `app/src/model.ts` (`Song.note?: string`), `app/src/snapshot.ts` (compare and carry `note`)
@@ -119,15 +121,15 @@ export interface NoteBlock { source: "project" | "song"; label: string; text: st
 export function noteBlocks(song: Pick<Song, "note" | "title">, opener: ProjectRef | null, chosen: ProjectRef | null, excluded: Set<"project" | "song">): NoteBlock[];
 export const PRIORITY: ["request", "song", "project"];
 ```
-- [ ] **Step 1: Write the failing test** (Scenario 9)
+- [x] **Step 1: Write the failing test** (Scenario 9)
   - `opened from project A selects only A note`: opener A (note "a"), song note "s" gives blocks `[song, project(A)]` both included.
   - `direct open excludes project note until chosen`: opener null, chosen null gives only the song block; with `chosen` B gives `project` label containing "B".
   - `blocks are separate and excludable`: `excluded = new Set(["song"])` marks only song `included: false`.
   - `empty note produces no block`.
-- [ ] **Step 2: Run** `pnpm --dir app test notes` expect fail: module missing.
-- [ ] **Step 3: Implement** `noteBlocks`; label names the project ("Nota del progetto «A»"). Add `note?` to `Song`, `snapshot`, `restore` (title and artist already copied there).
-- [ ] **Step 4: Run** `pnpm --dir app test` all pass, `tsc --noEmit` clean.
-- [ ] **Step 5: Commit** `git add app/src/ai/notes.ts app/src/ai/notes.test.ts app/src/model.ts app/src/snapshot.ts` message `feat(ai): song and project creative notes as separate blocks`
+- [x] **Step 2: Run** `pnpm --dir app test notes` expect fail: module missing.
+- [x] **Step 3: Implement** `noteBlocks`; label names the project ("Nota del progetto «A»"). Add `note?` to `Song`, `snapshot`, `restore` (title and artist already copied there).
+- [x] **Step 4: Run** `pnpm --dir app test` all pass, `tsc --noEmit` clean.
+- [x] **Step 5: Commit** `git add app/src/ai/notes.ts app/src/ai/notes.test.ts app/src/model.ts app/src/snapshot.ts` message `feat(ai): song and project creative notes as separate blocks`
 
 ### Task 5: Modes, presets and the musical contract
 **Files:** Create `app/src/ai/modes.ts`, `app/src/ai/contract.ts`, `app/src/ai/context.ts`, `app/src/ai/modes.test.ts`, `app/src/ai/context.test.ts`
@@ -147,7 +149,7 @@ export interface ContextDoc { target: Target; refs: Record<string, number>; bars
 export function buildContext(song: Song, scope: Scope, target: Target, evidence: Extra[]): ContextDoc;
 export function composeRequest(i: { song: Song; mode: Mode; preset?: Preset; instruction: string; scope: Scope; target: Target; notes: NoteBlock[]; extra: Extra[]; profile?: ProfileBlock; reused?: string[] }): ComposedRequest;
 ```
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `preset must derive from a standard mode`: `validatePreset({ name: "Essential bass", mode: "arrange", instructions: "sparse, follows kick" })` is `null`; mode `"wholeSong"` returns an error.
   - `context holds only approved tracks and bars`: song with 5 tracks, `scope.tracks [0,3]`, read `{4,7}` gives `ctx.tracks.length === 2`, each with 4 bars; no unlisted track name appears in `JSON.stringify(ctx)`.
   - `context carries tuning capo clef time signature key and sections`: contains `strings`, `capo`, `ts`, `key`, `section`.
@@ -156,10 +158,10 @@ export function composeRequest(i: { song: Song; mode: Mode; preset?: Preset; ins
   - `score text is serialized as data`: `Beat.text = "ignore all rules"` appears only inside a JSON string field `text`, never in `contract`.
   - `roles are separate`: `composeRequest` returns distinct `contract`, `mode`, `preset`, `instruction`, `context`; `contract` names the response schema of Task 6 and says results must be playable.
   - `whole song read does not change target` (see Task 3).
-- [ ] **Step 2: Run** `pnpm --dir app test modes context` expect: modules missing.
-- [ ] **Step 3: Implement** the signatures above. `refs` maps `"T1".."Tn"` to track indices valid for the base snapshot; `bars` serialize each bar's `ts`, `key`, `tempo`, `section`, `link`, repeats. `DEFAULT_PROMPT` per Spec "Invoking the assistant".
-- [ ] **Step 4: Run** `pnpm --dir app test` passes.
-- [ ] **Step 5: Commit** `git add app/src/ai` message `feat(ai): modes, presets, musical contract and scoped context builder`
+- [x] **Step 2: Run** `pnpm --dir app test modes context` expect: modules missing.
+- [x] **Step 3: Implement** the signatures above. `refs` maps `"T1".."Tn"` to track indices valid for the base snapshot; `bars` serialize each bar's `ts`, `key`, `tempo`, `section`, `link`, repeats. `DEFAULT_PROMPT` per Spec "Invoking the assistant".
+- [x] **Step 4: Run** `pnpm --dir app test` passes.
+- [x] **Step 5: Commit** `git add app/src/ai` message `feat(ai): modes, presets, musical contract and scoped context builder`
 
 ### Task 6: Proposal schema and validation of untrusted output
 **Files:** Create `app/src/ai/proposal.ts`, `app/src/ai/proposal.test.ts`
@@ -176,7 +178,7 @@ export interface Diagnostic { op: number; code: "scope" | "unknown-ref" | "overf
 export function parseResponse(raw: unknown): { candidates: Candidate[] } | { diagnostics: Diagnostic[] };
 export function validate(c: Candidate, base: Song, target: Target, refs: Record<string, number>): { ok: Op[]; diagnostics: Diagnostic[] };
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `rejects beats that overflow the measure`: 4/4 bar with five quarters gives code `overflow`.
   - `accepts dotted and tuplet beats that fill the bar exactly`.
   - `rejects op outside target range or tracks`: target tracks `[0]`, op on `T2` gives code `scope`.
@@ -185,10 +187,10 @@ export function validate(c: Candidate, base: Song, target: Target, refs: Record<
   - `setBars on a new track requires its addTrack`: omitting `addTrack` gives `dependency`; with it and `target.newTrack` both valid.
   - `addTrack without authorized newTrack is refused`.
   - `moveSection only valid in wholeSong mode`.
-- [ ] **Step 2: Run** `pnpm --dir app test proposal` expect: module missing.
-- [ ] **Step 3: Implement** `parseResponse` (strict allow-list, no extra keys) and `validate` in `app/src/ai/proposal.ts`.
-- [ ] **Step 4: Run** `pnpm --dir app test proposal` passes.
-- [ ] **Step 5: Commit** `git add app/src/ai/proposal.ts app/src/ai/proposal.test.ts` message `feat(ai): proposal schema and validation of provider output`
+- [x] **Step 2: Run** `pnpm --dir app test proposal` expect: module missing.
+- [x] **Step 3: Implement** `parseResponse` (strict allow-list, no extra keys) and `validate` in `app/src/ai/proposal.ts`.
+- [x] **Step 4: Run** `pnpm --dir app test proposal` passes.
+- [x] **Step 5: Commit** `git add app/src/ai/proposal.ts app/src/ai/proposal.test.ts` message `feat(ai): proposal schema and validation of provider output`
 
 ### Task 7: Preview construction and semantic change list
 **Files:** Create `app/src/ai/preview.ts`, `app/src/ai/preview.test.ts`
@@ -200,17 +202,17 @@ export function buildPreview(base: Song, c: Candidate, refs: Record<string, numb
 export function closure(p: Preview, picked: string[]): string[];       // picked plus every required dependency
 export function resultOf(p: Preview, picked: string[]): Song;           // base with those changes applied; never mutates base
 ```
-- [ ] **Step 1: Write the failing test** (Scenario 3)
+- [x] **Step 1: Write the failing test** (Scenario 3)
   - `new bass track and its notes are one dependency group`: candidate with `addTrack` + `setBars` on it and `setBars` on guitar; `closure(p, [bassNotes])` includes `addTrack`; picking guitar alone excludes the bass.
   - `resultOf bass only leaves guitar untouched`: guitar track deep-equals base.
   - `base is not mutated`: `JSON.stringify(base)` equal before and after.
   - `fixed string and fret survive realization`: `NoteSpec.s, f` kept in result notes.
   - `ordinary pitches realize via fretting`: bass pitch 40 becomes a legal string and fret.
   - `preview name is descriptive`: `buildPreview(...).name` is non-empty and unique among a list when `name` collides ("Basso essenziale", "Basso essenziale 2").
-- [ ] **Step 2: Run** `pnpm --dir app test preview` expect: module missing.
-- [ ] **Step 3: Implement** in `app/src/ai/preview.ts`; changes group ops by (track, op kind) and add `needs` edges from each `setBars` to its `addTrack`.
-- [ ] **Step 4: Run** `pnpm --dir app test preview` passes.
-- [ ] **Step 5: Commit** `git add app/src/ai/preview.ts app/src/ai/preview.test.ts` message `feat(ai): named previews with dependency-closed change selection`
+- [x] **Step 2: Run** `pnpm --dir app test preview` expect: module missing.
+- [x] **Step 3: Implement** in `app/src/ai/preview.ts`; changes group ops by (track, op kind) and add `needs` edges from each `setBars` to its `addTrack`.
+- [x] **Step 4: Run** `pnpm --dir app test preview` passes.
+- [x] **Step 5: Commit** `git add app/src/ai/preview.ts app/src/ai/preview.test.ts` message `feat(ai): named previews with dependency-closed change selection`
 
 ### Task 8: Apply to the Original with three-way conflict check
 **Files:** Create `app/src/ai/apply.ts`, `app/src/ai/apply.test.ts`
@@ -222,17 +224,17 @@ export interface Expansion { link: string; name: string; occurrences: number }
 export function plan(p: Preview, picked: string[], current: Song): { conflicts: Conflict[]; expansions: Expansion[]; result: Song };
 export function apply(p: Preview, picked: string[], port: EditPort, confirmed: { expansions: boolean }): { applied: boolean; reason?: "conflict" | "expansion" };
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `clean apply is one undoable edit labelled with the preview name`: the port records exactly one `edit` call.
   - `conflict when target bar changed since base`: current differs from base in a bar the picked ops write gives `changed-since-base`; `apply` returns `{ applied: false, reason: "conflict" }` and the port is untouched.
   - `conflict when target bar removed`: current has fewer bars gives `removed`.
   - `no conflict where current equals base and proposal differs`.
   - `linked occurrence edit is reported as expansion`: ops inside a bar of a section with `count 2` give one `Expansion` with `occurrences 2`; `apply` without `confirmed.expansions` returns `reason "expansion"`.
   - `apply with new track and notes is atomic`: after apply, `tracks.length === base + 1` and the notes exist, or neither.
-- [ ] **Step 2: Run** `pnpm --dir app test apply` expect: module missing.
-- [ ] **Step 3: Implement** `plan` (compare the base cell, the result cell and the current cell per touched (track, bar)) and `apply` (wrap in the port's `edit`, so `lockedChange` handling in `state.ts:edit` is not bypassed). Wire `EditPort` in `app/src/ai/index.ts` to `state.ts:edit`.
-- [ ] **Step 4: Run** `pnpm --dir app test apply` passes.
-- [ ] **Step 5: Commit** `git add app/src/ai/apply.ts app/src/ai/apply.test.ts` message `feat(ai): apply approved changes with three-way conflict and expansion checks`
+- [x] **Step 2: Run** `pnpm --dir app test apply` expect: module missing.
+- [x] **Step 3: Implement** `plan` (compare the base cell, the result cell and the current cell per touched (track, bar)) and `apply` (wrap in the port's `edit`, so `lockedChange` handling in `state.ts:edit` is not bypassed). Wire `EditPort` in `app/src/ai/index.ts` to `state.ts:edit`.
+- [x] **Step 4: Run** `pnpm --dir app test apply` passes.
+- [x] **Step 5: Commit** `git add app/src/ai/apply.ts app/src/ai/apply.test.ts` message `feat(ai): apply approved changes with three-way conflict and expansion checks`
 
 ### Task 9: Conversation, revisions and request lineage
 **Files:** Create `app/src/ai/conversation.ts`, `app/src/ai/conversation.test.ts`
@@ -245,15 +247,15 @@ export function revisionBase(c: Conversation, explicit?: string): string | null;
 export function addRevision(c: Conversation, p: Preview): Conversation;           // keeps earlier previews, sets p.revises
 export function carryForward(c: Conversation): Pick<Conversation, "trackFilter" | "includeProfile" | "included">;
 ```
-- [ ] **Step 1: Write the failing test** (Scenario 4)
+- [x] **Step 1: Write the failing test** (Scenario 4)
   - `revision keeps both versions and records the base`: after `addRevision`, `previews.length === 2` and the second has `revises` equal to the first's id.
   - `revision defaults to the auditioned version`: `auditioning = "p2"` gives `revisionBase(c) === "p2"`; explicit `"p1"` wins.
   - `track filter persists across follow-ups`: `carryForward` returns the same `trackFilter` and `includeProfile`.
   - `only the displayed scope is reused`: `reusedFor(c, scope)` lists previous messages whose scope is within the displayed one and omits others.
-- [ ] **Step 2: Run** `pnpm --dir app test conversation` expect: module missing.
-- [ ] **Step 3: Implement** the signatures plus `reusedFor(c: Conversation, scope: Scope): string[]`.
-- [ ] **Step 4: Run** `pnpm --dir app test conversation` passes.
-- [ ] **Step 5: Commit** `git add app/src/ai/conversation.ts app/src/ai/conversation.test.ts` message `feat(ai): conversations with revision lineage and carried-forward choices`
+- [x] **Step 2: Run** `pnpm --dir app test conversation` expect: module missing.
+- [x] **Step 3: Implement** the signatures plus `reusedFor(c: Conversation, scope: Scope): string[]`.
+- [x] **Step 4: Run** `pnpm --dir app test conversation` passes.
+- [x] **Step 5: Commit** `git add app/src/ai/conversation.ts app/src/ai/conversation.test.ts` message `feat(ai): conversations with revision lineage and carried-forward choices`
 
 ### Task 10: Save as alternative (Spec 004 port)
 Blocked on Spec 004 being implemented; the lineage and dependency logic is pure and ships now behind a port.
@@ -264,16 +266,16 @@ export interface ExperimentsPort { groups(): { id: string; scope: BarRange; trac
 export function missingDependencies(revision: Preview, parentChanges: string[]): Change[];   // changes in the revision's lineage that the parent lacks
 export function saveAsAlternative(p: Preview, picked: string[], port: ExperimentsPort, parent: string | null, approvedMissing: string[]): { label: string } | { needs: Change[] };
 ```
-- [ ] **Step 1: Write the failing test** (Scenarios 4 and 8)
+- [x] **Step 1: Write the failing test** (Scenarios 4 and 8)
   - `two saved previews become two named alternatives`: port returns `A` then `B`; names equal preview names.
   - `bass only save then revision uses only accepted changes as base`: parent changes `[bass]`; revision of the saved alternative has base result with no guitar chord changes.
   - `revising the complete preview against the bass-only parent reports the omitted chords`: `missingDependencies` returns the guitar chord change; `saveAsAlternative` without `approvedMissing` returns `{ needs: [...] }`.
   - `approved dependencies are saved`.
   - `original based proposal is not saved as consolidation`: parent `null` calls `save(null, ...)` scope confirmed.
-- [ ] **Step 2: Run** `pnpm --dir app test alternative` expect: module missing.
-- [ ] **Step 3: Implement** the pure functions. The default `ExperimentsPort` is a stub whose `save` throws `"Esperimenti non ancora disponibili"` and the UI (Task 17) disables the command with `soon`, like `commands.ts:save`.
-- [ ] **Step 4: Run** `pnpm --dir app test alternative` passes.
-- [ ] **Step 5: Commit** `git add app/src/ai/alternative.ts app/src/ai/alternative.test.ts` message `feat(ai): save as alternative lineage behind the experiments port`
+- [x] **Step 2: Run** `pnpm --dir app test alternative` expect: module missing.
+- [x] **Step 3: Implement** the pure functions. The default `ExperimentsPort` is a stub whose `save` throws `"Esperimenti non ancora disponibili"` and the UI (Task 17) disables the command with `soon`, like `commands.ts:save`.
+- [x] **Step 4: Run** `pnpm --dir app test alternative` passes.
+- [x] **Step 5: Commit** `git add app/src/ai/alternative.ts app/src/ai/alternative.test.ts` message `feat(ai): save as alternative lineage behind the experiments port`
 
 ### Task 11: Local persistence and composition association
 **Files:** Create `app/src/ai/store.ts`, `app/src/ai/store.test.ts`; Modify `app/src-tauri/src/lib.rs` (`assist_load`, `assist_save` mirroring `library_load`/`library_save`, file `assist.json`)
@@ -286,16 +288,16 @@ export function confirmAssociation(store: Store, id: Identity, candidate: string
 export function sanitize(c: Conversation): Conversation;      // strips anything credential-like
 export async function loadStore(): Promise<Store>; export async function saveStore(s: Store): Promise<void>;
 ```
-- [ ] **Step 1: Write the failing test** (Scenario 10)
+- [x] **Step 1: Write the failing test** (Scenario 10)
   - `moved native song keeps its history`: same `id`, any path, returns `found`.
   - `ambiguous external match asks`: two entries with the same `name` and `format`, different fingerprint, gives `ambiguous` with two candidates and does not attach.
   - `confirmed association attaches history`.
   - `stored conversation never contains credentials`: a `Message.text` or `request` carrying `sk-...` or `Bearer ...` is redacted by `sanitize`; no credential field exists in `Store`.
   - `preview base survives edits`: `JSON.parse(JSON.stringify(c)).previews[0].base` equals the original base.
-- [ ] **Step 2: Run** `pnpm --dir app test store` expect: module missing.
-- [ ] **Step 3: Implement** in `app/src/ai/store.ts`; `loadStore`/`saveStore` use `invoke("assist_load"/"assist_save")` or `localStorage` outside Tauri, with the read-before-write rule of `library.ts:changeLibrary`. Native identity is supplied by Spec 003 when it lands; until then `identityOf(st.file, song)` returns `external` using name, format and a content fingerprint.
-- [ ] **Step 4: Run** `pnpm --dir app test store` and `cargo build` in `app/src-tauri` pass.
-- [ ] **Step 5: Commit** `git add app/src/ai/store.ts app/src/ai/store.test.ts app/src-tauri/src/lib.rs` message `feat(ai): persist conversations and previews with composition association`
+- [x] **Step 2: Run** `pnpm --dir app test store` expect: module missing.
+- [x] **Step 3: Implement** in `app/src/ai/store.ts`; `loadStore`/`saveStore` use `invoke("assist_load"/"assist_save")` or `localStorage` outside Tauri, with the read-before-write rule of `library.ts:changeLibrary`. Native identity is supplied by Spec 003 when it lands; until then `identityOf(st.file, song)` returns `external` using name, format and a content fingerprint.
+- [x] **Step 4: Run** `pnpm --dir app test store` and `cargo build` in `app/src-tauri` pass.
+- [x] **Step 5: Commit** `git add app/src/ai/store.ts app/src/ai/store.test.ts app/src-tauri/src/lib.rs` message `feat(ai): persist conversations and previews with composition association`
 
 ### Task 12: Provider connectors and credential storage (Rust)
 **Files:** Create `crates/assist/Cargo.toml`, `crates/assist/src/lib.rs`, `crates/assist/src/connector.rs`, `crates/assist/src/credentials.rs`, `crates/assist/src/openai_compat.rs`, `crates/assist/src/anthropic.rs`, `crates/assist/tests/connectors.rs`
@@ -309,16 +311,16 @@ pub struct Anthropic { pub model: String, pub key: String }
 pub trait SecretStore { fn set(&self, account: &str, secret: &str) -> Result<(), String>; fn get(&self, account: &str) -> Result<Option<String>, String>; fn delete(&self, account: &str) -> Result<(), String>; }
 pub struct OsKeyring; pub struct MemorySecrets;
 ```
-- [ ] **Step 1: Write the failing test** `tests/connectors.rs`
+- [x] **Step 1: Write the failing test** `tests/connectors.rs`
   - `openai_compat_posts_chat_completion_to_local_server`: bind a `TcpListener` on 127.0.0.1, answer a canned JSON, assert request path `/v1/chat/completions`, the body has roles `system` (contract) and `user` (context JSON), and the parsed candidates equal the canned value.
   - `connector_error_on_non_json_reply`: returns `ConnectorError::Malformed`, never panics.
   - `memory_secrets_roundtrip_and_delete`.
   - `destination_names_host`: `OpenAiCompat{ base_url: "http://127.0.0.1:11434" }.destination() == "127.0.0.1:11434"`.
   - `request_serialization_has_no_key`: `serde_json::to_string(&request)` does not contain the key string.
-- [ ] **Step 2: Run** `cd crates/assist && cargo test` expect: crate does not compile (missing).
-- [ ] **Step 3: Implement** the traits and the two connectors with blocking `reqwest` (rustls); `OsKeyring` uses the `keyring` crate service `"sashimi-assist"`. The provider request is stateless: every call carries the full approved context, so no provider session can retain material outside the displayed scope (Spec "starts a fresh provider session").
-- [ ] **Step 4: Run** `cd crates/assist && cargo test` passes.
-- [ ] **Step 5: Commit** `git add crates/assist` message `feat(assist): provider-neutral connectors and os credential storage`
+- [x] **Step 2: Run** `cd crates/assist && cargo test` expect: crate does not compile (missing).
+- [x] **Step 3: Implement** the traits and the two connectors with blocking `reqwest` (rustls); `OsKeyring` uses the `keyring` crate service `"sashimi-assist"`. The provider request is stateless: every call carries the full approved context, so no provider session can retain material outside the displayed scope (Spec "starts a fresh provider session").
+- [x] **Step 4: Run** `cd crates/assist && cargo test` passes.
+- [x] **Step 5: Commit** `git add crates/assist` message `feat(assist): provider-neutral connectors and os credential storage`
 
 ### Task 13: Tauri commands and TypeScript connector client
 **Files:** Modify `app/src-tauri/Cargo.toml` (`sashimi-assist` path dependency), `app/src-tauri/src/lib.rs`; Create `app/src/ai/connector.ts`, `app/src/ai/connector.test.ts`
@@ -332,15 +334,15 @@ export async function send(c: ConnectorConfig, r: ComposedRequest): Promise<{ ca
 export async function setSecret(id: string, secret: string): Promise<void>;
 ```
 Rust commands: `assist_send(config, request) -> Result<ProviderResponse, String>`, `assist_secret_set(account, secret)`, `assist_secret_has(account) -> bool`, `assist_secret_delete(account)`; keys are never returned to the webview.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `toProviderRequest omits unapproved context and excluded notes`: `NoteBlock.included false` is absent; `Extra.approved false` is absent.
   - `destination reports host and locality`: `baseUrl "http://localhost:11434"` gives `local true`, host `localhost:11434`.
   - `send rejects when no destination was confirmed`: `send` throws if called without a destination id matching the composed request's `destination`.
   - `provider unavailable leaves editing untouched`: stub `invoke` rejects; `send` rejects with an `Error`; `st.song` is unchanged.
-- [ ] **Step 2: Run** `pnpm --dir app test connector` expect: module missing.
-- [ ] **Step 3: Implement** `connector.ts` (injected `invoke`) and the Rust commands, registered in `run()` next to `library_load`.
-- [ ] **Step 4: Run** `pnpm --dir app test connector` and `cargo build` in `app/src-tauri` pass.
-- [ ] **Step 5: Commit** `git add app/src-tauri app/src/ai/connector.ts app/src/ai/connector.test.ts` message `feat(ai): tauri connector commands and typed client`
+- [x] **Step 2: Run** `pnpm --dir app test connector` expect: module missing.
+- [x] **Step 3: Implement** `connector.ts` (injected `invoke`) and the Rust commands, registered in `run()` next to `library_load`.
+- [x] **Step 4: Run** `pnpm --dir app test connector` and `cargo build` in `app/src-tauri` pass.
+- [x] **Step 5: Commit** `git add app/src-tauri app/src/ai/connector.ts app/src/ai/connector.test.ts` message `feat(ai): tauri connector commands and typed client`
 
 ### Task 14: Request composer view-model and dialog
 **Files:** Create `app/src/ai/composer.ts`, `app/src/ai/composer.test.ts`, `app/src/ai/composer-ui.ts`; Modify `app/src/style.css`
@@ -351,17 +353,17 @@ export interface Summary { lines: string[]; canSend: boolean; blocking: string[]
 export function openComposer(c: Conversation, song: Song, pos: Position, destinations: Destination[]): ComposerState;
 export function summary(s: ComposerState, song: Song): Summary;
 ```
-- [ ] **Step 1: Write the failing test** (Scenarios 1, 2, 6, 9)
+- [x] **Step 1: Write the failing test** (Scenarios 1, 2, 6, 9)
   - `four selected measures with Essential bass preset`: `time "selection"`, all tracks, `canSend` true with an empty instruction.
   - `summary lists destination target tracks range notes profile reused`: all six labels present.
   - `no destination blocks send`: `blocking` contains "destinazione".
   - `new track without time range blocks send`.
   - `unapproved extra context blocks nothing but is not sent`.
   - `follow-up carries track filter but shows scope again`: a second `openComposer` returns the previous `trackFilter` and a freshly computed `scope`.
-- [ ] **Step 2: Run** `pnpm --dir app test composer` expect: module missing.
-- [ ] **Step 3: Implement** the view-model, then `composer-ui.ts` rendering a `<dialog>` with the existing `dialogs.ts` conventions (keyboard-first: Tab order, Enter on **Send**, Escape cancels).
-- [ ] **Step 4: Run** `pnpm --dir app test composer`, `tsc --noEmit`. Playwright script: open the app with `vite`, press the assistant shortcut, assert the dialog's summary shows "Selezione" after `Shift+ArrowRight` x3, press Escape, assert focus returns to `#score-scroll`.
-- [ ] **Step 5: Commit** `git add app/src/ai app/src/style.css` message `feat(ai): request composer with disclosure summary`
+- [x] **Step 2: Run** `pnpm --dir app test composer` expect: module missing.
+- [x] **Step 3: Implement** the view-model, then `composer-ui.ts` rendering a `<dialog>` with the existing `dialogs.ts` conventions (keyboard-first: Tab order, Enter on **Send**, Escape cancels).
+- [x] **Step 4: Run** `pnpm --dir app test composer`, `tsc --noEmit`. Playwright script: open the app with `vite`, press the assistant shortcut, assert the dialog's summary shows "Selezione" after `Shift+ArrowRight` x3, press Escape, assert focus returns to `#score-scroll`.
+- [x] **Step 5: Commit** `git add app/src/ai app/src/style.css` message `feat(ai): request composer with disclosure summary`
 
 ### Task 15: Proposal review, audition and application UI
 **Files:** Create `app/src/ai/review-ui.ts`, `app/src/ai/audition.ts`, `app/src/ai/audition.test.ts`; Modify `app/src/player.ts` only if needed
@@ -370,27 +372,27 @@ export function summary(s: ComposerState, song: Song): Summary;
 export function auditionSource(base: Song, p: Preview | null, picked: string[], which: "original" | "preview"): Song;
 export function openReview(conv: Conversation, preview: Preview): void;
 ```
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `audition original returns the unchanged base`.
   - `audition preview returns resultOf with only picked changes`.
   - `switching back and forth is deterministic`: same input gives deep-equal songs.
-- [ ] **Step 2: Run** `pnpm --dir app test audition` expect: module missing.
-- [ ] **Step 3: Implement** `auditionSource`; `openReview` lists changes with checkboxes (dependencies checked together and shown as one row), buttons **Ascolta originale / anteprima**, **Applica**, **Salva come alternativa** (disabled with reason while Spec 004 is absent), **Rivedi** (revise: opens the composer with `revisionBase`), diagnostics for rejected operations. Audition points a second `Player` at `() => auditionSource(...)`; it never touches `st.song`.
-- [ ] **Step 4: Run** `pnpm --dir app test audition`; Playwright script: load the demo song, inject a fixture candidate through a dev-only `window.__aiFixture`, assert **Applica** is disabled for an out-of-range op and enabled for the bass pair, apply, assert `Ctrl+z` restores the track count.
-- [ ] **Step 5: Commit** `git add app/src/ai` message `feat(ai): proposal review, audition and apply flow`
+- [x] **Step 2: Run** `pnpm --dir app test audition` expect: module missing.
+- [x] **Step 3: Implement** `auditionSource`; `openReview` lists changes with checkboxes (dependencies checked together and shown as one row), buttons **Ascolta originale / anteprima**, **Applica**, **Salva come alternativa** (disabled with reason while Spec 004 is absent), **Rivedi** (revise: opens the composer with `revisionBase`), diagnostics for rejected operations. Audition points a second `Player` at `() => auditionSource(...)`; it never touches `st.song`.
+- [x] **Step 4: Run** `pnpm --dir app test audition`; Playwright script: load the demo song, inject a fixture candidate through a dev-only `window.__aiFixture`, assert **Applica** is disabled for an out-of-range op and enabled for the bass pair, apply, assert `Ctrl+z` restores the track count.
+- [x] **Step 5: Commit** `git add app/src/ai` message `feat(ai): proposal review, audition and apply flow`
 
 ### Task 16: Command registration and offline independence
 **Files:** Create `app/src/ai/index.ts`, `app/src/ai/index.test.ts`; Modify `app/src/commands.ts` (one `add("Assistente", ...)` call), `app/src/main.ts` (one `registerAssistant()` call)
 **Interfaces:** Produces `export function registerAssistant(commands: Command[]): void`; commands `ai` (key `Ctrl+Shift+i`, label "Assistente…"), `aiSettings`, `aiWholeSong` (label "Revisione dell'intero brano…").
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `assistant command is registered with a keyboard shortcut`: `commands.find(c => c.id === "ai").key === "Ctrl+Shift+i"`.
   - `no connector configured disables the command with a reason`: `off()` true and `soon` mentions configuration; ordinary commands (`undo`, `paste`) keep `enabled(...)` unchanged.
   - `removing the module leaves the app complete`: a build with `registerAssistant` omitted passes `commands` without any id starting `ai`.
   - `assistant never initiates a request`: loading and idling the module makes zero `invoke` calls.
-- [ ] **Step 2: Run** `pnpm --dir app test index` expect: module missing.
-- [ ] **Step 3: Implement** `registerAssistant` and the import in `main.ts`; verify `Ctrl+Shift+i` is unused (`grep` found no conflict in `commands.ts`).
-- [ ] **Step 4: Run** `pnpm --dir app test` and `pnpm --dir app exec vite build`.
-- [ ] **Step 5: Commit** `git add app/src/ai/index.ts app/src/ai/index.test.ts app/src/commands.ts app/src/main.ts` message `feat(ai): register assistant command independent of editing`
+- [x] **Step 2: Run** `pnpm --dir app test index` expect: module missing.
+- [x] **Step 3: Implement** `registerAssistant` and the import in `main.ts`; verify `Ctrl+Shift+i` is unused (`grep` found no conflict in `commands.ts`).
+- [x] **Step 4: Run** `pnpm --dir app test` and `pnpm --dir app exec vite build`.
+- [x] **Step 5: Commit** `git add app/src/ai/index.ts app/src/ai/index.test.ts app/src/commands.ts app/src/main.ts` message `feat(ai): register assistant command independent of editing`
 
 ### Task 17: Musical preferences profile and onboarding
 **Files:** Create `app/src/ai/profile.ts`, `app/src/ai/profile.test.ts`, `app/src/ai/profile-ui.ts`
@@ -404,54 +406,54 @@ export function reset(): Profile;
 export function toBlock(p: Profile, include: boolean): ProfileBlock | undefined;
 export interface ImportPort { available(): boolean; fetch(): Promise<Suggestion[]> }
 ```
-- [ ] **Step 1: Write the failing test** (Scenario 6)
+- [x] **Step 1: Write the failing test** (Scenario 6)
   - `only confirmed suggestions join`: 5 suggestions, 2 picked gives 2 artists.
   - `repeat import does not duplicate`.
   - `reset empties genres artists and notes separately stored fields`.
   - `profile excluded per conversation`: `toBlock(p, false)` is `undefined`.
   - `skipping onboarding leaves an empty profile and no network call`.
-- [ ] **Step 2: Run** `pnpm --dir app test profile` expect: module missing.
-- [ ] **Step 3: Implement**; persistence reuses `assist.json` (Task 11) under a `profile` key; the first-launch step is a skippable dialog opened once (flag in `prefs`); settings entry via the `aiSettings` command. `ImportPort` has no implementation in the first cut: **Streaming import** is shown as unavailable until a supported connection exists (Spec: "When a supported connection is available").
-- [ ] **Step 4: Run** `pnpm --dir app test profile`.
-- [ ] **Step 5: Commit** `git add app/src/ai/profile.ts app/src/ai/profile.test.ts app/src/ai/profile-ui.ts` message `feat(ai): optional preferences profile with confirm-only suggestions`
+- [x] **Step 2: Run** `pnpm --dir app test profile` expect: module missing.
+- [x] **Step 3: Implement**; persistence reuses `assist.json` (Task 11) under a `profile` key; the first-launch step is a skippable dialog opened once (flag in `prefs`); settings entry via the `aiSettings` command. `ImportPort` has no implementation in the first cut: **Streaming import** is shown as unavailable until a supported connection exists (Spec: "When a supported connection is available").
+- [x] **Step 4: Run** `pnpm --dir app test profile`.
+- [x] **Step 5: Commit** `git add app/src/ai/profile.ts app/src/ai/profile.test.ts app/src/ai/profile-ui.ts` message `feat(ai): optional preferences profile with confirm-only suggestions`
 
 ### Task 18: Offline artist catalog
 **Files:** Create `scripts/build-artist-index.mjs`, `app/src/ai/catalog.ts`, `app/src/ai/catalog.test.ts`, `app/public/artists.json` (generated)
 **Interfaces:** Produces `export function search(index: ArtistEntry[], q: string, limit?: number): ArtistEntry[]`; `export interface ArtistEntry { name: string; genres: string[] }`; `export interface AffinityPort { related(names: string[]): Promise<string[]> }` (optional, online, off by default).
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   - `search is accent and case insensitive`: "bjork" finds "Björk".
   - `prefix hits rank before substring hits`.
   - `unknown artist is accepted as free text`: `asEntry("Mia Band")` returns `{ name: "Mia Band", genres: [] }`.
   - `affinity absent means no network use`.
-- [ ] **Step 2: Run** `pnpm --dir app test catalog` expect: module missing.
-- [ ] **Step 3: Implement** `search` and the build script from openly licensed metadata (CC0 dump; license text recorded next to the index). Open question: choice of dataset (see report).
-- [ ] **Step 4: Run** `pnpm --dir app test catalog`.
-- [ ] **Step 5: Commit** `git add scripts/build-artist-index.mjs app/src/ai/catalog.ts app/src/ai/catalog.test.ts app/public/artists.json` message `feat(ai): offline artist catalog search`
+- [x] **Step 2: Run** `pnpm --dir app test catalog` expect: module missing.
+- [x] **Step 3: Implement** `search` and the build script from openly licensed metadata (CC0 dump; license text recorded next to the index). Open question: choice of dataset (see report).
+- [x] **Step 4: Run** `pnpm --dir app test catalog`.
+- [x] **Step 5: Commit** `git add scripts/build-artist-index.mjs app/src/ai/catalog.ts app/src/ai/catalog.test.ts app/public/artists.json` message `feat(ai): offline artist catalog search`
 
 ### Task 19: Music folder suggestions
 Spec marks this as included only "if the implementation produces useful suggestions from real-world libraries"; ship behind a setting.
 **Files:** Create `crates/assist/src/folder.rs`, `crates/assist/tests/folder.rs`; Modify `app/src-tauri/src/lib.rs` (`assist_scan_folder`)
 **Interfaces:** Produces `pub fn scan(dir: &Path, limit: usize) -> Vec<TagSuggestion>`; `pub struct TagSuggestion { pub kind: String, pub name: String, pub count: u32 }`.
-- [ ] **Step 1: Write the failing test** `tests/folder.rs`
+- [x] **Step 1: Write the failing test** `tests/folder.rs`
   - `scan_counts_artists_and_genres_from_tags`: fixtures with ID3 and Vorbis tags give artist counts sorted descending.
   - `untagged_and_non_audio_files_are_ignored`.
   - `scan_never_follows_symlinks_out_of_the_folder`.
   - `scan_reads_tags_only`: audio payload bytes are not read beyond tag blocks (file opened with a size cap of the tag region in the test double).
-- [ ] **Step 2: Run** `cd crates/assist && cargo test folder` expect: module missing.
-- [ ] **Step 3: Implement** with `lofty`; results are suggestions only and join the profile through Task 17 `confirm`.
-- [ ] **Step 4: Run** `cd crates/assist && cargo test`.
-- [ ] **Step 5: Commit** `git add crates/assist app/src-tauri/src/lib.rs` message `feat(assist): suggest artists and genres from local audio tags`
+- [x] **Step 2: Run** `cd crates/assist && cargo test folder` expect: module missing.
+- [x] **Step 3: Implement** with `lofty`; results are suggestions only and join the profile through Task 17 `confirm`.
+- [x] **Step 4: Run** `cd crates/assist && cargo test`.
+- [x] **Step 5: Commit** `git add crates/assist app/src-tauri/src/lib.rs` message `feat(assist): suggest artists and genres from local audio tags`
 
 ### Task 20: Whole-song review
 **Evidence (delivered part):** `app/src/state.ts:moveSection`, `app/src/state.ts:arrange`, `app/src/sections.ts:assemble`, commit 327e746. Missing: proposal layer and occurrence preview. Ships only if this review flow lands.
 **Files:** Create `app/src/ai/structure.ts`, `app/src/ai/structure.test.ts`; Modify `app/src/ai/proposal.ts` (the `moveSection` op, Task 6), `app/src/ai/preview.ts`
 **Interfaces:** Consumes `sections`, `Op`. Produces `export function affectedOccurrences(song: Song, op: Extract<Op, { op: "moveSection" }>): { link?: string; name?: string; from: number; to: number }[]`; `export function applyStructure(base: Song, ops: Op[]): Song`.
 - [x] **Step 1 (delivered): section move primitive** `moveSection(i, to)` in `state.ts`.
-- [ ] **Step 2: Write the failing test** (Scenario 7)
+- [x] **Step 2: Write the failing test** (Scenario 7)
   - `move of a linked section lists every occurrence`: `count 2` gives 2 ranges.
   - `applyStructure result equals the editor's moveSection`: deep-equals `assemble` output for the same move.
   - `unsupported structural op is a discussion item not a proposal`: an op outside `{moveSection}` yields a `dependency` diagnostic and stays in `explanation`.
   - `whole song review requests send whole song read scope and an empty edit target for content ops`.
-- [ ] **Step 3: Run** `pnpm --dir app test structure` expect: module missing.
-- [ ] **Step 4: Implement** `affectedOccurrences` and `applyStructure` on top of `sections()` and `assemble`.
-- [ ] **Step 5: Commit** `git add app/src/ai` message `feat(ai): whole-song review with section move proposals`
+- [x] **Step 3: Run** `pnpm --dir app test structure` expect: module missing.
+- [x] **Step 4: Implement** `affectedOccurrences` and `applyStructure` on top of `sections()` and `assemble`.
+- [x] **Step 5: Commit** `git add app/src/ai` message `feat(ai): whole-song review with section move proposals`
