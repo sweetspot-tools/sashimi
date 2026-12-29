@@ -23,7 +23,7 @@ describe("scale ranking", () => {
   });
   it("a single note, empty input and drum-only input are insufficient", () => {
     expect(rankScales([]).status).toBe("insufficient");
-    expect(rankScales([ev(60)]).status).toBe("insufficient");
+    expect(rankScales([ev(60, 0)]).status).toBe("insufficient");
     const s = emptySong();
     s.tracks = [newTrack("drums", "Batteria", 8, "#000")];
     s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 36 }] }, { d: 4, notes: [{ s: 0, f: 38 }] }, { d: 4, notes: [{ s: 0, f: 42 }] }, { d: 4, notes: [{ s: 0, f: 46 }] }]];
