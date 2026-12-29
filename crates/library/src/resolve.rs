@@ -69,6 +69,12 @@ impl Catalog {
     }
 
     pub fn apply_probe_at(&mut self, path: &Path, root: Option<RootId>, p: Probe, now: i64) -> Result<Applied, CatalogError> {
+        self.apply_probe_checked(path, root, p, now, None)
+    }
+
+    /// `siblings` reads another mapped file of the same identity that changed since it was indexed. A changed file is evidence that the
+    /// identity left it only when it now declares a different one; without a probe, or when it cannot be read, it is still a copy.
+    pub fn apply_probe_checked(&mut self, path: &Path, root: Option<RootId>, p: Probe, now: i64, siblings: Option<&dyn crate::probe::DocumentProbe>) -> Result<Applied, CatalogError> {
         let (mtime, size) = stat(path).map_err(sql)?;
         let mut fresh = PathMapping { path: path.to_path_buf(), role: CopyRole::Unclassified, revision: p.revision.clone(), modified: p.modified_state, declared: None, root, mtime, size, probe_fingerprint: p.content.clone(), missing: false };
 
@@ -121,7 +127,10 @@ impl Catalog {
                     gone_role.get_or_insert(m.role);
                     gone.insert(m.path.clone());
                 }
-                Holds::Other => m.missing = true,
+                Holds::Other => match siblings.map(|s| s.probe(&m.path)) {
+                    Some(Ok(q)) if q.key != p.key => m.missing = true,
+                    _ => another_copy_holds = true,
+                },
             }
         }
         y.paths.retain(|m| m.path != path);

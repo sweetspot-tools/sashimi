@@ -235,7 +235,7 @@ impl Catalog {
         if project.occurrences.iter().any(|o| o.remote.as_ref().is_some_and(|r| !known.contains(&r.remote))) {
             return Err(RemoteAddError::Rejected("un brano rimanda a un repository che non hai autorizzato".into()));
         }
-        if crate::manifest::load_project(self.dir(), &project.id).is_ok() || self.conn.query_row("SELECT 1 FROM project_remotes WHERE project = ?1", [&project.id.0], |_| Ok(())).optional().map_err(CatalogError::from)?.is_some() {
+        if crate::manifest::project_exists(self.dir(), &project.id) || self.conn.query_row("SELECT 1 FROM project_remotes WHERE project = ?1", [&project.id.0], |_| Ok(())).optional().map_err(CatalogError::from)?.is_some() {
             return Err(RemoteAddError::AlreadyAdded(project.id.clone()));
         }
         let by_composition: HashMap<&CompositionId, &IndexedMeta> = members.iter().map(|m| (&m.composition, &m.meta)).collect();

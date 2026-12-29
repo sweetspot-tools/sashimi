@@ -193,6 +193,16 @@ fn save(data: &Path, p: &Project, stop: Option<Stop>) -> Result<(), ManifestErro
     Ok(())
 }
 
+/// Is there a folder for this project, readable or not? Spelling differences only in case count as the same folder, because on some
+/// file systems they are. A project this version cannot read is still somebody's work.
+pub fn project_exists(data: &Path, id: &ProjectId) -> bool {
+    if project_dir(data, id).exists() {
+        return true;
+    }
+    let want = id.0.to_ascii_lowercase();
+    fs::read_dir(data.join("projects")).map(|rd| rd.filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().to_ascii_lowercase() == want)).unwrap_or(false)
+}
+
 pub fn load_project(data: &Path, id: &ProjectId) -> Result<Project, ManifestError> {
     let file = project_dir(data, id).join(FILE);
     let f = match fs::File::open(&file) {

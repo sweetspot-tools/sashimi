@@ -19,6 +19,10 @@ fn dir(name: &str) -> PathBuf {
 fn song(path: &Path, id: &str, rev: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, format!(r#"{{"id":"{id}","rev":"{rev}","title":"Song {id}"}}"#)).unwrap();
+    // file systems stamp times coarsely: two files written together can share a time, and a scan trusts time and size
+    static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 + TICK.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
+    fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
 }
 struct Counting(Cell<u32>);
 impl DocumentProbe for Counting {
@@ -373,4 +377,45 @@ fn a_file_added_by_hand_that_leaves_is_noticed_without_any_folder_scan() {
     assert_eq!(item.availability, Availability::Unavailable);
     assert_eq!(item.meta.title, "Song a");
     assert_eq!(cat.item(stays).unwrap().unwrap().availability, Availability::Local);
+}
+
+#[test]
+fn a_copy_of_a_song_that_was_edited_since_indexing_is_a_duplicate_not_a_replacement() {
+    let base = dir("edited-original");
+    let (lib, backup) = (base.join("lib"), base.join("backup"));
+    let mut cat = Catalog::open(&base.join("catalog")).unwrap();
+    song(&lib.join("a.score"), "a", "r1");
+    let r1 = cat.authorize_root(&lib).unwrap();
+    run(&mut cat, r1);
+    let mut item = by_title(&cat, "Song a");
+    let id = item.id;
+    item.paths[0].role = CopyRole::Primary;
+    cat.upsert_item(item).unwrap();
+    // the user copies the file, then keeps editing the original: the catalog was never told about the save
+    fs::create_dir_all(&backup).unwrap();
+    fs::copy(lib.join("a.score"), backup.join("a-copy.score")).unwrap();
+    fs::write(lib.join("a.score"), r#"{"id":"a","rev":"r2","title":"Song a","edited":true}"#).unwrap();
+    let r2 = cat.authorize_root(&backup).unwrap();
+    let report = run(&mut cat, r2);
+    assert_eq!((report.duplicates, report.repaired), (1, 0));
+    let item = cat.item(id).unwrap().unwrap();
+    assert_eq!(live(&item).len(), 2, "both files are still mapped");
+    assert!(item.paths.iter().any(|m| m.path == lib.join("a.score") && m.role == CopyRole::Primary && !m.missing), "the primary stays where it was");
+    assert_eq!(cat.duplicates().unwrap().len(), 1, "the new copy waits for the user to classify it");
+    assert_eq!(cat.writable_primary(&sashimi_library::identity::CompositionId("a".into())), Ok(Some(lib.join("a.score"))));
+}
+
+#[test]
+fn a_file_that_now_holds_another_identity_still_stops_being_a_copy() {
+    // the same rule that keeps a swap correct: only a changed file that declares something else has left the identity
+    let (mut cat, lib) = setup("changed-identity");
+    song(&lib.join("a.score"), "a", "r1");
+    let root = cat.authorize_root(&lib).unwrap();
+    run(&mut cat, root);
+    let id = by_title(&cat, "Song a").id;
+    song(&lib.join("a.score"), "z", "r1");
+    song(&lib.join("elsewhere.score"), "a", "r1");
+    run(&mut cat, root);
+    let item = cat.item(id).unwrap().unwrap();
+    assert_eq!(live(&item), vec![lib.join("elsewhere.score")]);
 }

@@ -594,10 +594,11 @@ fn external_documents_are_matched_by_content() {
     let lib = dir("external-lib");
     let pl = plan(&bytes, &cat, &[]).unwrap();
     assert_eq!(decisions(&pl), vec![(cid.0.clone(), CompositionDecision::Add)]);
-    apply_import(&mut cat, pl, None, &lib, &ByContent).unwrap();
+    let first = apply_import(&mut cat, pl, None, &lib, &ByContent).unwrap().project;
     assert!(cat.item_by_key(&ItemKey::External(fp.clone())).unwrap().is_some());
     // the same content already here is the same document
-    let pl = plan(&bytes, &cat, &[]).unwrap();
+    let here = vec![load_project(cat.dir(), &first).unwrap()];
+    let pl = plan(&bytes, &cat, &here).unwrap();
     assert_eq!(decisions(&pl), vec![(cid.0.clone(), CompositionDecision::SameAsLocal)]);
     let _: Option<Fingerprint> = None;
 }
@@ -871,4 +872,30 @@ fn remote_only_items_come_from_remote_references_with_their_titles() {
     let titled_item = cat.item_by_key(&ItemKey::Native(CompositionId("titled".into()))).unwrap().unwrap();
     assert_eq!(titled_item.meta.title, "A fine title");
     assert!(cat.item_by_key(&ItemKey::External(fingerprint(b"ext"))).unwrap().is_none(), "an external document is never made up as remote-only");
+}
+
+#[test]
+fn a_project_this_version_cannot_read_is_never_replaced_by_an_import() {
+    let cat = catalog("unreadable-existing");
+    let bytes = package_of(&gig(), ExportKind::Complete);
+    // a newer schema: the folder exists, the manifest cannot be read, the importer must not treat the id as free
+    let folder = cat.dir().join("projects").join("gig-1");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("manifest.json"), br#"{"schema":2}"#).unwrap();
+    assert!(matches!(plan(&bytes, &cat, &[]), Err(ImportError::ExistingProjectUnreadable(_))));
+    assert_eq!(fs::read(folder.join("manifest.json")).unwrap(), br#"{"schema":2}"#);
+    // on a file system that ignores case the same folder answers to another spelling
+    let cat2 = catalog("case-existing");
+    fs::create_dir_all(cat2.dir().join("projects").join("GIG-1")).unwrap();
+    assert!(matches!(plan(&bytes, &cat2, &[]), Err(ImportError::ExistingProjectUnreadable(_))));
+}
+
+#[test]
+fn identifiers_that_name_special_files_on_some_systems_are_refused() {
+    for bad in ["con", "NUL", "com1", "LPT9", "gig.", "..", ".hidden", "a/b", ""] {
+        assert!(ProjectId::parse(bad).is_err(), "{bad:?}");
+    }
+    for good in ["gig-1", "com", "com10", "console", "a.b"] {
+        assert!(ProjectId::parse(good).is_ok(), "{good:?}");
+    }
 }

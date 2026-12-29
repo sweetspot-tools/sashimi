@@ -13,7 +13,8 @@ const ID_MAX: usize = 64;
 
 /// An identifier that ends up in a path or is looked up by text: short, plain, and unable to leave a folder.
 pub(crate) fn safe_id(s: &str) -> Result<(), String> {
-    let ok = !s.is_empty() && s.len() <= ID_MAX && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    let reserved = ["con", "prn", "aux", "nul"].contains(&s.to_ascii_lowercase().as_str()) || (s.len() == 4 && matches!(&s.to_ascii_lowercase()[..3], "com" | "lpt") && s.as_bytes()[3].is_ascii_digit());
+    let ok = !s.is_empty() && s.len() <= ID_MAX && !s.starts_with('.') && !s.ends_with('.') && !reserved && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
     if ok { Ok(()) } else { Err(format!("identificatore non valido: {s:?}")) }
 }
 

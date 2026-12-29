@@ -5,7 +5,7 @@
 
 use crate::catalog::{Availability, Catalog, Item};
 use crate::identity::{CompositionId, Fingerprint, ItemKey, RevisionId, fingerprint};
-use crate::manifest::{MAX_MANIFEST_BYTES, load_project, parse_manifest, save_project, to_manifest, validate};
+use crate::manifest::{MAX_MANIFEST_BYTES, load_project, parse_manifest, project_exists, save_project, to_manifest, validate};
 use crate::materialize::{clean_name, free_name};
 use crate::probe::{DocumentProbe, IndexedMeta, ModifiedState};
 use crate::project::{NamedVersionId, OccurrenceId, Pin, Project, ProjectId};
@@ -234,6 +234,8 @@ pub enum ImportError {
     ChoiceNotApplicable,
     /// The project on disk is no longer what the plan was made against.
     Stale,
+    /// A project with this identity is already stored and this version cannot read it. Nothing replaces it.
+    ExistingProjectUnreadable(String),
     Frozen,
     NamedVersionConflict(Vec<NamedVersionId>),
     BadDestination,
@@ -253,6 +255,7 @@ impl std::fmt::Display for ImportError {
             ImportError::ChoiceRequired => write!(f, "Esiste già un progetto con questa identità: scegli se aggiornarlo, riconciliarlo o importarlo come nuovo."),
             ImportError::ChoiceNotApplicable => write!(f, "Questa scelta non si applica a un progetto nuovo."),
             ImportError::Stale => write!(f, "Il progetto è cambiato dopo l'anteprima: ripeti l'importazione."),
+            ImportError::ExistingProjectUnreadable(id) => write!(f, "Esiste già un progetto {id} che questa versione non sa leggere: non lo sostituisco."),
             ImportError::Frozen => write!(f, "Il progetto è bloccato: non viene modificato."),
             ImportError::NamedVersionConflict(_) => write!(f, "Due versioni con nome hanno lo stesso identificativo ma contenuto diverso."),
             ImportError::BadDestination => write!(f, "La cartella di destinazione deve essere un percorso assoluto."),
@@ -576,6 +579,9 @@ pub fn plan_import(read: impl Read + Seek, cat: &Catalog, existing: &[Project], 
     let authorized: BTreeSet<String> = cat.remotes().map_err(|e| ImportError::Catalog(e.to_string()))?.into_iter().filter(|r| r.authorized).map(|r| r.id).collect();
     let unknown_remotes: Vec<String> = manifest.occurrences.iter().filter_map(|o| o.remote.as_ref()).map(|r| r.remote.clone()).filter(|r| !authorized.contains(r)).collect::<BTreeSet<_>>().into_iter().collect();
     let matched = existing.iter().find(|p| p.id == manifest.id);
+    if matched.is_none() && project_exists(cat.dir(), &manifest.id) {
+        return Err(ImportError::ExistingProjectUnreadable(manifest.id.0.clone()));
+    }
     let project = match matched {
         None => ProjectMatch::New,
         Some(local) => ProjectMatch::SameIdentity { differences: differences(local, &manifest) },
@@ -601,7 +607,7 @@ fn resolve_project(cat: &Catalog, plan: &ImportPlan, choice: Option<ProjectChoic
         (ProjectMatch::New, Some(_)) => Err(ImportError::ChoiceNotApplicable),
         (ProjectMatch::SameIdentity { .. }, None) => Err(ImportError::ChoiceRequired),
         (ProjectMatch::New, None) => {
-            if load_project(cat.dir(), &package.id).is_ok() {
+            if project_exists(cat.dir(), &package.id) {
                 return Err(ImportError::Stale);
             }
             let mut p = package.clone();
@@ -612,7 +618,7 @@ fn resolve_project(cat: &Catalog, plan: &ImportPlan, choice: Option<ProjectChoic
         (ProjectMatch::SameIdentity { .. }, Some(ProjectChoice::ImportAsNew)) => {
             let mut p = package.clone();
             p.id = ProjectId::new();
-            while load_project(cat.dir(), &p.id).is_ok() {
+            while project_exists(cat.dir(), &p.id) {
                 p.id = ProjectId::new();
             }
             p.name = unique_name(&p.name, &plan.taken_names);

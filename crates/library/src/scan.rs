@@ -396,7 +396,7 @@ fn ingest(cat: &mut Catalog, root: RootId, path: &Path, probe: &dyn DocumentProb
             return Ok(());
         }
     };
-    match cat.apply_probe_at(path, Some(root), p, env.now)? {
+    match cat.apply_probe_checked(path, Some(root), p, env.now, Some(probe))? {
         Applied::New(_) => report.added += 1,
         Applied::Unchanged(_) => report.updated += 1,
         Applied::Moved { .. } => report.moved += 1,
