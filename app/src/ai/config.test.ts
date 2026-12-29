@@ -69,3 +69,18 @@ describe("assistant configuration", () => {
     expect(parseConfig(JSON.stringify({ version: 1, connectors: [], presets: [], folderSuggestions: "yes" })).folderSuggestions).toBe(false);
   });
 });
+
+describe("a key belongs to where it was given", () => {
+  const a: ConnectorConfig = { id: "main", kind: "anthropic", label: "A", model: "m" };
+  const local: ConnectorConfig = { id: "main", kind: "local", label: "L", baseUrl: "https://proxy.example/v1", model: "m" };
+  it("the same destination keeps its key, another one does not", async () => {
+    const { keepsKey } = await import("./config");
+    expect(keepsKey(a, { ...a, label: "Altro nome", model: "n" })).toBe(true);
+    expect(keepsKey(a, local)).toBe(false);
+    expect(keepsKey(local, { ...local, baseUrl: "https://proxy.example/v2" })).toBe(true);
+    expect(keepsKey(local, { ...local, baseUrl: "https://other.example/v1" })).toBe(false);
+    expect(keepsKey(local, { ...local, baseUrl: "http://proxy.example/v1" })).toBe(false);
+    expect(keepsKey(local, { ...local, baseUrl: "https://proxy.example:8443/v1" })).toBe(false);
+    expect(keepsKey(undefined, a)).toBe(true);
+  });
+});

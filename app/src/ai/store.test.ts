@@ -169,3 +169,27 @@ describe("reading and writing", () => {
     expect(parseStore("")).toEqual(emptyStore());
   });
 });
+
+describe("one place for each unsaved song, and a bounded history", () => {
+  it("unsaved songs have their own session key", async () => {
+    const { sessionKey } = await import("./store");
+    expect(sessionKey(null, "t1")).not.toBe(sessionKey(null, "t2"));
+    expect(sessionKey({ kind: "native", id: "x" }, "t1")).toBe(sessionKey({ kind: "native", id: "x" }, "t2"));
+  });
+  it("only the latest previews are kept, and nothing points at one that was dropped", async () => {
+    const { MAX_PREVIEWS } = await import("./store");
+    const c = newConversation(emptySong());
+    const mk = (i: number, revises?: string) => ({ id: `p${i}`, name: `P${i}`, base: emptySong(), refs: {}, candidate: { name: "x", ops: [] }, changes: [], ...(revises ? { revises } : {}) });
+    c.previews = Array.from({ length: MAX_PREVIEWS + 3 }, (_, i) => mk(i, i === MAX_PREVIEWS ? "p0" : undefined));
+    c.messages = [{ role: "assistant", text: "a", preview: "p0" }, { role: "assistant", text: "b", preview: `p${MAX_PREVIEWS + 2}` }] as never;
+    c.auditioning = "p1";
+    const s = sanitize(c);
+    expect(s.previews).toHaveLength(MAX_PREVIEWS);
+    expect(s.previews[0].id).toBe("p3");
+    expect(s.previews.find(p => p.id === `p${MAX_PREVIEWS}`)!.revises).toBeUndefined();
+    expect(s.messages[0].preview).toBeUndefined();
+    expect(s.messages[1].preview).toBe(`p${MAX_PREVIEWS + 2}`);
+    expect(s.auditioning).toBeNull();
+    expect(c.previews).toHaveLength(MAX_PREVIEWS + 3);
+  });
+});

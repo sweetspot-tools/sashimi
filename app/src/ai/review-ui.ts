@@ -97,6 +97,8 @@ export function openReview(conv: Conversation, preview: Preview, env: Partial<Re
     if (t.hasAttribute("data-apply")) {
       const out = apply(preview, picked, e.port, { expansions: expandAsked });
       if (out.applied) { d.close(); e.onApplied?.(); return; }
+      // l'editor può aver aperto una sua richiesta di conferma proprio in questa finestra (esperimento da estendere): non la si ridisegna
+      if (!d.querySelector("[data-apply]")) { stop(); d.removeEventListener("click", onClick); d.removeEventListener("change", onChange); return; }
       expandAsked = out.reason === "expansion";
       said = out.reason === "expansion" ? "Le occorrenze collegate cambiano insieme: premi Conferma e applica per continuare" : out.reason === "conflict" ? "Il brano è cambiato: guarda i conflitti" : out.message ?? "La modifica non è stata applicata";
       render("[data-apply]");

@@ -457,6 +457,7 @@ export function confirmChord(c: Chord, at: { bar: number; beat: number; track?: 
  */
 export function editReported(label: string, fn: (song: Song) => void): { ok: boolean; why?: string } {
   rejected = null;
+  if (isReadOnly(st.mode)) return { ok: false, why: t("perf.readOnly") }; // `edit` si ferma qui senza dire di no
   edit(label, () => fn(st.song));
   return rejected ? { ok: false, why: rejected } : { ok: true };
 }

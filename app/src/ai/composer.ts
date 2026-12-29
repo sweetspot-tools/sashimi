@@ -152,3 +152,18 @@ export function compose(s: ComposerState, song: Song, presets: Preset[], profile
   const preset = s.preset ? presets.find(p => p.name === s.preset) : undefined;
   return composeRequest({ song, mode: s.mode, preset, instruction: s.instruction, scope: s.scope, target: s.target, notes: s.notes, extra: s.extra, profile: s.includeProfile ? profile : undefined, reused: s.reused });
 }
+
+/** Il testo di una nota come si mostra prima dell'invio: su una riga, tagliato se lungo. Ciò che parte si deve poter leggere. */
+export function noteShown(n: NoteBlock): string {
+  const one = n.text.replace(/\s+/g, " ").trim();
+  return one.length > 200 ? `${one.slice(0, 200)}…` : one;
+}
+
+/** Nella revisione le tracce che la versione rivista ha aggiunto fanno parte dell'ambito: il modello deve vederle e poterle riscrivere. */
+export function includeFrom(s: ComposerState, first: number, count: number): ComposerState {
+  if (s.mode === "wholeSong") return s;
+  const n = clone(s), add = (xs: number[]) => { for (let i = first; i < first + count; i++) if (!xs.includes(i)) xs.push(i); xs.sort((a, b) => a - b); };
+  add(n.scope.tracks); add(n.target.tracks);
+  n.trackCount = Math.max(n.trackCount, first + count);
+  return n;
+}

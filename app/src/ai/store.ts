@@ -13,6 +13,11 @@ export interface Store {
 
 const KEY = "sashimi.assist";
 export const MAX_CONVERSATIONS = 50;
+/** Ogni anteprima porta con sé una copia del brano: se ne tengono le ultime. */
+export const MAX_PREVIEWS = 20;
+
+/** La chiave della conversazione in corso: un brano senza file è identificato dalla sua scheda, non da un nome che hanno tutti. */
+export const sessionKey = (id: Identity | null, tab: string): string => (id ? JSON.stringify(id) : `scheda:${tab}`);
 export const emptyStore = (): Store => ({ version: 1, native: {}, external: [] });
 
 /** L'identità con cui un brano aperto si ritrova: nativa se il file ne ha una (Spec 003), altrimenti nome, formato e impronta del contenuto letto. Un brano mai salvato non ne ha. */
@@ -75,6 +80,13 @@ export const redact = (s: string): string => SECRETS.reduce((t, re) => t.replace
 /** Una copia della conversazione senza nulla che somigli a una credenziale nei testi che l'utente o il provider hanno scritto. Il brano di base non si tocca. */
 export function sanitize(c: Conversation): Conversation {
   const o = structuredClone(c);
+  if (o.previews.length > MAX_PREVIEWS) {
+    o.previews = o.previews.slice(-MAX_PREVIEWS);
+    const left = new Set(o.previews.map(p => p.id));
+    for (const p of o.previews) if (p.revises && !left.has(p.revises)) delete p.revises;
+    for (const m of o.messages) if (m.preview && !left.has(m.preview)) delete m.preview;
+    if (o.auditioning && !left.has(o.auditioning)) o.auditioning = null;
+  }
   for (const m of o.messages) {
     m.text = redact(m.text);
     if (m.request) { m.request.instruction = redact(m.request.instruction); m.request.destination = redact(m.request.destination); }

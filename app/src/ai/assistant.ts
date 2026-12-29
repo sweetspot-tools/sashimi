@@ -4,7 +4,7 @@ import { ensureIds, Song } from "../model";
 import { sectionAt, st } from "../state";
 import { configured, loadConfig } from "./config";
 import { ConnectorConfig, destinationOf } from "./connector";
-import { ComposerState, openComposer, requestNewTrack } from "./composer";
+import { ComposerState, includeFrom, openComposer, requestNewTrack } from "./composer";
 import { showComposer } from "./composer-ui";
 import { Conversation, newConversation } from "./conversation";
 import { experimentsPort } from "./experiments-port";
@@ -15,7 +15,8 @@ import { Position } from "./scope";
 import { loadProfile, toBlock } from "./profile";
 import { openReview } from "./review-ui";
 import { openAssistSettings } from "./settings-ui";
-import { Identity, associate, changeStore, identityOf, loadStore, remember } from "./store";
+import { Identity, associate, changeStore, identityOf, loadStore, remember, sessionKey } from "./store";
+import { tabs as docTabs } from "../docs";
 
 let session: { key: string; id: Identity | null; conv: Conversation } | null = null;
 
@@ -27,7 +28,7 @@ const position = (): Position => {
 /** La conversazione di questo brano: quella ricordata sul dispositivo se c'è, altrimenti una nuova. Un'associazione dubbia si chiede. */
 async function conversationFor(song: Song): Promise<Conversation> {
   const id = identityOf(st.file ? { name: st.file.name, format: st.file.format, source: st.file.source as never } : null);
-  const key = JSON.stringify(id);
+  const key = sessionKey(id, docTabs().active);
   if (session?.key === key) return session.conv;
   let conv = newConversation(song);
   if (id) {
@@ -66,7 +67,8 @@ export async function openAssistant(opts: OpenOptions = {}): Promise<void> {
   const conv = await conversationFor(st.song), destinations = cfg.connectors.map(destinationOf), pos = position();
   const revising = opts.reviseOf ? conv.previews.find(p => p.id === opts.reviseOf) : undefined;
   const seen: Song = revising ? auditionSource(st.song, revising, revising.changes.map(c => c.id), "preview") : st.song;
-  const initial = openComposer(conv, seen, pos, destinations, { mode: opts.mode, hasProfile: !!profile && !!toBlock(profile, true) });
+  const opened = openComposer(conv, seen, pos, destinations, { mode: opts.mode, hasProfile: !!profile && !!toBlock(profile, true) });
+  const initial = revising ? includeFrom(opened, st.song.tracks.length, seen.tracks.length - st.song.tracks.length) : opened; // le tracce aggiunte dalla versione rivista si vedono e si riscrivono
   const chosen: ComposerState | null = await showComposer(initial, { song: seen, pos, presets: cfg.presets, destinations });
   if (!chosen) return;
   const connector: ConnectorConfig | undefined = cfg.connectors.find(c => c.id === chosen.destination?.id);

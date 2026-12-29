@@ -1,6 +1,6 @@
 // Connessioni e preset dell'assistente. La chiave si scrive qui e va dritta nell'archivio sicuro del sistema: non entra in nessun dato salvato.
 import { dialogHost, h } from "../dialogs";
-import { AssistConfig, loadConfig, removeConnector, removePreset, saveConfig, setFolderSuggestions, upsertConnector, upsertPreset } from "./config";
+import { AssistConfig, keepsKey, loadConfig, removeConnector, removePreset, saveConfig, setFolderSuggestions, upsertConnector, upsertPreset } from "./config";
 import { deleteSecret, hasSecret, setSecret } from "./connector";
 import { MODE_LABEL, STANDARD } from "./modes";
 
@@ -46,11 +46,12 @@ export async function openAssistSettings(onDone?: () => void): Promise<void> {
     if (!t) return;
     if (t.hasAttribute("data-close")) return d.close();
     if (t.hasAttribute("data-profile")) { d.close(); return void import("./profile-ui").then(m => m.openProfile()); }
-    if (t.dataset.rmConn) return void guard(async () => { const id = t.dataset.rmConn!; cfg = removeConnector(cfg, id); saveConfig(cfg); await deleteSecret(id).catch(() => {}); });
+    if (t.dataset.rmConn) return void guard(async () => { const id = t.dataset.rmConn!; /* se la chiave non si cancella, la connessione resta e il guasto si dice */ await deleteSecret(id); cfg = removeConnector(cfg, id); saveConfig(cfg); });
     if (t.dataset.rmPreset) return void guard(() => { cfg = removePreset(cfg, t.dataset.rmPreset!); saveConfig(cfg); });
     if (t.hasAttribute("data-add-conn")) return void guard(async () => {
       const kind = val("ai-c-kind") as "local" | "anthropic", id = val("ai-c-id").trim(), key = val("ai-c-key");
       const next = upsertConnector(cfg, { id, kind, label: val("ai-c-label"), ...(kind === "local" ? { baseUrl: val("ai-c-url") } : {}), model: val("ai-c-model") });
+      if (!keepsKey(cfg.connectors.find(x => x.id === id), next.connectors.find(x => x.id === id)!)) await deleteSecret(id); // la chiave di un altro destinatario non segue il nome
       if (key) await setSecret(id, key);
       cfg = next; saveConfig(cfg);
       const k = d.querySelector<HTMLInputElement>("#ai-c-key"); if (k) k.value = "";

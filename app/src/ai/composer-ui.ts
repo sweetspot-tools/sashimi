@@ -2,7 +2,7 @@
 // Tab scorre i controlli, Ctrl+Invio o Invio su Invia manda, Esc annulla e il fuoco torna alla partitura.
 import { Song } from "../model";
 import { dialogHost, h } from "../dialogs";
-import { ComposerState, TIME_LABEL, chooseDestination, removeNewTrack, requestNewTrack, setMode, setPreset, setTime, summary, toggleExtra, toggleNote, toggleProfile, toggleTrack } from "./composer";
+import { ComposerState, TIME_LABEL, chooseDestination, removeNewTrack, requestNewTrack, setMode, setPreset, setTime, summary, toggleExtra, toggleNote, toggleProfile, toggleTrack, noteShown } from "./composer";
 import { Destination } from "./connector";
 import { MODE_LABEL, Mode, Preset } from "./modes";
 import { Position, TimeChoice } from "./scope";
@@ -36,7 +36,7 @@ function body(s: ComposerState, env: ComposerEnv): string {
     <label>Alla battuta<input id="ai-nt-to" type="number" min="1" max="${env.song.bars.length}" value="${nt.range.to < nt.range.from ? "" : nt.range.to + 1}"></label>
   </div>` : ""}
   <fieldset><legend>Cosa viene inviato oltre alle battute</legend>
-    ${s.notes.map(n => `<label class="check"><input type="checkbox" data-note="${n.source}"${n.included ? " checked" : ""}> ${h(n.label)}</label>`).join("")}
+    ${s.notes.map(n => `<label class="check"><input type="checkbox" data-note="${n.source}"${n.included ? " checked" : ""}> ${h(n.label)}${n.text ? ` <span class="note" title="${h(n.text)}">${h(noteShown(n))}</span>` : ""}</label>`).join("")}
     <label class="check"><input type="checkbox" id="ai-profile"${s.includeProfile ? " checked" : ""}> Profilo musicale</label>
     ${s.extra.map(e => `<label class="check"><input type="checkbox" data-extra="${h(e.id)}"${e.approved ? " checked" : ""}> ${h(e.label)}</label>`).join("")}
   </fieldset>

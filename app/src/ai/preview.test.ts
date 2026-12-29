@@ -43,7 +43,7 @@ describe("preview changes", () => {
     const p = buildPreview(song(), c, refs, "x");
     expect(p.changes).toHaveLength(2);
     expect(p.changes[0].ops).toEqual([0, 1]);
-    expect(p.changes[0].label).toBe("Note su «Chitarra», battute 3-4, 6");
+    expect(p.changes[0].label).toBe("Note su «Chitarra», battute 3-4, 6 (sostituisce: seconda voce)");
     expect(p.changes[1].label).toBe("Svuota «Chitarra», battute 7");
   });
   it("every change is picked by a distinct id", () => {
@@ -173,5 +173,26 @@ describe("preview names", () => {
     expect(a.id).not.toBe(b.id);
     expect(b.revises).toBe(a.id);
     expect("revises" in a).toBe(false);
+  });
+});
+
+describe("what a rewrite takes away", () => {
+  const rich = () => {
+    const b = song();
+    b.tracks[0].bars[2] = [[{ d: 4, notes: [{ s: 0, f: 3 }], dyn: "mf", fermata: true }], [{ d: 4, notes: [{ s: 1, f: 2 }] }]];
+    return b;
+  };
+  const cand = (from: number, to: number) => ({ name: "x", ops: [{ op: "setBars" as const, track: "T1", from, to, bars: Array.from({ length: to - from + 1 }, () => [q(64), q(64), q(64), q(64)]) }] });
+  it("the label says which expression and which voice the rewrite replaces", () => {
+    const p = buildPreview(rich(), cand(2, 3), { T1: 0 }, "x");
+    expect(p.changes[0].label).toBe("Note su «Chitarra», battute 3-4 (sostituisce: dinamica, fermata, seconda voce)");
+  });
+  it("a rewrite of plain bars says nothing extra", () => {
+    const p = buildPreview(rich(), cand(5, 5), { T1: 0 }, "x");
+    expect(p.changes[0].label).toBe("Note su «Chitarra», battute 6");
+  });
+  it("a clear is not a rewrite: it already says it empties the bars", () => {
+    const p = buildPreview(rich(), { name: "x", ops: [{ op: "clearBars", track: "T1", from: 2, to: 2 }] }, { T1: 0 }, "x");
+    expect(p.changes[0].label).toBe("Svuota «Chitarra», battute 3");
   });
 });

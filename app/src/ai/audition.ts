@@ -28,6 +28,7 @@ export function togglePick(p: Preview, picked: string[], id: string): string[] {
 export function conflictText(c: Conflict, trackNames: string[], refs: Record<string, number>): string {
   const name = refs[c.track] !== undefined ? (trackNames[refs[c.track]] ?? c.track) : "traccia nuova";
   switch (c.kind) {
+    case "linked": return `${name}, battuta ${c.bar + 1}: le occorrenze collegate hanno proposte diverse`;
     case "structure": return "Le sezioni del brano sono cambiate dopo la proposta";
     case "track-missing": return `${name}: la traccia non c'è più`;
     case "removed": return `${name}, battuta ${c.bar + 1}: non c'è più`;

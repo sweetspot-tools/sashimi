@@ -207,3 +207,74 @@ describe("linked occurrences", () => {
     expect(plan(p, p.changes.map(c => c.id), s).expansions).toHaveLength(1);
   });
 });
+
+describe("facts about the bar and the track since the preview", () => {
+  it("a time signature changed after the preview is a conflict, even if the cell was not touched", () => {
+    const p = preview(), now = song();
+    now.bars[2].ts = [3, 4];
+    const pl = plan(p, ids(p, /./), now);
+    expect(pl.conflicts.some(c => c.track === "T1" && c.bar === 2 && c.kind === "changed-since-base")).toBe(true);
+    expect(pl.conflicts.some(c => c.track === "bass1" && c.bar === 2)).toBe(true);
+    const pt = port(now);
+    expect(apply(p, ids(p, /./), pt, { expansions: false })).toMatchObject({ applied: false, reason: "conflict" });
+    expect(pt.calls).toEqual([]);
+  });
+  it("a bar that kept its time signature is not a conflict", () => {
+    const p = preview(), now = song();
+    expect(plan(p, ids(p, /./), now).conflicts).toEqual([]);
+  });
+  it("a capo or tuning changed after the preview is a conflict on that track only", () => {
+    const p = preview(), capo = song(), tuned = song();
+    capo.tracks[0].capo = 2;
+    tuned.tracks[0].strings = tuned.tracks[0].strings.map((m, i) => (i === 0 ? m - 2 : m));
+    for (const now of [capo, tuned]) {
+      const cs = plan(p, ids(p, /./), now).conflicts;
+      expect(cs.length).toBeGreaterThan(0);
+      expect(cs.every(c => c.track === "T1" && c.kind === "changed-since-base")).toBe(true);
+    }
+  });
+  it("the new track's cells are checked against the bar's time signature too", () => {
+    const p = buildPreview(song(), { name: "Solo basso", ops: [add, bassNotes] }, refs, "Solo basso"), now = song();
+    now.bars[3].ts = [6, 8];
+    const cs = plan(p, ids(p, /./), now).conflicts;
+    expect(cs).toEqual([{ track: "bass1", bar: 3, kind: "changed-since-base" }]);
+  });
+});
+
+describe("linked occurrences: what is auditioned is what is applied", () => {
+  const linked = (): Song => {
+    const s = song();
+    s.bars[0].section = "A"; s.bars[0].link = "L"; s.bars[2].section = "B"; s.bars[4].section = "A"; s.bars[4].link = "L"; s.bars[6].section = "C";
+    return s;
+  };
+  const note = (s: Song, bar: number) => s.tracks[0].bars[bar][0][0].notes[0].f;
+  const write = (...parts: { from: number; to: number; p: number }[]): Op[] => parts.map(x => ({ op: "setBars", track: "T1", from: x.from, to: x.to, bars: Array.from({ length: x.to - x.from + 1 }, () => bar(x.p)) }));
+  const prev = (ops: Op[]) => buildPreview(linked(), { name: "x", ops }, refs, "x");
+  it("writing one occurrence shows the expansion in the audition result and in the applied song", () => {
+    const p = prev(write({ from: 0, to: 1, p: 64 })), now = linked();
+    const pl = plan(p, ids(p, /./), now);
+    expect(pl.expansions).toHaveLength(1);
+    expect(note(pl.result, 4)).toBe(note(pl.result, 0));
+    expect(note(pl.result, 5)).toBe(note(pl.result, 1));
+    expect(midiOf(pl.result.tracks[0], pl.result.tracks[0].bars[4][0][0].notes[0])).toBe(64);
+    const pt = port(structuredClone(now));
+    apply(p, ids(p, /./), pt, { expansions: true });
+    expect(pt.song.tracks[0].bars.map(c => JSON.stringify(c))).toEqual(pl.result.tracks[0].bars.map(c => JSON.stringify(c)));
+  });
+  it("two occurrences written with different music are a conflict, not a silent overwrite", () => {
+    const p = prev(write({ from: 0, to: 1, p: 64 }, { from: 4, to: 5, p: 60 })), now = linked();
+    const pl = plan(p, ids(p, /./), now);
+    expect(pl.conflicts.map(c => c.kind)).toContain("linked");
+    const pt = port(structuredClone(now));
+    expect(apply(p, ids(p, /./), pt, { expansions: true })).toMatchObject({ applied: false, reason: "conflict" });
+    expect(pt.calls).toEqual([]);
+  });
+  it("two occurrences written with the same music are fine", () => {
+    const p = prev(write({ from: 0, to: 1, p: 64 }, { from: 4, to: 5, p: 64 })), now = linked();
+    expect(plan(p, ids(p, /./), now).conflicts).toEqual([]);
+  });
+  it("the conflict says which bar and why in words", async () => {
+    const { conflictText } = await import("./audition");
+    expect(conflictText({ track: "T1", bar: 4, kind: "linked" }, ["Chitarra"], { T1: 0 })).toBe("Chitarra, battuta 5: le occorrenze collegate hanno proposte diverse");
+  });
+});

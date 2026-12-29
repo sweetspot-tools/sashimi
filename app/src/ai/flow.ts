@@ -7,6 +7,7 @@ import { Conversation, addMessage, addRevision, setTrackFilter } from "./convers
 import { MODE_LABEL, Preset, ProfileBlock } from "./modes";
 import { Preview, buildPreview } from "./preview";
 import { Diagnostic, parseResponse, validate } from "./proposal";
+import { layerRevision } from "./revise";
 import { splitUnsupported } from "./structure";
 
 export interface FlowInput {
@@ -35,11 +36,15 @@ export async function requestProposals(i: FlowInput): Promise<FlowResult> {
   conv = addMessage(conv, { role: "user", text, request: { mode: request.mode, instruction: request.instruction, destination: i.state.destination!.id, scope: structuredClone(i.state.scope), target: structuredClone(i.state.target) } });
   const previews: Preview[] = [];
   parsed.candidates.forEach((c, ci) => {
-    const v = validate(c, i.song, i.state.target, refs, { mode: i.state.mode });
+    // il modello ha visto il brano con la versione rivista già dentro: la risposta si convalida su quel brano
+    const v = validate(c, i.contextSong ?? i.song, i.state.target, refs, { mode: i.state.mode });
     for (const d of v.diagnostics) diagnostics.push({ ...d, candidate: ci });
     if (!v.ok.length) return;
     const taken = conv.previews.map(p => p.name);
-    const p = buildPreview(i.song, { ...c, ops: v.ok }, refs, c.name, i.reviseOf, taken);
+    // e poi si riporta sul brano originale insieme a ciò che la versione rivista già proponeva
+    const revised = i.reviseOf ? i.conv.previews.find(p => p.id === i.reviseOf) : undefined;
+    const layered = revised ? layerRevision(revised, { ...c, ops: v.ok }, refs, i.song) : null;
+    const p = buildPreview(i.song, layered ? layered.candidate : { ...c, ops: v.ok }, layered ? layered.refs : refs, c.name, i.reviseOf, taken);
     conv = addRevision(conv, p);
     previews.push(conv.previews[conv.previews.length - 1]);
   });

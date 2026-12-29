@@ -256,3 +256,14 @@ describe("compose", () => {
     expect(line(open(selection, [local], off, { hasProfile: false }))).toBe("Profilo: escluso");
   });
 });
+
+describe("notes shown before sending", () => {
+  it("the text of a note is shown, cut when long, so nothing is sent unseen", async () => {
+    const { noteShown } = await import("./composer");
+    expect(noteShown({ source: "song", label: "Nota del brano «B»", text: "Suono secco", included: true })).toBe("Suono secco");
+    const long = noteShown({ source: "song", label: "x", text: "a".repeat(500), included: true });
+    expect(long.length).toBe(201);
+    expect(long.endsWith("…")).toBe(true);
+    expect(noteShown({ source: "song", label: "x", text: "uno\ndue", included: true })).toBe("uno due");
+  });
+});

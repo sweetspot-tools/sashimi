@@ -40,6 +40,13 @@ export function upsertConnector(c: AssistConfig, n: ConnectorConfig): AssistConf
   const k = clean(n);
   return { ...c, connectors: c.connectors.some(x => x.id === k.id) ? c.connectors.map(x => (x.id === k.id ? k : x)) : [...c.connectors, k] };
 }
+/** Il punto d'arrivo di una connessione: il tipo e, per una locale, schema, host e porta. */
+const originOf = (c: ConnectorConfig): string => {
+  if (c.kind === "anthropic") return "anthropic";
+  try { return new URL((c.baseUrl ?? "").trim()).origin; } catch { return "?"; }
+};
+/** La chiave salvata con un nome vale solo per dove è stata data: se la connessione cambia destinazione, la chiave non la segue. */
+export const keepsKey = (old: ConnectorConfig | undefined, next: ConnectorConfig): boolean => !old || (old.kind === next.kind && originOf(old) === originOf(next));
 export const removeConnector = (c: AssistConfig, id: string): AssistConfig => ({ ...c, connectors: c.connectors.filter(x => x.id !== id) });
 export function upsertPreset(c: AssistConfig, p: Preset): AssistConfig {
   const bad = validatePreset(p);

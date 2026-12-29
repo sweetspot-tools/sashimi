@@ -43,4 +43,16 @@ describe("statePort", () => {
     snap.title = "altro";
     expect(st.song.title).not.toBe("altro");
   });
+  it("the performance view is read-only: the apply says so and the song is untouched", () => {
+    const p = preview(), port = statePort(), before = JSON.stringify(st.song);
+    st.mode = "performance";
+    try {
+      const out = apply(p, p.changes.map(c => c.id), port, { expansions: false });
+      expect(out.applied).toBe(false);
+      expect(out).toMatchObject({ reason: "rejected" });
+      expect(out.message).toBeTruthy();
+      expect(JSON.stringify(st.song)).toBe(before);
+      expect(st.undo).toHaveLength(0);
+    } finally { st.mode = "written"; }
+  });
 });

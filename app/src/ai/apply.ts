@@ -1,18 +1,18 @@
 // Applicare all'Originale: un'operazione semantica esplicita e annullabile, controllata contro il brano com'è adesso.
 // Si confrontano tre stati per ogni cella toccata: la base dell'anteprima, il risultato proposto e il brano corrente.
 import { Song, Track } from "../model";
-import { canon, isFrozen, sections } from "../sections";
+import { canon, isFrozen, propagate, sections } from "../sections";
 import { closure, Preview, resultOf } from "./preview";
 import { Op } from "./proposal";
 import { moveSections, structureShape } from "./structure";
 
 /** L'editor visto dall'assistente: una sola modifica annullabile, e la fotografia del brano di adesso. */
 export interface EditPort { edit(label: string, fn: (song: Song) => void): { ok: boolean; why?: string }; snapshotNow(): Song }
-export interface Conflict { track: string; bar: number; kind: "changed-since-base" | "removed" | "track-missing" | "frozen" | "structure" }
+export interface Conflict { track: string; bar: number; kind: "changed-since-base" | "removed" | "track-missing" | "frozen" | "structure" | "linked" }
 export interface Expansion { link: string; name: string; occurrences: number }
 
 type Cell = Track["bars"][number];
-interface Write { track: number | { created: string }; bar: number; cell: Cell }
+interface Write { track: number | { created: string }; ref: string; bar: number; cell: Cell }
 
 /** Dove sono, nel brano corrente, le battute e le tracce che l'anteprima ricorda: per identità se ce l'hanno, altrimenti per posizione. */
 function locate(base: Song, current: Song) {
@@ -61,28 +61,41 @@ export function plan(p: Preview, picked: string[], current: Song): { conflicts: 
       const cb = where.bar(b);
       if (cb === null) { flag({ track: op.track, bar: b, kind: "removed" }); continue; }
       if (isFrozen(current, cb)) { flag({ track: op.track, bar: cb, kind: "frozen" }); continue; }
+      // la cella è stata scritta per questa battuta e per questa traccia: un tempo, un capotasto o un'accordatura diversi la rendono sbagliata
+      if (JSON.stringify(p.base.bars[b]?.ts) !== JSON.stringify(current.bars[cb].ts)) { flag({ track: op.track, bar: cb, kind: "changed-since-base" }); continue; }
+      if (!isNew && (p.base.tracks[ti].capo !== current.tracks[cti!].capo || JSON.stringify(p.base.tracks[ti].strings) !== JSON.stringify(current.tracks[cti!].strings))) { flag({ track: op.track, bar: cb, kind: "changed-since-base" }); continue; }
       const proposed = res.tracks[isNew ? created.get(op.track)! : ti].bars[b];
       if (!isNew) {
         const now = current.tracks[cti!].bars[cb], was = p.base.tracks[ti].bars[b];
         if (canon(now) === canon(proposed)) continue;           // già com'è proposto
         if (canon(now) !== canon(was)) { flag({ track: op.track, bar: cb, kind: "changed-since-base" }); continue; }
       }
-      writes.push({ track: isNew ? { created: op.track } : cti!, bar: cb, cell: structuredClone(proposed) });
+      writes.push({ track: isNew ? { created: op.track } : cti!, ref: op.track, bar: cb, cell: structuredClone(proposed) });
     }
   });
   // le sezioni si possono spostare solo se sono ancora come nell'anteprima: altrimenti si sposterebbe la sezione sbagliata
   if (moves.length && structureShape(p.base) !== structureShape(current)) flag({ track: "", bar: 0, kind: "structure" });
   // il brano risultante: il corrente con solo queste celle riscritte e queste sezioni spostate
-  const result = structuredClone(current);
-  writeAll(result, writes, res, created);
-  moveSections(result, moves);
-  // sezioni collegate: scrivere in un'occorrenza si riporta sulle altre
-  const list = sections(current), expansions = new Map<string, Expansion>();
+  // sezioni collegate: scrivere in un'occorrenza si riporta sulle altre. Due occorrenze scritte con musica diversa non si possono conciliare.
+  const list = sections(current), expansions = new Map<string, Expansion>(), seenLinked = new Map<string, string>();
   for (const w of writes) {
     const s = list.find(x => w.bar >= x.from && w.bar <= x.to);
-    if (s?.link && s.count > 1 && !expansions.has(s.link)) expansions.set(s.link, { link: s.link, name: s.name ?? "", occurrences: s.count });
+    if (!s?.link || s.count < 2) continue;
+    if (!expansions.has(s.link)) expansions.set(s.link, { link: s.link, name: s.name ?? "", occurrences: s.count });
+    const key = `${s.link}|${typeof w.track === "number" ? w.track : w.track.created}|${w.bar - s.from}`, mine = `${s.from}|${canon(w.cell)}`, other = seenLinked.get(key);
+    if (other === undefined) seenLinked.set(key, mine);
+    else if (other.split("|")[0] !== String(s.from) && other.slice(other.indexOf("|") + 1) !== canon(w.cell)) flag({ track: w.ref, bar: w.bar, kind: "linked" });
   }
+  const result = structuredClone(current);
+  settle(result, current, writes, res, created, moves);
   return { conflicts, expansions: [...expansions.values()], result, writes, res, created, moves };
+}
+
+/** Le celle approvate, riportate sulle occorrenze collegate come fa l'editor, poi le sezioni spostate: audizione e applicazione danno lo stesso brano. */
+function settle(song: Song, current: Song, writes: Write[], res: Song, created: Map<string, number>, moves: Op[]) {
+  writeAll(song, writes, res, created);
+  if (writes.length) propagate(song, current, structuredClone(song), [...new Set(writes.map(w => w.bar))].map(bar => ({ bar })));
+  moveSections(song, moves);
 }
 
 /** Scrive le celle approvate in `song`; le tracce nuove si aggiungono con le battute del brano di adesso. */
@@ -107,6 +120,6 @@ export function apply(p: Preview, picked: string[], port: EditPort, confirmed: {
   if (pl.conflicts.length) return { applied: false, reason: "conflict", conflicts: pl.conflicts };
   if (pl.expansions.length && !confirmed.expansions) return { applied: false, reason: "expansion", expansions: pl.expansions };
   if (!pl.writes.length && !closure(p, picked).length) return { applied: false, reason: "rejected", message: "Non c'è nulla da applicare" };
-  const out = port.edit(`Assistente: ${p.name}`, song => { writeAll(song, pl.writes, pl.res, pl.created); moveSections(song, pl.moves); });
+  const out = port.edit(`Assistente: ${p.name}`, song => settle(song, current, pl.writes, pl.res, pl.created, pl.moves));
   return out.ok ? { applied: true } : { applied: false, reason: "rejected", ...(out.why ? { message: out.why } : {}) };
 }

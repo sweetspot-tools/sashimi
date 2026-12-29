@@ -35,9 +35,20 @@ const ranges = (bars: number[]): string => {
  * I cambiamenti di una proposta: le operazioni dello stesso tipo sulla stessa traccia stanno insieme; ogni scrittura su una traccia nuova
  * richiede la creazione della traccia, quindi si approvano insieme. `c` deve contenere solo operazioni già convalidate.
  */
+/** Ciò che il modello non vede e non sa scrivere: riscrivere una battuta lo toglie. */
+const EXPRESSIONS: [keyof Beat, string][] = [["dyn", "dinamica"], ["hairpin", "crescendo"], ["stroke", "colpo"], ["hand", "tecnica della mano"], ["tremolo", "tremolo"], ["grace", "acciaccatura"], ["fermata", "fermata"]];
+function lostOf(cell?: Beat[][]): string[] {
+  if (!cell) return [];
+  const out: string[] = [];
+  for (const [k, name] of EXPRESSIONS) if (cell.some(v => v.some(b => b[k] !== undefined && b[k] !== false))) out.push(name);
+  if (cell.filter(v => v.length).length > 1) out.push("seconda voce");
+  return out;
+}
+const suffix = (s?: Set<string>) => (s && s.size ? ` (sostituisce: ${[...s].join(", ")})` : "");
+
 export function buildPreview(base: Song, c: Candidate, refs: Record<string, number>, name: string, revises?: string, taken: readonly string[] = []): Preview {
   const changes: Change[] = [], byKey = new Map<string, Change>(), trackName = new Map<string, string>(), added = new Map<string, string>(); // id di addTrack -> id del cambiamento
-  const bars = new Map<string, number[]>();
+  const bars = new Map<string, number[]>(), lostIn = new Map<string, Set<string>>();
   c.ops.forEach((op, i) => {
     if (op.op === "addTrack") {
       const ch: Change = { id: `c${changes.length + 1}`, label: `Nuova traccia «${op.name}»`, ops: [i], needs: [] };
@@ -59,7 +70,13 @@ export function buildPreview(base: Song, c: Candidate, refs: Record<string, numb
     const list = bars.get(key) ?? [];
     for (let b = op.from; b <= op.to; b++) list.push(b);
     bars.set(key, list);
-    ch.label = `${op.op === "setBars" ? "Note su" : "Svuota"} «${nm}», battute ${ranges(list)}`;
+    const at = refs[op.track];
+    if (op.op === "setBars" && at !== undefined && base.tracks[at]) {
+      const set = lostIn.get(key) ?? new Set<string>();
+      for (let b = op.from; b <= op.to; b++) for (const w of lostOf(base.tracks[at].bars[b])) set.add(w);
+      lostIn.set(key, set);
+    }
+    ch.label = `${op.op === "setBars" ? "Note su" : "Svuota"} «${nm}», battute ${ranges(list)}${suffix(lostIn.get(key))}`;
   });
   return { id: newId(), name: uniqueName(name, taken), base: structuredClone(base), refs: { ...refs }, candidate: structuredClone(c), changes, ...(revises ? { revises } : {}) };
 }
