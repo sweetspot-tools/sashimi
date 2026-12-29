@@ -15,5 +15,6 @@ pub mod remote;
 pub mod resolve;
 pub mod revisions;
 pub mod scan;
+pub mod scorep;
 pub mod search;
 pub mod versioning;
