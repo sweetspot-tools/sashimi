@@ -1,0 +1,4 @@
+artists.json: nomi di artisti e etichette di genere, raccolti a mano dal progetto Sashimi da scripts/artists-seed.tsv.
+Sono fatti, non opere creative: si dedicano al pubblico dominio (CC0 1.0).
+Per un indice più grande, preparare lo stesso formato da un dump con licenza aperta (per esempio i metadati MusicBrainz, CC0)
+e riscrivere qui la sua licenza.
