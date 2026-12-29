@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod duplicates;
 pub mod identity;
 pub mod manifest;
+pub mod materialize;
 pub mod open_mode;
 pub mod probe;
 pub mod profile;

@@ -342,6 +342,8 @@ pub struct FakeRemote {
     manifests: HashMap<String, Vec<RemoteManifest>>,
     revisions: HashMap<(String, String, String), Vec<u8>>,
     failing: RefCell<HashSet<String>>,
+    truncating: RefCell<HashSet<String>>,
+    fetched: RefCell<Vec<(String, String)>>,
     queried: RefCell<Vec<String>>,
     revision_fetches: Cell<usize>,
     catalogs_created: Cell<usize>,
@@ -377,6 +379,18 @@ impl FakeRemote {
             self.failing.borrow_mut().remove(remote);
         }
     }
+    /// Makes downloads from this remote write half of the file and then fail, as a dropped connection does.
+    pub fn truncate_downloads(&self, remote: &str, on: bool) {
+        if on {
+            self.truncating.borrow_mut().insert(remote.to_string());
+        } else {
+            self.truncating.borrow_mut().remove(remote);
+        }
+    }
+    /// The (path, revision) of every download asked for, in order.
+    pub fn fetched(&self) -> Vec<(String, String)> {
+        self.fetched.borrow().clone()
+    }
     pub fn descriptor(&self, id: &str) -> RemoteDescriptor {
         self.descriptors.iter().find(|d| d.id == id).cloned().expect("a descriptor the test registered")
     }
@@ -407,8 +421,13 @@ impl RemoteProvider for FakeRemote {
     }
     fn fetch_revision(&self, composition: &RemoteRef, revision: &RevisionId, dest: &Path) -> Result<(), RemoteError> {
         self.revision_fetches.set(self.revision_fetches.get() + 1);
+        self.fetched.borrow_mut().push((composition.path.clone(), revision.0.clone()));
         self.ask(&composition.remote)?;
         let bytes = self.revisions.get(&(composition.remote.clone(), composition.path.clone(), revision.0.clone())).ok_or(RemoteError::NotFound)?;
+        if self.truncating.borrow().contains(&composition.remote) {
+            let _ = std::fs::write(dest, &bytes[..bytes.len() / 2]);
+            return Err(RemoteError::Offline("connection dropped".into()));
+        }
         atomic_write(dest, bytes).map_err(|e| RemoteError::Offline(e.to_string()))
     }
     fn create_private_catalog(&self) -> Result<RemoteDescriptor, RemoteError> {

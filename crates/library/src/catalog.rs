@@ -207,6 +207,11 @@ CREATE TABLE IF NOT EXISTS memberships(
   project TEXT NOT NULL,
   PRIMARY KEY(item, project)
 );
+CREATE TABLE IF NOT EXISTS downloads(
+  item INTEGER PRIMARY KEY,
+  path BLOB NOT NULL,
+  fingerprint TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS remotes(
   id TEXT PRIMARY KEY,
   provider TEXT NOT NULL,
