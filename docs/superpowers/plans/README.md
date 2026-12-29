@@ -43,6 +43,6 @@ Counts come from the checkboxes. Regenerate them after each task.
 | [007 Playback, MIDI, and Tempo-Map Export](2026-12-15-007-playback-midi-and-tempo-map-export.md) | docs/specs/007-playback-midi-and-tempo-map-export.md | 20 | 20 | 0 | 0 |
 | [008 Format Adapters and Round-Trip Compatibility](2026-12-15-008-format-adapters-and-round-trip-compatibility.md) | docs/specs/008-format-adapters-and-round-trip-compatibility.md | 23 | 23 | 0 | 0 |
 | [009 Library and Virtual Projects](2026-12-15-009-library-and-virtual-projects.md) | docs/specs/009-library-and-virtual-projects.md | 21 | 21 | 0 | 0 |
-| [010 Harmonic Guidance](2026-12-15-010-harmonic-guidance.md) | docs/specs/010-harmonic-guidance.md | 15 | 1 | 0 | 14 |
+| [010 Harmonic Guidance](2026-12-15-010-harmonic-guidance.md) | docs/specs/010-harmonic-guidance.md | 15 | 15 | 0 | 0 |
 | [011 AI Assistance](2026-12-15-011-ai-assistance.md) | docs/specs/011-ai-assistance.md | 20 | 1 | 2 | 17 |
 | [012 DAW Link and Synchronization](2026-12-15-012-daw-link-and-synchronization.md) | docs/specs/012-daw-link-and-synchronization.md | 16 | 1 | 0 | 15 |

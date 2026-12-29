@@ -60,10 +60,15 @@ describe("analysis scope", () => {
     expect(r.from).toBeLessThanOrEqual(10);
     expect(r.to).toBeGreaterThanOrEqual(10);
   });
-  it("stops expanding as soon as the evidence is enough", () => {
+  it("a plain stretch is read whole up to the cap, around the cursor, however little evidence a bar has", () => {
     const r = chooseScope(sparseSong(20, 2), 10);
-    expect(r.reason).toBe("expanded");
-    expect(size(r)).toBeLessThan(DEFAULT_MAX_MEASURES);
+    expect(size(r)).toBe(DEFAULT_MAX_MEASURES);
+    expect(r.reason).toBe("capped");
+    expect(r.from).toBeLessThanOrEqual(10);
+    expect(r.to).toBeGreaterThanOrEqual(10);
+  });
+  it("a plain stretch shorter than the cap is read whole and says it was widened", () => {
+    expect(chooseScope(sparseSong(8, 1), 2)).toEqual({ from: 0, to: 7, reason: "expanded" });
   });
   it("max is configurable", () => {
     const r = chooseScope(sparseSong(20), 10, { maxMeasures: 4 });
@@ -122,5 +127,30 @@ describe("analysis scope", () => {
     const s = demoSong();
     setRepeat(s.bars, 4, 7, 4);
     expect(chooseScope(s, 5)).toMatchObject({ from: 4, to: 7 });
+  });
+});
+
+describe("final review: a song with no sections or repeats", () => {
+  const plain = (n: number) => { const s = sparseSong(n, 1); return s; };
+  it("does not read one bar at a time: the declared stretch around the cursor up to the cap", () => {
+    expect(chooseScope(plain(8), 3)).toMatchObject({ from: 0, to: 7 });
+    expect(chooseScope(plain(8), 0)).toMatchObject({ from: 0, to: 7 });
+  });
+  it("a long plain song gets a window of the cap that follows the cursor", () => {
+    const r = chooseScope(plain(40), 20);
+    expect(size(r)).toBe(DEFAULT_MAX_MEASURES);
+    expect(r.from).toBeLessThanOrEqual(20);
+    expect(r.to).toBeGreaterThanOrEqual(20);
+  });
+  it("stays inside the declarations of the author", () => {
+    const s = plain(16);
+    setScaleDecl(s.bars, 8, { tonic: 7, id: "major" });
+    expect(chooseScope(s, 3)).toMatchObject({ from: 0, to: 7 });
+    expect(chooseScope(s, 10)).toMatchObject({ from: 8, to: 15 });
+  });
+  it("a one-bar song is one bar", () => {
+    const s = plain(1);
+    s.bars.length = 1; s.tracks[0].bars.length = 1;
+    expect(chooseScope(s, 0)).toMatchObject({ from: 0, to: 0 });
   });
 });

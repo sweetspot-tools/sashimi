@@ -208,7 +208,7 @@ describe("guidance engine", () => {
     const song = denseSong(1, 40);
     const g = createGuidance();
     const a = g.current(song, 0);
-    for (let i = 1; i < 36; i++) g.current(song, i);
+    for (let i = 1; i < 40; i++) g.current(song, i); // ogni cursore dà una finestra diversa fino al tetto, 33 in tutto
     expect(g.current(song, 0)).not.toBe(a);
     const b = g.current(song, 39);
     expect(g.current(song, 39)).toBe(b);
@@ -216,5 +216,23 @@ describe("guidance engine", () => {
   it("two guidance instances do not share a cache", () => {
     const song = demoSong();
     expect(createGuidance().current(song, 2)).not.toBe(createGuidance().current(song, 2));
+  });
+});
+
+describe("final review: a plain progression is read as one piece, not bar by bar", () => {
+  it("every cursor bar of an 8-bar C major progression gives C major", async () => {
+    const { emptySong, newTrack } = await import("../model");
+    const s = emptySong();
+    while (s.bars.length < 8) s.bars.push({ ts: [4, 4], key: 0 });
+    s.tracks = [newTrack("keys", "Piano", 8, "#000")];
+    const C = 48, F = 53, G = 55, A = 57, D = 50;
+    const prog = [[C, C + 4, C + 7], [F, F + 4, F + 7], [G, G + 4, G + 7], [C, C + 4, C + 7], [A, A + 3, A + 7], [D, D + 3, D + 7], [G, G + 4, G + 7], [C, C + 4, C + 7]];
+    prog.forEach(([r, t, f], b) => { s.tracks[0].bars[b] = [[r, t, f, r + 12].map(m => ({ d: 4 as const, notes: [{ s: 0, f: m }] }))]; });
+    const g = createGuidance();
+    for (let b = 0; b < 8; b++) {
+      const a = g.current(s, b);
+      expect(a.proposals.length, `bar ${b}`).toBeGreaterThan(0);
+      expect(a.proposals[0].best.tonic, `bar ${b}`).toBe(0);
+    }
   });
 });

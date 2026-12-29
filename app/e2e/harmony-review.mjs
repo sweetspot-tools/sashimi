@@ -90,7 +90,7 @@ try {
   await page.locator('#guide .gitem >> nth=1 >> [data-rev="confirm"]').click();
   await page.waitForSelector("dialog[open] form");
   const names = await page.locator("dialog[open] [name]").evaluateAll(els => els.map(e => e.name));
-  if (names.join() !== "key,scale,respell") problems.push(`campi della conferma: ${names}`);
+  if (names.join() !== "cand,at,to,key,scale,respell") problems.push(`campi della conferma: ${names}`);
   if ((await page.locator("dialog[open] [name=respell]").inputValue()) !== "yes") problems.push("«Adatta alterazioni e grafia» non è attivo di partenza");
   if (!/Adatta alterazioni e grafia/.test(await page.locator("dialog[open]").innerText())) problems.push("la finestra non nomina la grafia");
   await page.locator("dialog[open] button[type=submit]").click();
@@ -103,9 +103,47 @@ try {
   if ((await song()) !== song0) problems.push("un solo Ctrl+Z non ripristina tutto");
   if ((await undo()) !== undo0) problems.push("la cronologia non torna com'era");
 
+  // il confine si può spostare: la conferma scrive dove l'utente l'ha messo, non dove la proposta lo aveva
+  await page.locator('#guide .gitem >> nth=1 >> [data-rev="confirm"]').click();
+  await page.waitForSelector("dialog[open] form");
+  await page.locator("dialog[open] [name=at]").fill("10");
+  await page.locator("dialog[open] button[type=submit]").click();
+  const moved = await page.evaluate(() => { const { st } = window.sashimi; return [st.song.bars[8].key, st.song.bars[9].key, st.undo.length]; });
+  if (moved[0] !== 0 || moved[1] !== 1 || moved[2] !== undo0 + 1) problems.push(`il confine spostato non è rispettato: ${moved}`);
+  await page.locator("#score-scroll").focus();
+  await page.keyboard.press("Control+z");
+  if ((await song()) !== song0) problems.push("dopo il confine spostato Ctrl+Z non ripristina");
+
+  // un confine impossibile rifiuta e dice perché, senza scrivere
+  await page.locator('#guide .gitem >> nth=1 >> [data-rev="confirm"]').click();
+  await page.waitForSelector("dialog[open] form");
+  await page.locator("dialog[open] [name=to]").fill("3");
+  await page.locator("dialog[open] [name=at]").fill("9");
+  await page.locator("dialog[open] button[type=submit]").click();
+  if ((await song()) !== song0 || (await undo()) !== undo0) problems.push("un confine impossibile ha scritto");
+  if (!(await page.locator("#statusline").innerText()).trim()) problems.push("un confine impossibile non dice perché");
+
   // una modifica alle note rende la revisione non aggiornata, e non si presenta come attuale
   await page.evaluate(() => { const { S, st } = window.sashimi; st.cur = { track: 0, bar: 0, voice: 0, beat: 0, s: 0 }; S.togglePitch(61); });
-  if (!(await page.locator("#guide .gstale").count())) problems.push("dopo una modifica la revisione non è segnata come non aggiornata");
+  if (!(await page.locator("#guide .gstale").count())) problems.push("dopo una modifica la revisione non è segnata come non più attuale");
+  if (/Tutta la composizione/.test(await page.locator("#guide .gtitle").innerText())) problems.push("dopo una modifica la revisione completa si presenta ancora come attuale");
+
+  // un altro documento non eredita le proposte: la revisione completa non si può confermare su un brano diverso
+  await page.evaluate(() => window.sashimi.cmd("undo").run());
+  await page.evaluate(() => window.sashimi.cmd("guideWhole").run());
+  await page.waitForFunction(() => /Tutta la composizione/.test(document.querySelector("#guide .gtitle")?.textContent ?? ""), null, { timeout: 20000 });
+  await page.evaluate(() => { const { st, S } = window.sashimi; const other = JSON.parse(JSON.stringify(st.song)); other.bars[0].key = 2; st.song = other; S.refresh(true); });
+  if (/Tutta la composizione/.test(await page.locator("#guide .gtitle").innerText())) problems.push("un altro documento mostra la revisione completa del primo");
+  await page.evaluate(() => { const { st, S } = window.sashimi; st.cur.bar = 0; S.refresh(true); });
+
+  // il fuoco resta nel pannello dopo un pulsante della lista, anche quando il pulsante cambia nome
+  await page.evaluate(() => window.sashimi.cmd("guideWhole").run());
+  await page.waitForFunction(() => /Tutta la composizione/.test(document.querySelector("#guide .gtitle")?.textContent ?? ""), null, { timeout: 20000 });
+  await page.locator('#guide .gitem >> nth=0 >> [data-rev="dismiss"]').focus();
+  await page.keyboard.press("Enter");
+  if (!(await page.evaluate(() => !!document.activeElement?.closest?.("#guide .gitem")))) problems.push("dopo Scarta il fuoco esce dal pannello");
+  await page.keyboard.press("Enter");
+  if (!(await page.evaluate(() => !!document.activeElement?.closest?.("#guide .gitem")))) problems.push("dopo Ripristina il fuoco esce dal pannello");
 
   // la pagina chiusa non lascia calcoli: chiudere interrompe l'analisi in corso
   await page.evaluate(() => { window.sashimi.cmd("guideWhole").run(); window.sashimi.cmd("guideToggle").run(); });

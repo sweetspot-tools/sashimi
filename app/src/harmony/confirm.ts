@@ -3,7 +3,7 @@
 import { Song, midiOf } from "../model";
 import { spell } from "../render";
 import { blocks, isFrozen } from "../sections";
-import { ScaleDecl, setScaleDecl } from "./authored";
+import { ScaleDecl, activeScale, setScaleDecl } from "./authored";
 import { compatibleKey, scalePitchClasses } from "./catalog";
 import { Chord, chordSymbol } from "./chords";
 import { TonalProposal } from "./segment";
@@ -73,6 +73,20 @@ function closureOf(song: Song, from: number, to: number): Closure {
   return { keyBars, atBars, apart, linked: [...ranges.values()].filter(inMain).sort((a, b) => a.from - b.from), frozen: [...frozen] };
 }
 
+/** La scala in vigore prima di ogni tratto toccato, da rimettere dove il tratto finisce se lì l'autore non ne ha dichiarata un'altra. */
+function restorations(song: Song, cl: Closure): { at: number; decl: ScaleDecl }[] {
+  const out: { at: number; decl: ScaleDecl }[] = [], n = song.bars.length, sorted = [...cl.keyBars].sort((a, b) => a - b);
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i];
+    if (i > 0 && sorted[i - 1] === a - 1) continue; // dentro un tratto
+    let e = a;
+    while (cl.keyBars.has(e + 1)) e++;
+    const before = a > 0 ? activeScale(song.bars, a - 1) : null;
+    if (before && e + 1 < n && !song.bars[e + 1].scale) out.push({ at: e + 1, decl: { ...before.decl } });
+  }
+  return out;
+}
+
 /** Che cosa farebbe la conferma, senza farla. Chi la applica rifiuta se `diagnostics` non è vuoto. */
 export function previewConfirm(song: Song, p: TonalProposal, o: ConfirmOptions): ConfirmPreview {
   const out: ConfirmPreview = { replaced: [], respellings: [], diagnostics: [], linked: [], skippedTracks: [] };
@@ -98,6 +112,7 @@ export function previewConfirm(song: Song, p: TonalProposal, o: ConfirmOptions):
     if (to + 1 < n && bars[to + 1].key === bars[to].key && bars[to].key !== newKey) out.replaced.push(`split@${to + 1}`);
   }
   if (o.scale) for (let i = at; i <= to; i++) if (bars[i].scale) out.replaced.push(`scale@${i}`);
+  if (o.scale) for (const r of restorations(song, cl)) out.replaced.push(`scale-restore@${r.at}`);
 
   if (!o.key || !o.respell) return out;
   // grafia: le note si riscrivono con `flip`, mai con un cambio di altezza
@@ -163,7 +178,9 @@ export function applyConfirm(song: Song, p: TonalProposal, o: ConfirmOptions): v
     for (const b of cl.keyBars) song.bars[b].key = key;
   }
   if (pv.scale) {
+    const back = restorations(song, cl); // letta prima di scrivere
     for (const b of cl.keyBars) if (!cl.atBars.has(b)) delete song.bars[b].scale;
+    for (const r of back) setScaleDecl(song.bars, r.at, r.decl);
     for (const b of cl.atBars) setScaleDecl(song.bars, b, pv.scale);
   }
   for (const r of pv.respellings) {

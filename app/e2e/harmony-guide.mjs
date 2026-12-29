@@ -66,6 +66,29 @@ try {
   if (!(await page.evaluate(() => document.activeElement.id === "score-scroll"))) problems.push("Esc non riporta il fuoco alla partitura");
   if (!(await shown())) problems.push("Esc ha chiuso la guida: doveva solo liberare il fuoco");
 
+  // i tasti dentro la guida non arrivano alle scorciatoie della partitura: niente riproduzione, il cursore di scrittura non si muove
+  const cursor = () => page.evaluate(() => { const { st, player } = window.sashimi; return JSON.stringify([st.cur.bar, st.cur.beat, st.cur.s, !!st.anchor, player.playing]); });
+  await page.locator("#guide rect.hit").first().focus();
+  const c0 = await cursor();
+  await page.keyboard.press("Space");
+  if (JSON.parse(await cursor())[4] || c0 === "") problems.push("Spazio su un tasto del manico avvia la riproduzione");
+  await page.evaluate(() => window.sashimi.player.stop());
+  await page.evaluate(() => { const { st, S } = window.sashimi; st.cur.beat = 0; st.cur.s = 5; st.song.tracks[0].bars[0][0][0].notes = [{ s: 5, f: 0 }]; S.refresh(true); });
+  const c1 = await cursor();
+  await page.locator("#guide .ghandle").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  if ((await cursor()) !== c1) problems.push(`le frecce sulla maniglia muovono il cursore di scrittura: ${c1} → ${await cursor()}`);
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.guide = { ...prefs.guide, view: "keyboard" }; S.refresh(true); });
+  await page.locator('#guide [data-midi="60"]').first().focus();
+  const c2 = await cursor();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Home");
+  if ((await cursor()) !== c2) problems.push(`le frecce sulla tastiera della guida muovono il cursore: ${c2} → ${await cursor()}`);
+  await page.keyboard.press("Space");
+  if (JSON.parse(await cursor())[4]) problems.push("Spazio su un tasto del pianoforte avvia la riproduzione");
+  await page.evaluate(() => { const { prefs, S, player } = window.sashimi; player.stop(); prefs.guide = { ...prefs.guide, view: "fretboard" }; S.refresh(true); });
+
   // la maniglia si sposta con le frecce e non esce dalla finestra
   const before = await rect();
   await page.locator("#guide .ghandle").focus();

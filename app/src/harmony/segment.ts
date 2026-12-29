@@ -1,7 +1,7 @@
 // Dalle note alle regioni tonali proposte. Niente qui scrive nel brano: una proposta resta un dato derivato finché l'autore non la conferma.
 import { Song } from "../model";
 import { activeScale } from "./authored";
-import { scalePitchClasses } from "./catalog";
+import { compatibleKey, scalePitchClasses } from "./catalog";
 import { Reason } from "./chords";
 import { HEvent, collectEvents } from "./events";
 import { hash } from "./hash";
@@ -102,7 +102,9 @@ export function* proposeRegionsSteps(song: Song, scope: AnalysisScope): Generato
       const { governedBy, pcs } = authoredPcs(song, i);
       const shares = pitchShares(events);
       const outsideAuthored = outsideShare(shares, pcs), outsideBest = outsideShare(shares, new Set(scalePitchClasses(best.tonic, best.scaleId)));
-      const conflicts = outsideAuthored - outsideBest >= THRESHOLDS.conflictMass;
+      // sotto la sola armatura, una lettura che porta quella stessa armatura (minore, pentatonica o blues del suo relativo) non è un cambio: le sue alterazioni sono suo
+      const sameKey = governedBy === "key" && compatibleKey(best.tonic, best.scaleId) === song.bars[i].key;
+      const conflicts = !sameKey && outsideAuthored - outsideBest >= THRESHOLDS.conflictMass;
       const reasons: Reason[] = [...best.reasons, { code: "region", detail: { bars: j - i + 1 } }];
       if (conflicts) reasons.push({ code: "conflict-authored", detail: { governedBy, outside: Math.round(outsideAuthored * 1000) / 1000 } });
       out.push({ id: proposalId({ from: i, to: j, best }, revisionOf(song, events, i, j)), from: i, to: j, best, alternatives, governedBy, conflicts, reasons });

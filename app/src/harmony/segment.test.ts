@@ -158,3 +158,28 @@ describe("tonal regions", () => {
     expect(JSON.stringify(s)).toBe(before);
   });
 });
+
+describe("final review: a minor or blues reading under the key it belongs to is not a change of key", () => {
+  const A = 57, Aprog = [[A, A + 3, A + 7], [A + 5, A + 8, A + 12], [A + 7, A + 11, A + 14], [A, A + 3, A + 7]]; // Am, Dm, E (con sol diesis), Am
+  it("harmonic minor under the key of its relative major", () => {
+    const s = keysSong(8); fill(s, 0, 7, Aprog);
+    const ps = proposeRegions(s, wholeScope(s));
+    expect(ps).toHaveLength(1);
+    expect(ps[0].best.tonic).toBe(9);
+    expect(ps[0].conflicts).toBe(false);
+  });
+  it("the same material under the wrong key is still a conflict", () => {
+    const s = keysSong(8); fill(s, 0, 7, Aprog);
+    for (const b of s.bars) b.key = 3; // La maggiore: fa, do, sol diesis non fanno la sua armatura quanto basta
+    for (const x of proposeRegions(s, wholeScope(s))) expect(x.best.tonic === 9 ? x.conflicts : true).toBe(true);
+  });
+  it("a blues scale under the key of its relative major", () => {
+    const s = keysSong(8);
+    const bluesBar = (b: number) => { s.tracks[0].bars[b] = [[A, A + 3, A + 5, A + 6].map(m => ({ d: 4 as const, notes: [{ s: 0, f: m }] }))]; };
+    for (let b = 0; b < 8; b++) bluesBar(b);
+    for (let b = 1; b < 8; b += 2) s.tracks[0].bars[b] = [[A + 7, A + 10, A, A + 3].map(m => ({ d: 4 as const, notes: [{ s: 0, f: m }] }))];
+    const ps = proposeRegions(s, wholeScope(s));
+    expect(ps.length).toBeGreaterThan(0);
+    for (const p of ps) if (p.best.scaleId.startsWith("blues-minor") && p.best.tonic === 9) expect(p.conflicts).toBe(false);
+  });
+});

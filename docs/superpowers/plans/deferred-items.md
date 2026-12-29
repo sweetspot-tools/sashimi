@@ -97,3 +97,28 @@ Taken from each plan's rulings file, minus what was closed afterwards and what p
 - [ ] Search loads one item per id with an unprepared query. Prepare it and load in one pass before the 50,000 item target.
 - [ ] `remove_from_library` and `remove_offline` leave `downloads` rows behind, and `restore` does not put memberships back.
 - [ ] Schema `init` handles only 0 to 1. Add a migration path before the first schema change.
+
+## From plan 010 (Harmonic Guidance)
+
+### Feature slices the plan did not cover
+
+- [ ] Derived chords in the overlay: `chordCandidates` exists and is tested but the panel marks only the authored chord. Wire the derived candidate when no symbol is written.
+- [ ] Chord confirmation: `state.confirmChord` has no caller. Add the confirmation flow in the guide.
+- [ ] Commands to write any assistant scale (mode, pentatonic, blues) and to remove a declaration. Today only major (key dialog) or the analyzer's pick can be written.
+- [ ] Show `reasons` and `alternatives` of a proposal so the user can inspect evidence and compare.
+- [ ] Pass the editor selection to `chooseScope` as the analysis scope (acceptance scenario 8, second half).
+- [ ] Per-note respelling overrides in the confirm dialog (`ConfirmOptions.overrides` exists).
+
+### Minors
+- [ ] The key command defaults to "Lascia com'è" for the assistant scale and offers only major.
+- [ ] A tie out of a pickup or underfilled bar is not merged, the pitch counts twice (events.ts).
+- [ ] Fretboard has 150 tab stops and the keyboard roving tab stop resets to C4 on every redraw.
+- [ ] `collectEvents` on the whole song on every draw and a whole-song revision hash per draw once a whole result exists, about 20 ms and 8 ms at 300 bars by 6 tracks, repeated per playback onset.
+- [ ] A declared scale with an unknown id shows "Nessuna scala affidabile" instead of a diagnostic.
+- [ ] An unparseable authored chord symbol such as N.C. is skipped so the earlier chord stays in force; on other tracks the search can pick up a later symbol.
+- [ ] Every review item says "armatura dichiarata" when governedBy is key, which is nearly always, so the note carries little.
+- [ ] Review list scroll position resets on every redraw.
+- [ ] Track.transpose is read by analysis and panel marks but not by playback, audition or render, and has no UI.
+- [ ] Unused surface possibleTonalChange, guidance.last, stale and invalidate, setChordOverlay, auditionMode.
+- [ ] An Alt+click audition set in Insert mode shows as selezionata like written notes and has no Rilascia button outside Audition mode.
+- [ ] Audition sounds written pitch on a transposing part while marks use sounding pitch.

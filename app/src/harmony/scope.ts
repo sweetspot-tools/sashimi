@@ -76,7 +76,8 @@ export function chooseScope(song: Song, cursorBar: number, opts: ScopeOptions = 
   if (sec) cands.push({ r: sec, reason: "section" });
   cands.sort((x, y) => x.r[1] - x.r[0] - (y.r[1] - y.r[0]));
   const pick = cands[0];
-  let from = pick ? Math.max(lo, pick.r[0]) : cursor, to = pick ? Math.min(hi, pick.r[1]) : cursor;
+  // senza ripresa né sezione la finestra è il tratto dichiarato attorno al cursore (un solo battuto non basta a dire una tonalità); il tetto lo accorcia
+  let from = pick ? Math.max(lo, pick.r[0]) : lo, to = pick ? Math.min(hi, pick.r[1]) : hi;
   let reason: AnalysisScope["reason"] = pick ? pick.reason : "expanded";
 
   if (to - from + 1 > max) {

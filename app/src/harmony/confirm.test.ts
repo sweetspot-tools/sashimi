@@ -314,3 +314,43 @@ describe("confirming a chord", () => {
     expect(s.tracks[0].bars[0][0][0].chord).toBeUndefined();
   });
 });
+
+describe("final review: the scale that was in force comes back after the region", () => {
+  const A = 57;
+  const IN_A = [[A, A + 4, A + 7], [A + 5, A + 9, A + 12], [A + 7, A + 11, A + 14], [A, A + 4, A + 7]];
+  const threeParts = () => { const s = keysSong(24); fill(s, 0, 7, IN_C); fill(s, 8, 15, IN_A); fill(s, 16, 23, IN_C); setScaleDecl(s.bars, 0, { tonic: 0, id: "major" }); return s; };
+  const aProposal = (s: Song) => proposeRegions(s, wholeScope(s)).find(p => p.from === 8)!;
+  it("re-declares the earlier scale where the region ends and lists it in the preview", () => {
+    const s = threeParts(), p = aProposal(s);
+    const pv = previewConfirm(s, p, { at: 8, to: 15, key: true, scale: true, respell: false });
+    expect(pv.replaced).toContain("scale-restore@16");
+    applyConfirm(s, p, { at: 8, to: 15, key: true, scale: true, respell: false });
+    expect(s.bars[8].scale).toMatchObject({ id: "major" });
+    expect(s.bars[16].scale).toEqual({ tonic: 0, id: "major" });
+    expect(activeScale(s.bars, 20)?.decl).toEqual({ tonic: 0, id: "major" });
+  });
+  it("leaves a declaration the author already put at the end alone", () => {
+    const s = threeParts(); setScaleDecl(s.bars, 16, { tonic: 7, id: "major" });
+    const p = aProposal(s);
+    applyConfirm(s, p, { at: 8, to: 15, key: true, scale: true, respell: false });
+    expect(s.bars[16].scale).toEqual({ tonic: 7, id: "major" });
+    expect(previewConfirm(s, p, { at: 8, to: 15, key: true, scale: true, respell: false }).replaced).not.toContain("scale-restore@16");
+  });
+  it("adds nothing when no scale was in force before the region", () => {
+    const s = threeParts(); setScaleDecl(s.bars, 0, null);
+    const p = aProposal(s);
+    applyConfirm(s, p, { at: 8, to: 15, key: true, scale: true, respell: false });
+    expect(s.bars[16].scale).toBeUndefined();
+  });
+  it("adds nothing when the region runs to the end of the song", () => {
+    const s = threeParts();
+    const p = aProposal(s);
+    applyConfirm(s, p, { at: 8, to: 23, key: true, scale: true, respell: false });
+    expect(s.bars.every((b, i) => i === 0 || i === 8 || !b.scale)).toBe(true);
+  });
+  it("does nothing about it when the scale is not being written", () => {
+    const s = threeParts(), p = aProposal(s);
+    applyConfirm(s, p, { at: 8, to: 15, key: true, scale: false, respell: false });
+    expect(s.bars[16].scale).toBeUndefined();
+  });
+});

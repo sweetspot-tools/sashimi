@@ -11,7 +11,7 @@ import { activeScale } from "./harmony/authored";
 import { compatibleKey, scaleById } from "./harmony/catalog";
 import { previewConfirm } from "./harmony/confirm";
 import { Analysis, createGuidance, revisionOf } from "./harmony/engine";
-import { ReviewItem, dismiss, nextProposal, panelScale, restore, reviewList } from "./harmony/review";
+import { ReviewItem, confidenceOf, dismiss, nextProposal, panelScale, restore, reviewList } from "./harmony/review";
 import type { TonalProposal } from "./harmony/segment";
 import { form } from "./dialogs";
 import { parseChordSymbol } from "./harmony/chords";
@@ -88,9 +88,10 @@ function buildModel(): GuideModel {
   try { analysis = guidance.current(st.song, st.cur.bar); } catch { analysis = null; /* un brano che l'analisi non sa leggere non rompe il pannello */ }
   const a = activeScale(st.song.bars, st.cur.bar)?.decl ?? null;
   const scale: ScaleContext = analysis ? panelScale(analysis, a, st.cur.bar) : a ? { source: "authored", decl: a } : { source: "none" };
-  const whole = wholeRun ? null : guidance.whole();
-  let stale = false;
+  // una revisione completa vale solo per il contenuto per cui è stata fatta (l'annulla ridà un oggetto nuovo con lo stesso contenuto, un altro brano ha un contenuto diverso): altrimenti non si presenta più come proposta, né si può confermare
+  let whole = wholeRun ? null : guidance.whole(), stale = false;
   if (whole) { try { stale = whole.stale || whole.revision !== revisionOf(st.song); } catch { stale = true; } }
+  if (stale) whole = null;
   const shown = whole ?? analysis, proposals = shown?.proposals ?? [];
   return { scale, proposals, items: reviewList(proposals, dismissedSet()), whole: !!whole, stale, analysis };
 }
@@ -130,18 +131,27 @@ function stepProposal(d: 1 | -1) {
 }
 guideHooks.step = stepProposal;
 
-/** La conferma passa da una finestra con ciò che cambia: armatura, scala e grafia, scelti uno per uno. Un solo passo annullabile. */
+/** La conferma passa da una finestra con ciò che cambia: scala (la migliore o un'alternativa), confini, armatura, scala assistente e grafia. Un solo passo annullabile. */
 function openConfirm(p: TonalProposal) {
   const base = { at: p.from, key: true, scale: true, respell: true };
   const pv = previewConfirm(st.song, p, base);
   if (pv.diagnostics.length) { S.confirmTonal(p, base); return; }
-  const keyName = KEY_NAMES.find(k => k[0] === compatibleKey(p.best.tonic, p.best.scaleId))?.[1] ?? "", scaleName = `${pitchName(p.best.tonic)} ${scaleById(p.best.scaleId)?.names.it ?? p.best.scaleId}`;
+  const name = (c: TonalProposal["best"]) => `${pitchName(c.tonic)} ${scaleById(c.scaleId)?.names.it ?? c.scaleId}`;
+  const cands = [p.best, ...p.alternatives];
+  const keyName = (c: TonalProposal["best"]) => KEY_NAMES.find(k => k[0] === compatibleKey(c.tonic, c.scaleId))?.[1] ?? "";
   const yn: [string, string][] = [["yes", "Sì"], ["no", "No"]];
-  form(`Conferma la tonalità: battute ${p.from + 1}-${p.to + 1}, ${scaleName}. Il suono delle note non cambia (${pv.respellings.length} cambiano grafia, ${pv.replaced.length} dichiarazioni sostituite)`, [
-    { id: "key", label: `Scrivi l'armatura: ${keyName}`, value: "yes", options: yn },
-    { id: "scale", label: `Scrivi la scala assistente: ${scaleName}`, value: "yes", options: yn },
+  const extra = [pv.linked.length ? `si aggiornano anche le battute ${pv.linked.map(l => `${l.from + 1}-${l.to + 1}`).join(", ")}` : "", pv.skippedTracks.length ? `non si riscrivono le tracce ${pv.skippedTracks.map(t => st.song.tracks[t]?.name ?? t + 1).join(", ")}` : ""].filter(Boolean).join("; ");
+  form(`Conferma la tonalità. Il suono delle note non cambia: ${pv.respellings.length} cambiano grafia, ${pv.replaced.length} dichiarazioni sostituite${extra ? `; ${extra}` : ""}`, [
+    { id: "cand", label: "Scala", value: "0", options: cands.map((c, i) => [String(i), `${name(c)}, armatura ${keyName(c)}, affidabilità ${CONF[confidenceOf(c.confidence)]}`] as [string, string]) },
+    { id: "at", label: "Dalla battuta", value: String(p.from + 1), type: "number", min: 1, max: st.song.bars.length },
+    { id: "to", label: "Alla battuta", value: String(p.to + 1), type: "number", min: 1, max: st.song.bars.length },
+    { id: "key", label: "Scrivi l'armatura", value: "yes", options: yn },
+    { id: "scale", label: "Scrivi la scala assistente", value: "yes", options: yn },
     { id: "respell", label: "Adatta alterazioni e grafia", value: "yes", options: yn },
-  ], v => { S.confirmTonal(p, { at: p.from, key: v.key === "yes", scale: v.scale === "yes", respell: v.respell === "yes" }); }, "Conferma");
+  ], v => {
+    const chosen = cands[Number(v.cand)] ?? p.best;
+    S.confirmTonal({ ...p, best: chosen }, { at: Math.round(+v.at) - 1, to: Math.round(+v.to) - 1, key: v.key === "yes", scale: v.scale === "yes", respell: v.respell === "yes" });
+  }, "Conferma");
 }
 
 const CONF = { high: "alta", medium: "media", low: "bassa" } as const;
@@ -152,7 +162,7 @@ function reviewHtml(m: GuideModel): string {
   const note = hint ? `<div class="gnote" role="status">Possibile cambio di tonalità dalla battuta ${hint.from + 1}: ${pitchName(hint.best.tonic)} ${scaleById(hint.best.scaleId)?.names.it ?? ""}</div>` : "";
   const rows = m.items.map(i => `<li class="gitem${i.dismissed ? " off" : ""}" data-id="${i.id}"><span class="glabel">${i.label}</span><span class="gconf" title="Affidabilità della proposta">affidabilità ${CONF[i.confidence]}</span>${i.governedBy ? `<span class="gnote2">${i.governedBy === "key" ? "armatura dichiarata" : "scala dichiarata"}</span>` : ""}${i.dismissed ? '<span class="gnote2">scartata</span>' : ""}<button type="button" data-rev="go" data-id="${i.id}">Vai</button><button type="button" data-rev="confirm" data-id="${i.id}">Conferma…</button><button type="button" data-rev="${i.dismissed ? "restore" : "dismiss"}" data-id="${i.id}">${i.dismissed ? "Ripristina" : "Scarta"}</button></li>`).join("");
   const empty = m.items.length ? "" : '<li class="gempty">Prove insufficienti: nessuna proposta, la scala non si indovina</li>';
-  const head = `<span class="gtitle">${m.whole ? "Tutta la composizione" : m.analysis ? `Attorno al cursore, battute ${m.analysis.scope.from + 1}-${m.analysis.scope.to + 1}` : "Proposte"}</span>${m.stale ? '<span class="gstale" role="status">Non aggiornata: il brano è cambiato</span>' : ""}${wholeNote ? `<span class="gnote2" role="status">${wholeNote}</span>` : ""}`;
+  const head = `<span class="gtitle">${m.whole ? "Tutta la composizione" : m.analysis ? `Attorno al cursore, battute ${m.analysis.scope.from + 1}-${m.analysis.scope.to + 1}` : "Proposte"}</span>${m.stale ? '<span class="gstale" role="status">La revisione completa non è più attuale: rilanciala</span>' : ""}${wholeNote ? `<span class="gnote2" role="status">${wholeNote}</span>` : ""}`;
   const action = running ? '<span role="status">Analisi in corso…</span><button type="button" data-rev="cancel">Interrompi</button>' : '<button type="button" data-rev="whole">Analizza tutta la composizione</button>';
   return `${note}<div class="greview" role="region" aria-label="Proposte tonali"><div class="gbar">${head}<span class="grow"></span>${action}</div><ul class="glist">${rows}${empty}</ul></div>`;
 }
@@ -339,10 +349,14 @@ function drawGuide() {
   // il pianoforte non ha un manico, la batteria non ha altezze: si mostra la vista equivalente
   const view = g.view === "keyboard" || t.kind === "keys" ? "keyboard" : t.kind === "drums" ? "pads" : "frets";
   const at = document.activeElement as HTMLElement | null, had = at && guideEl.contains(at) ? at.dataset : null;
-  const keep = had && (had.f !== undefined ? `[data-s="${had.s}"][data-f="${had.f}"]` : had.midi ? `[data-midi="${had.midi}"]` : had.aud ? `[data-aud="${had.aud}"]` : had.guide ? `[data-guide="${had.guide}"]` : had.drag ? `[data-drag="${had.drag}"]` : "");
+  const keep = had && (had.rev ? `[data-rev="${had.rev}"]${had.id ? `[data-id="${had.id}"]` : ""}` : had.alt ? `[data-alt="${had.alt}"]` : had.f !== undefined ? `[data-s="${had.s}"][data-f="${had.f}"]` : had.midi ? `[data-midi="${had.midi}"]` : had.aud ? `[data-aud="${had.aud}"]` : had.guide ? `[data-guide="${had.guide}"]` : had.drag ? `[data-drag="${had.drag}"]` : "");
   const tab = (id: "fretboard" | "keyboard", l: string) => `<button type="button" data-guide="${id}" aria-pressed="${g.view === id}">${l}</button>`;
   guideEl.innerHTML = `<div class="ghead"><div class="ghandle" data-drag="move" tabindex="0" role="group" aria-label="Maniglia del pannello: trascina, oppure usa le frecce per spostarlo e Maiusc per passi grandi">Guida armonica</div><div class="seg">${tab("fretboard", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span class="ghint">${HINTS[view === "keyboard" ? "keyboard" : "instrument"]()}</span><span class="grow"></span>${audControls()}<button type="button" class="x" data-guide="close" aria-label="Chiudi la guida armonica" title="Chiudi">✕</button></div>${reviewHtml(gm)}<div class="pbody gbody" role="group" aria-label="${view === "keyboard" ? "Tastiera" : t.kind === "drums" ? "Pad della batteria" : "Manico"}">${{ frets: fretboard, pads, keyboard }[view]()}</div><div class="gresize" data-drag="resize" tabindex="0" role="group" aria-label="Maniglia della misura: trascina, oppure usa le frecce per ridimensionare"></div>`;
-  if (keep) guideEl.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
+  if (keep) {
+    // un pulsante può cambiare nome (Scarta diventa Ripristina, Analizza diventa Interrompi): il fuoco resta nella stessa riga
+    const back = guideEl.querySelector<HTMLElement>(keep) ?? (had?.id ? guideEl.querySelector<HTMLElement>(`.gitem[data-id="${had.id}"] button`) : null) ?? (had?.rev === "whole" || had?.rev === "cancel" ? guideEl.querySelector<HTMLElement>('[data-rev="whole"],[data-rev="cancel"]') : null);
+    back?.focus({ preventScroll: true });
+  }
 }
 /** Tiene in vista la battuta attiva. */
 function rollFollow() {
@@ -514,7 +528,7 @@ guideEl.addEventListener("keydown", e => {
   if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); document.getElementById("score-scroll")!.focus({ preventScroll: true }); return; }
   const h = t.closest<HTMLElement>("[data-drag]");
   if (h && e.key.startsWith("Arrow")) {
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation(); // non arriva alle scorciatoie della partitura: il cursore di scrittura resta dov'è
     prefs.guide = nudge(prefs.guide, h.dataset.drag === "resize" ? "resize" : "move", e.key, e.shiftKey, viewport());
     applyGeometry();
     S.savePrefs();
@@ -522,7 +536,7 @@ guideEl.addEventListener("keydown", e => {
   }
   const key = t.closest<HTMLElement>("[data-midi],[data-f]");
   if (key && (e.key === "Enter" || e.key === " ")) {
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation(); // Spazio qui non avvia la riproduzione
     key.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: e.altKey }));
     return;
   }
@@ -531,7 +545,7 @@ guideEl.addEventListener("keydown", e => {
   if (Number.isFinite(midi) && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")) {
     const keys = [...guideEl.querySelectorAll<SVGElement>("[data-midi]")].sort((a, b) => +a.dataset.midi! - +b.dataset.midi!);
     const i = keys.findIndex(k => +k.dataset.midi! === midi), to = e.key === "Home" ? 0 : e.key === "End" ? keys.length - 1 : Math.max(0, Math.min(keys.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation();
     for (const k of keys) k.setAttribute("tabindex", "-1");
     keys[to].setAttribute("tabindex", "0");
     keys[to].focus({ preventScroll: true });
