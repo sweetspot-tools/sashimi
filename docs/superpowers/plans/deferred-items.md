@@ -2,6 +2,67 @@
 
 A living backlog for what a plan chose to postpone: minors from final reviews, interface work a plan did not cover, and parts that wait on a later spec. Append under the plan that produced the item. When an item is done, check it and name the commit. Rulings behind each item are in that plan's `*-rulings.md`.
 
+## From plans 003 to 007
+
+Taken from each plan's rulings file, minus what was closed afterwards and what plan 008, 010, 011 or 012 already carries (external writers and loss review, the `.score` payload and retention policy, connector credentials).
+
+### Plan 003 (file lifecycle)
+
+- [ ] Lock liveness ignores pid reuse after a reboot. Store a start time or boot id.
+- [ ] `write_atomic` arms its temp-file guard before `create_new`, so it can delete another save's temp file. `runSave` has no in-flight guard.
+- [ ] A dangling symlink as save destination is replaced by a regular file.
+- [ ] The closed flag of a recovery ring stays set after its document is reopened in the same launch.
+- [ ] Files saved with an uppercase `.SCORE` are hidden by the default Open filter.
+- [ ] A writable file in a read-only directory cannot be saved. There is no non-atomic fallback, so only Save As elsewhere works.
+- [ ] Ownership, ACLs, extended attributes and hard links are not preserved across the atomic rename. A shared or hard-linked file becomes a separate file.
+- [ ] Quota eviction, its settings interface and the working-copy store exist as policy and are not wired into the app. No eviction happens.
+- [ ] `relation()` relies on callers marking native changes Exclusive. A caller that forgets lets a native change count as clean.
+- [ ] The connector configuration is not stored in the document and the keyring is not touched (belongs with the connector work in plan 011).
+
+### Plan 004 (experiments)
+
+- [ ] Experiments are lost when a document is closed and reopened. `.score` cannot hold them yet.
+- [ ] Consolidation conflicts get one question for all of them (apply the alternative over every conflicting change, or cancel). A per-conflict choice is not built.
+- [ ] An alternative cannot say "thawed" for a bar the Original froze. It stays a `frozen: null` change.
+- [ ] Two overlapping groups can both freeze the same bar without a clash report, because a frozen bar is no longer in `touchedIds`.
+- [ ] Creating an experiment and undo during playback are not queued. `onSwitch` can fire up to the lookahead early, and `stop()` applies the queued switch.
+- [ ] A mid-section `Bar.frozen` has no effect in the Original.
+- [ ] No cap below 50000 alternatives, and the experiment history is in memory only.
+- [ ] Document-side functions that have no production caller until the loader exists.
+- [ ] The loop range keeps its old bar numbers after a structural switch.
+- [ ] Playback starting inside a tied bar does not sound the start of the first note.
+
+### Plan 005 (history, review, collaboration)
+
+- [ ] No signing key storage or lifecycle (create, rotate, revoke). `sign_package` takes a key from the caller and the OS secure store has no command, so no package can be signed from the app yet.
+- [ ] `findConflicts` has no caller. A package carries a minimum context, not the common base, so conflicts between two incoming sets are not shown until a base is available.
+- [ ] The Comments panel offers no owner moderation and no per-role permission check. There are no roles in the interface yet.
+- [ ] The culprit search in a package stops after 200 groups and marks the rest stale.
+- [ ] Linked sections fall back to positional identities when the occurrences do not have the same number of bars before and after.
+- [ ] Comments anchored to revisions dropped by the window lose their "changed since" list.
+
+### Plan 006 (workspace, notation, layout)
+
+- [ ] Switching profile resets whether the sidebar is open.
+- [ ] Section chips in lane mode and the tempo lane in the exploded lane map read group bar i as shared bar i. When the core stores group bars and a tempo map of its own (spec 001) both rows must read those.
+
+### Plan 007 (playback, MIDI, tempo-map export)
+
+- [ ] A playhead inside a ramp bar maps seconds to ticks linearly (`audio.ts`, `main.ts:drawPlayhead`), and `audio.ts` plays unassigned notes by string and fret while `perfplan` uses `midiOf`.
+- [ ] `clickGain` is not persisted across launches.
+- [ ] Ports beyond the minimum are not opened to give a full port spare channels.
+- [ ] Two simultaneous notes of the same key on one channel end at the first note off.
+- [ ] The strum offset of `stroke` and the `letRing` length are not exported.
+- [ ] The reattack of a note at a mid-bar start is not humanized in velocity.
+- [ ] The export report cannot tell bank-specific articulation loss and does not name the track of an allocator loss beyond its text.
+- [ ] The export form does not remember the last range or percentage, and `export_file` sends bytes as a number array over IPC.
+- [ ] No dotted rests in the conversion, and no fill symbol for performance view rows.
+- [ ] No preset-level sound check, no sound status panel, toast or personal-mapping editor.
+- [ ] The practice panel is a plain form with no live preview of the speed steps.
+- [ ] No routing or calibration interface feeds `Player.destinations`, and the metronome has no visual indicator.
+- [ ] Markers are listed nowhere (no marker lane or jump list).
+- [ ] `Allocation.release`, `latency.compensate`, `saveProfile`, `destinationsOf` and all of `sound.ts` have no production caller yet.
+
 ## From plan 009 (Library and Virtual Projects)
 
 ### Do before the next plan wires more of the library to the interface
