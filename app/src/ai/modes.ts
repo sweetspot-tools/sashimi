@@ -12,7 +12,7 @@ export interface HarmonicEvidence { range: BarRange; tracks: number[]; authored:
 /** Materiale in più che l'analisi ha chiesto: si manda solo se l'utente lo approva per questa richiesta. */
 export interface Extra { id: string; label: string; evidence?: HarmonicEvidence; approved: boolean }
 
-const STANDARD: ReadonlyArray<Mode> = ["arrange", "correct", "complete"];
+export const STANDARD: ReadonlyArray<Mode> = ["arrange", "correct", "complete"];
 const MAX_NAME = 60, MAX_INSTRUCTIONS = 4000;
 
 /** Un preset deriva sempre da una modalità standard: dice l'errore, o `null` se va bene. */

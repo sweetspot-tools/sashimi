@@ -81,7 +81,8 @@ export function openReview(conv: Conversation, preview: Preview, env: Partial<Re
     if (t.hasAttribute("data-revise")) { const b = revisionBase(conv, preview.id); d.close(); return e.revise(b ?? preview.id); }
     if (t.hasAttribute("data-alt")) {
       const parent = e.parent?.() ?? null;
-      const r = saveAsAlternative(preview, picked, e.experiments, parent, []);
+      let r: ReturnType<typeof saveAsAlternative>;
+      try { r = saveAsAlternative(preview, picked, e.experiments, parent, []); } catch (err) { said = String(err instanceof Error ? err.message : err); return render("[data-alt]"); }
       if ("needs" in r) { said = `Prima di salvare approva: ${r.needs.map(c => c.label).join("; ")}`; return render(); }
       if ("expand" in r) { said = `L'esperimento va esteso alle battute ${r.expand.range.from + 1}-${r.expand.range.to + 1}`; return render(); }
       said = `Salvata come alternativa ${r.label}`; return render();
