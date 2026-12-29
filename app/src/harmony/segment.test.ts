@@ -89,6 +89,17 @@ describe("tonal regions", () => {
     const s = cMajorWithOneFSharp();
     expect(possibleTonalChange(s, wholeScope(s))).toBeNull();
   });
+  it("a declared scale that fits the music overrides a key signature that does not", () => {
+    const s = keysSong(8);
+    fill(s, 0, 7, IN_C);
+    s.bars.forEach(b => { b.key = 3; });
+    setScaleDecl(s.bars, 0, { tonic: 0, id: "major" });
+    expect(possibleTonalChange(s, wholeScope(s))).toBeNull();
+    const t = keysSong(8);
+    fill(t, 0, 7, IN_C);
+    t.bars.forEach(b => { b.key = 3; });
+    expect(possibleTonalChange(t, wholeScope(t))?.conflicts).toBe(true);
+  });
   it("a declared scale is what the evidence is held against", () => {
     const s = keysSong(8);
     fill(s, 0, 7, IN_C);
