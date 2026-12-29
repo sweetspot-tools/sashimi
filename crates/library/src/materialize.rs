@@ -73,14 +73,14 @@ impl From<CatalogError> for MaterializeError {
     }
 }
 
-fn clean_name(title: &str) -> String {
+pub(crate) fn clean_name(title: &str) -> String {
     let s: String = title.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
     let s: String = s.trim().trim_start_matches('.').trim().chars().take(100).collect();
     if s.is_empty() { "score".to_string() } else { s }
 }
 
 /// A name that does not exist yet in `dir`, and is not one of `taken`.
-fn free_name(dir: &Path, stem: &str, taken: &HashSet<PathBuf>) -> PathBuf {
+pub(crate) fn free_name(dir: &Path, stem: &str, taken: &HashSet<PathBuf>) -> PathBuf {
     for n in 1u32.. {
         let name = if n == 1 { format!("{stem}.score") } else { format!("{stem} ({n}).score") };
         let p = dir.join(name);
