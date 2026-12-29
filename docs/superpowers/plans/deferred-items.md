@@ -122,3 +122,27 @@ Taken from each plan's rulings file, minus what was closed afterwards and what p
 - [ ] Unused surface kept on purpose: `possibleTonalChange`, `guidance.last/stale/invalidate`. They are the plan's tested interface for later consumers (experiments, AI). `auditionMode` and `chordOverlayOn` were removed.
 - [x] The audition set is named "in ascolto" apart from written notes, and Rilascia shows whenever a set is sounding.
 - [ ] Audition sounds written pitch on a transposing part while marks use sounding pitch.
+
+## From plan 011 (AI Assistance)
+
+### Not delivered
+- [ ] A way to open older previews and the other candidates of one reply; the lineage (`parent`) and the dependency approval in the review.
+- [ ] Project notes: `opener` and `chosen` are never supplied to the composer.
+- [ ] Selection-limited tracks and reference-only tracks (`toggleTrack` flips read and target together).
+- [ ] Bind the stored key to kind and host inside the Rust crate (`assist_send` trusts the page-supplied id, kind and URL).
+- [ ] Run `e2e/assist.mjs` in CI.
+
+### Minors
+- [ ] src/history/proposals.test.ts "opens in a time that does not grow with the square" compares a time ratio against 8 and failed twice at 8.03 and 9.1 in a full parallel run (passes alone); loosen or measure CPU time — not caused by plan 011
+- [ ] context.refs (ref to real track index) is sent to the provider
+- [ ] reused messages are computed at open and not recomputed when scope narrows, with no way to exclude them
+- [ ] a tie is checked against the base's previous bar even when another op of the same candidate rewrites that bar
+- [ ] a pickup bar accepts any length up to nominal, so a proposal can lengthen the pickup for all tracks
+- [ ] the moveSection label is "Sposta la sezione N" with no destination
+- [ ] Save as alternative maps bar indices onto today's Original without a base check
+- [ ] no guard or indicator for a request in flight; a second send can overwrite the first conversation
+- [ ] Anthropic max_tokens 8192 truncates long arrangements into "la risposta non contiene JSON"
+- [ ] pressing Salta in the first-run profile still saves an artist already added
+- [ ] the track filter is stored as indices and selects other tracks after a reorder
+- [ ] a corrupt assist.json makes persistence fail silently
+- [ ] app/e2e/assist.mjs is not part of CI
