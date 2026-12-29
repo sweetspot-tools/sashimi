@@ -1240,6 +1240,27 @@ small {
   font-weight: 600;
 }
 
+.scale-status {
+  opacity: 0.85;
+}
+
+#panel .gl {
+  pointer-events: none;
+  stroke: var(--salmon);
+  stroke-width: 1.5;
+  fill: none;
+}
+
+#panel .gl.filled,
+#panel .gl.diamond {
+  fill: var(--salmon);
+}
+
+#panel .gl.square {
+  fill: var(--salmon);
+  fill-opacity: 0.35;
+}
+
 .aud-set {
   font-variant-numeric: tabular-nums;
   color: var(--salmon);

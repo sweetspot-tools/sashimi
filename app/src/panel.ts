@@ -1,10 +1,13 @@
 // Pannello inferiore: manico o pad della batteria, tastiera di pianoforte, piano roll.
 import * as S from "./state";
 import { prefs, st } from "./state";
-import { Beat, DRUM_KIT, Q, barTicks, beatTicks, fretted, midiOf, pitchName } from "./model";
+import { Beat, DRUM_KIT, Q, barTicks, beatTicks, fretted, midiOf, pitchName, soundingMidi } from "./model";
 import { cmd } from "./commands";
 import { player } from "./player";
 import { createAudition } from "./harmony/audition";
+import { activeScale } from "./harmony/authored";
+import { parseChordSymbol } from "./harmony/chords";
+import { PitchMark, ScaleContext, fretPitches, markPitch, scaleStatus } from "./harmony/overlay";
 
 const root = document.getElementById("panel")!;
 const BLACK = [1, 3, 6, 8, 10];
@@ -39,6 +42,40 @@ export function setAuditionMode(on: boolean) {
   drawPanel();
 }
 export function releaseAudition() { audition.release(); }
+/** Sovrapposizione dell'accordo: spenta di default, personale come il resto della vista. */
+let chordOverlay = false;
+export const chordOverlayOn = () => chordOverlay;
+export function setChordOverlay(on: boolean) { if (on !== chordOverlay) { chordOverlay = on; drawPanel(); } }
+/** L'accordo scritto in vigore al cursore: l'ultima sigla a o prima del movimento, sulla traccia e voce del cursore, poi sulla prima voce delle altre. */
+function authoredChord(): ScaleContext["chord"] {
+  const find = (ti: number, vi: number) => {
+    for (let b = st.cur.bar; b >= 0; b--) {
+      const v = st.song.tracks[ti]?.bars[b]?.[vi] ?? [];
+      for (let i = b === st.cur.bar && ti === st.cur.track && vi === st.cur.voice ? st.cur.beat : v.length - 1; i >= 0; i--) {
+        const c = v[i]?.chord && parseChordSymbol(v[i].chord!);
+        if (c) return { chord: c, source: "authored" as const };
+      }
+    }
+    return undefined;
+  };
+  return find(st.cur.track, st.cur.voice) ?? st.song.tracks.map((_, ti) => ti).filter(ti => ti !== st.cur.track).map(ti => find(ti, 0)).find(Boolean);
+}
+/** La scala dichiarata in vigore al cursore e l'accordo scritto. La scala derivata arriva con la proposta (Compiti 14 e 15). */
+function scaleContext(): ScaleContext {
+  const a = activeScale(st.song.bars, st.cur.bar), chord = authoredChord();
+  return { ...(a ? { source: "authored" as const, decl: a.decl } : { source: "none" as const }), ...(chord ? { chord } : {}) };
+}
+/** Altezze scelte: quelle già sul movimento del cursore e l'insieme dell'ascolto, in suono reale. */
+function selectedPitches(): number[] {
+  const t = S.track(), shift = t.kind === "drums" ? 0 : t.transpose ?? 0;
+  return [...(S.beat()?.notes ?? []).map(n => soundingMidi(t, n)), ...audition.set.map(m => m + shift)];
+}
+const GLYPH = (m: PitchMark, cx: number, cy: number) =>
+  m.shape === "ring" ? `<circle class="gl ring" cx="${cx}" cy="${cy}" r="3.5"/>`
+    : m.shape === "filled" ? `<circle class="gl filled" cx="${cx}" cy="${cy}" r="4.5"/>`
+      : m.shape === "square" ? `<rect class="gl square" x="${cx - 3.5}" y="${cy - 3.5}" width="7" height="7"/>`
+        : m.shape === "diamond" ? `<path class="gl diamond" d="M${cx} ${cy - 5}l5 5-5 5-5-5z"/>` : "";
+
 /** Un clic dal pannello: ascolta invece di scrivere, in modo Ascolto o tenendo Alt. */
 function auditPick(midi: number) { audition.toggle(midi); drawPanel(); }
 
@@ -50,8 +87,9 @@ function sounding(): Beat[] {
 }
 
 function fretboard() {
+  const ctx = scaleContext(), sel = selectedPitches(), pitch = fretPitches(S.track());
   const t = S.track(), n = t.strings.length, F = 24, W = 1200, H = n * 17 + 22, x = (f: number) => (f ? 40 + (f - 0.5) * 48 : 20), y = (s: number) => 12 + s * 17;
-  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${t.strings.map((m, s) => Array.from({ length: F + 1 }, (_, f) => `<rect class="hit${audition.set.includes(m + t.capo + f) ? " aud" : ""}" data-s="${s}" data-f="${f}" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17"><title>${pitchName(m + t.capo + f)}</title></rect>`).join("")).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${t.strings.map((m, s) => Array.from({ length: F + 1 }, (_, f) => { const mk = markPitch(pitch(s, f), ctx, { chordOverlay, selected: sel }); return `<rect class="hit${audition.set.includes(m + t.capo + f) ? " aud" : ""}" data-s="${s}" data-f="${f}" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17" aria-label="${mk.ariaLabel}"><title>${mk.ariaLabel}</title></rect>${GLYPH(mk, x(f), y(s))}`; }).join("")).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
 }
 
 function pads() {
@@ -71,13 +109,14 @@ function chooser(): string {
 
 function keyboard() {
   const t = S.track(), on = new Set(sounding().flatMap(b => b.notes.map(n => midiOf(t, n))));
+  const ctx = scaleContext(), sel = selectedPitches(), shift = t.kind === "drums" ? 0 : t.transpose ?? 0;
   const [lo, hi] = range(), W = 23, whites: string[] = [], blacks: string[] = [];
   let x = 0;
   for (let m = 21; m <= 108; m++) {
-    const c = `${on.has(m) ? " on" : ""}${audition.set.includes(m) ? " aud" : ""}${m < lo || m > hi ? " out" : ""}`, title = `<title>${pitchName(m)}${Math.floor(m / 12) - 1}</title>`;
-    if (isBlack(m)) blacks.push(`<rect class="bk${c}" data-midi="${m}" x="${x - 7}" y="1" width="14" height="72" rx="2">${title}</rect>`);
+    const c = `${on.has(m) ? " on" : ""}${audition.set.includes(m) ? " aud" : ""}${m < lo || m > hi ? " out" : ""}`, mk = markPitch(m + shift, ctx, { chordOverlay, selected: sel }), title = `<title>${mk.ariaLabel}</title>`, label = ` aria-label="${mk.ariaLabel}"`;
+    if (isBlack(m)) blacks.push(`<rect class="bk${c}" data-midi="${m}" x="${x - 7}" y="1" width="14" height="72" rx="2"${label}>${title}</rect>${GLYPH(mk, x, 62)}`);
     else {
-      whites.push(`<rect class="wk${c}" data-midi="${m}" x="${x}" y="1" width="${W}" height="116" rx="2">${title}</rect>${m % 12 === 0 ? `<text class="oct" x="${x + W / 2}" y="111" text-anchor="middle">Do${m / 12 - 1}</text>` : ""}`);
+      whites.push(`<rect class="wk${c}" data-midi="${m}" x="${x}" y="1" width="${W}" height="116" rx="2"${label}>${title}</rect>${GLYPH(mk, x + W / 2, 98)}${m % 12 === 0 ? `<text class="oct" x="${x + W / 2}" y="111" text-anchor="middle">Do${m / 12 - 1}</text>` : ""}`);
       x += W;
     }
   }
@@ -162,7 +201,7 @@ const HINTS = {
   roll: () => "Clic sulla griglia per inserire una nota, trascinala in verticale per cambiare altezza, Canc per eliminarla",
 };
 let lastBeat = "";
-const audControls = () => `<span class="aud-set" aria-live="polite">${audition.set.map(m => `${pitchName(m)}${Math.floor(m / 12) - 1}`).join(" ")}</span><button type="button" data-aud="mode" aria-pressed="${auditing}" title="Ascolto: suona senza scrivere">Ascolto</button>${auditing ? '<button type="button" data-aud="release" title="Tace subito ogni suono dell\'ascolto">Rilascia</button>' : ""}`;
+const audControls = () => `<span class="scale-status" role="status">${scaleStatus(scaleContext())}</span><button type="button" data-aud="chord" aria-pressed="${chordOverlay}" title="Segna le note dell'accordo in vigore">Accordo</button><span class="aud-set" aria-live="polite">${audition.set.map(m => `${pitchName(m)}${Math.floor(m / 12) - 1}`).join(" ")}</span><button type="button" data-aud="mode" aria-pressed="${auditing}" title="Ascolto: suona senza scrivere">Ascolto</button>${auditing ? '<button type="button" data-aud="release" title="Tace subito ogni suono dell\'ascolto">Rilascia</button>' : ""}`;
 export function drawPanel() {
   const mode = prefs.panel, t = S.track();
   root.hidden = mode === "none" || !(mode in HINTS);
@@ -275,7 +314,7 @@ root.addEventListener("click", e => {
   }
   const au = t.closest<HTMLElement>("[data-aud]");
   if (au) {
-    if (au.dataset.aud === "mode") setAuditionMode(!auditing); else releaseAudition();
+    if (au.dataset.aud === "mode") setAuditionMode(!auditing); else if (au.dataset.aud === "chord") setChordOverlay(!chordOverlay); else releaseAudition();
     document.getElementById("score-scroll")!.focus({ preventScroll: true });
     return;
   }
