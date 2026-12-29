@@ -12,7 +12,8 @@ import { route } from "./experiments/route";
 import { summary } from "./experiments/scope";
 import { revalidate } from "./opaque";
 import type { Category } from "./loss";
-import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, placeMidi, setRepeat, voiceTicks } from "./model";
+import { realize } from "./fretting";
+import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified, unidentified, beatTicks, demoSong, drumName, fretted, midiOf, pitchName, setRepeat, voiceTicks } from "./model";
 import { type Prefs, normalizePrefs } from "./workspace";
 import { type ViewMode, isReadOnly } from "./performance";
 import { t } from "./i18n";
@@ -427,7 +428,8 @@ export function toggleBeats<K extends keyof Beat>(label: string, key: K, value: 
 
 /** Corda e tasto per un'altezza: corda libera con la posizione più vicina alla mano. */
 export function place(midi: number, t = track(), used: number[] = beat()?.notes.map(n => n.s) ?? [], near = note()?.f ?? beat()?.notes[0]?.f ?? 3): { s: number; f: number } | null {
-  return placeMidi(midi, t, used, near);
+  const r = realize(t, midi, used, near);
+  return "error" in r ? null : r;
 }
 export const noteName = (t: Track, midi: number) => (t.kind === "drums" ? drumName(midi) : `${pitchName(midi)}${Math.floor(midi / 12) - 1}`);
 /**
