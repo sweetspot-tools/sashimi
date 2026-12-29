@@ -4,12 +4,43 @@ import { prefs, st } from "./state";
 import { Beat, DRUM_KIT, Q, barTicks, beatTicks, fretted, midiOf, pitchName } from "./model";
 import { cmd } from "./commands";
 import { player } from "./player";
+import { createAudition } from "./harmony/audition";
 
 const root = document.getElementById("panel")!;
 const BLACK = [1, 3, 6, 8, 10];
 const isBlack = (m: number) => BLACK.includes(m % 12);
 const hear = (midi: number) => { const n = S.beat()?.notes.find(x => midiOf(S.track(), x) === midi); if (n) player.preview(S.track(), st.cur.track, [n]); };
 const hearNote = () => { const n = S.note(); if (n) hear(midiOf(S.track(), n)); };
+
+/**
+ * Ascolto: modo esplicito del pannello (o Alt+clic al volo). Suona un insieme temporaneo senza toccare brano, cursore, selezione o cronologia.
+ * L'insieme si svuota quando il pannello si chiude, si torna a scrivere, cambia traccia o brano, il suono si guasta, o scatta il panico.
+ */
+let auditing = false, auditTrack = -1, auditSong: unknown = null;
+const audition = createAudition({
+  sound: midis => { auditTrack = st.cur.track; auditSong = st.song; player.audition(S.track(), st.cur.track, midis); },
+  release: () => player.release(),
+});
+export const auditionMode = () => auditing;
+export const auditionSet = () => audition.set;
+function dropAudition(reason: Parameters<typeof audition.clear>[0]) {
+  const had = audition.set.length > 0;
+  audition.clear(reason);
+  if (had) drawPanel();
+}
+player.onAuditionFail = () => dropAudition("audio-unavailable");
+player.onRelease = () => dropAudition("panic");
+window.addEventListener("blur", () => dropAudition("panic"));
+document.addEventListener("visibilitychange", () => { if (document.hidden) dropAudition("panic"); });
+export function setAuditionMode(on: boolean) {
+  if (on === auditing) return;
+  auditing = on;
+  if (!on) audition.clear("insert-mode");
+  drawPanel();
+}
+export function releaseAudition() { audition.release(); }
+/** Un clic dal pannello: ascolta invece di scrivere, in modo Ascolto o tenendo Alt. */
+function auditPick(midi: number) { audition.toggle(midi); drawPanel(); }
 
 /** Movimenti che suonano adesso, o quello sotto il cursore. */
 function sounding(): Beat[] {
@@ -20,12 +51,12 @@ function sounding(): Beat[] {
 
 function fretboard() {
   const t = S.track(), n = t.strings.length, F = 24, W = 1200, H = n * 17 + 22, x = (f: number) => (f ? 40 + (f - 0.5) * 48 : 20), y = (s: number) => 12 + s * 17;
-  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${t.strings.map((m, s) => Array.from({ length: F + 1 }, (_, f) => `<rect class="hit" data-s="${s}" data-f="${f}" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17"><title>${pitchName(m + t.capo + f)}</title></rect>`).join("")).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${t.strings.map((m, s) => Array.from({ length: F + 1 }, (_, f) => `<rect class="hit${audition.set.includes(m + t.capo + f) ? " aud" : ""}" data-s="${s}" data-f="${f}" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17"><title>${pitchName(m + t.capo + f)}</title></rect>`).join("")).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
 }
 
 function pads() {
   const on = new Set(sounding().flatMap(b => b.notes.map(n => n.f)));
-  return `<div class="pads">${DRUM_KIT.map(([m, l]) => `<button type="button" data-midi="${m}" class="${on.has(m) ? "on" : ""}" aria-pressed="${on.has(m)}">${l}</button>`).join("")}</div>`;
+  return `<div class="pads">${DRUM_KIT.map(([m, l]) => `<button type="button" data-midi="${m}" class="${on.has(m) ? "on" : ""}${audition.set.includes(m) ? " aud" : ""}" aria-pressed="${on.has(m)}">${l}</button>`).join("")}</div>`;
 }
 
 /** L'altezza di cui l'elenco delle posizioni è aperto: solo mentre l'utente lo chiede, mai dopo un altro clic. */
@@ -43,7 +74,7 @@ function keyboard() {
   const [lo, hi] = range(), W = 23, whites: string[] = [], blacks: string[] = [];
   let x = 0;
   for (let m = 21; m <= 108; m++) {
-    const c = `${on.has(m) ? " on" : ""}${m < lo || m > hi ? " out" : ""}`, title = `<title>${pitchName(m)}${Math.floor(m / 12) - 1}</title>`;
+    const c = `${on.has(m) ? " on" : ""}${audition.set.includes(m) ? " aud" : ""}${m < lo || m > hi ? " out" : ""}`, title = `<title>${pitchName(m)}${Math.floor(m / 12) - 1}</title>`;
     if (isBlack(m)) blacks.push(`<rect class="bk${c}" data-midi="${m}" x="${x - 7}" y="1" width="14" height="72" rx="2">${title}</rect>`);
     else {
       whites.push(`<rect class="wk${c}" data-midi="${m}" x="${x}" y="1" width="${W}" height="116" rx="2">${title}</rect>${m % 12 === 0 ? `<text class="oct" x="${x + W / 2}" y="111" text-anchor="middle">Do${m / 12 - 1}</text>` : ""}`);
@@ -126,14 +157,16 @@ function roll() {
 }
 
 const HINTS = {
-  instrument: () => (fretted(S.track()) ? "Clic su una posizione per scriverla nel movimento attivo" : "Clic su un pezzo per aggiungerlo o toglierlo dal movimento attivo"),
-  keyboard: () => "Clic su un tasto per aggiungere o togliere la nota dal movimento attivo",
+  instrument: () => (auditing ? "Ascolto: clic per aggiungere o togliere un suono, nulla viene scritto" : fretted(S.track()) ? "Clic su una posizione per scriverla nel movimento attivo. Alt+clic ascolta senza scrivere" : "Clic su un pezzo per aggiungerlo o toglierlo dal movimento attivo. Alt+clic ascolta senza scrivere"),
+  keyboard: () => (auditing ? "Ascolto: clic per aggiungere o togliere un suono, nulla viene scritto" : "Clic su un tasto per aggiungere o togliere la nota dal movimento attivo. Alt+clic ascolta senza scrivere"),
   roll: () => "Clic sulla griglia per inserire una nota, trascinala in verticale per cambiare altezza, Canc per eliminarla",
 };
 let lastBeat = "";
+const audControls = () => `<span class="aud-set" aria-live="polite">${audition.set.map(m => `${pitchName(m)}${Math.floor(m / 12) - 1}`).join(" ")}</span><button type="button" data-aud="mode" aria-pressed="${auditing}" title="Ascolto: suona senza scrivere">Ascolto</button>${auditing ? '<button type="button" data-aud="release" title="Tace subito ogni suono dell\'ascolto">Rilascia</button>' : ""}`;
 export function drawPanel() {
   const mode = prefs.panel, t = S.track();
   root.hidden = mode === "none" || !(mode in HINTS);
+  if (audition.set.length && (root.hidden || auditTrack !== st.cur.track || auditSong !== st.song)) audition.clear(root.hidden ? "panel-closed" : auditSong !== st.song ? "document-changed" : "track-changed");
   if (root.hidden) { root.innerHTML = ""; rollTrack = ""; return; }
   // il pianoforte non ha un manico, la batteria non ha altezze: si mostra la vista equivalente
   const view = mode === "roll" ? "roll" : t.kind === "keys" ? "keyboard" : t.kind === "drums" ? "pads" : mode === "instrument" ? "frets" : "keyboard";
@@ -144,7 +177,7 @@ export function drawPanel() {
   }
   const old = root.querySelector<HTMLElement>(".roll"), pos = old ? [old.scrollLeft, old.scrollTop] : null;
   const tab = (id: "roll" | "instrument" | "keyboard", l: string) => `<button type="button" data-panel="${id}" aria-pressed="${mode === id}">${l}</button>`;
-  root.innerHTML = `<div class="phead"><div class="seg">${tab("roll", "Piano roll")}${tab("instrument", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span>${HINTS[view === "pads" ? "instrument" : view === "frets" ? "instrument" : view]()}</span><span class="grow"></span><button type="button" class="x" data-panel="none" aria-label="Chiudi il pannello" title="Chiudi">✕</button></div><div class="${view === "roll" ? "" : "pbody"}">${{ roll, frets: fretboard, pads, keyboard }[view]()}</div>`;
+  root.innerHTML = `<div class="phead"><div class="seg">${tab("roll", "Piano roll")}${tab("instrument", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span>${HINTS[view === "pads" ? "instrument" : view === "frets" ? "instrument" : view]()}</span><span class="grow"></span>${view === "roll" ? "" : audControls()}<button type="button" class="x" data-panel="none" aria-label="Chiudi il pannello" title="Chiudi">✕</button></div><div class="${view === "roll" ? "" : "pbody"}">${{ roll, frets: fretboard, pads, keyboard }[view]()}</div>`;
   if (view !== "roll") { rollTrack = ""; return; }
   rollNotes();
   const el = root.querySelector<HTMLElement>(".roll")!, key = `${st.cur.track}:${t.kind}:${rowList.length}`, now = `${st.cur.bar}:${st.cur.beat}`;
@@ -237,6 +270,18 @@ root.addEventListener("click", e => {
     const [midi, s, fret] = alt.dataset.alt!.split(":").map(Number);
     chooseMidi = null;
     S.sounding(() => hear(midi), () => S.togglePitch(midi, { s, f: fret }));
+    document.getElementById("score-scroll")!.focus({ preventScroll: true });
+    return;
+  }
+  const au = t.closest<HTMLElement>("[data-aud]");
+  if (au) {
+    if (au.dataset.aud === "mode") setAuditionMode(!auditing); else releaseAudition();
+    document.getElementById("score-scroll")!.focus({ preventScroll: true });
+    return;
+  }
+  if ((auditing || e.altKey) && (f || m)) {
+    const tr = S.track(), midi = m ? +m.dataset.midi! : tr.strings[+f!.dataset.s!] + tr.capo + +f!.dataset.f!;
+    auditPick(midi);
     document.getElementById("score-scroll")!.focus({ preventScroll: true });
     return;
   }

@@ -1240,6 +1240,42 @@ small {
   font-weight: 600;
 }
 
+.aud-set {
+  font-variant-numeric: tabular-nums;
+  color: var(--salmon);
+}
+
+#panel button[data-aud] {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+}
+
+#panel button[data-aud][aria-pressed="true"] {
+  outline: 2px solid var(--salmon);
+  font-weight: 600;
+}
+
+#panel .hit.aud {
+  fill: var(--salmon);
+  fill-opacity: 0.45;
+  stroke: var(--salmon);
+  stroke-dasharray: 3 2;
+}
+
+.wk.aud,
+.bk.aud {
+  fill: var(--salmon);
+  stroke: var(--salmon);
+  stroke-dasharray: 3 2;
+}
+
+.pads button.aud {
+  outline: 2px dashed var(--salmon);
+}
+
 .alts {
   display: flex;
   flex-wrap: wrap;

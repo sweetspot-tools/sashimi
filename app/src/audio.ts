@@ -230,6 +230,22 @@ export class Player {
     engine.play(notes.map(n => ({ ...voiceOf(tr, drums ? n.f : tr.strings[n.s] + tr.capo + n.f), at: null, len: drums ? null : 0.5, gain: drums ? 0.6 : 0.45, track: index, bends: [], vibrato: 0 }))).catch(e => this.fail(e));
   }
 
+  /**
+   * Ascolto dal pannello: suona brevemente le altezze scelte, subito, senza toccare cursore, brano, cronologia né trasporto.
+   * Con la riproduzione in corso non fa nulla. Se il motore rifiuta, `onAuditionFail` svuota l'insieme di chi ascolta.
+   */
+  audition(tr: Track, index: number, midis: number[]) {
+    if (this.playing || !midis.length) return;
+    engine.play(midis.map(m => ({ ...voiceOf(tr, m), at: null, len: 0.5, gain: 0.45, track: index, bends: [], vibrato: 0 }))).catch(e => { this.fail(e); this.onAuditionFail(); });
+  }
+  /** Tace subito le voci dell'ascolto. Con la riproduzione in corso non tocca il motore: le sue voci non sono dell'ascolto. */
+  release() {
+    if (!this.playing) engine.halt();
+  }
+  /** Chiamata dal panico e da un guasto di `audition`: chi ascolta svuota il suo insieme. */
+  onRelease: () => void = () => {};
+  onAuditionFail: () => void = () => {};
+
   private get now() { return performance.now() / 1000 - this.zero; }
   /** Manda al motore le note in coda e riallinea l'orologio della pagina al suo. */
   private async flush() {
@@ -414,6 +430,7 @@ export class Player {
   panic() {
     engine.halt();
     this.stop();
+    this.onRelease();
   }
   stop() {
     const left = this.pending;
