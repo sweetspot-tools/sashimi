@@ -47,6 +47,17 @@ describe("tonal regions", () => {
     const r = proposeRegions(s, wholeScope(s));
     expect(r.every(x => x.to - x.from + 1 >= 4)).toBe(true);
   });
+  it("a long steady passage is one region, however long", () => {
+    const s = keysSong(100);
+    fill(s, 0, 99, IN_C);
+    expect(proposeRegions(s, wholeScope(s)).map(x => [x.from, x.to])).toEqual([[0, 99]]);
+  });
+  it("a long song with one real change still finds it", () => {
+    const s = keysSong(100);
+    fill(s, 0, 59, IN_C);
+    fill(s, 60, 99, IN_G);
+    expect(proposeRegions(s, wholeScope(s)).map(x => [x.from, x.to, x.best.tonic])).toEqual([[0, 59, 0], [60, 99, 7]]);
+  });
   it("an authored key is never moved", () => {
     const s = cThenG(8, 8);
     s.bars.forEach(b => { b.key = 0; });

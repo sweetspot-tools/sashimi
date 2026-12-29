@@ -9,4 +9,6 @@
 // conflictMass: quanto peso in più fuori dalla scala dell'autore, rispetto alla lettura migliore, perché il materiale sia in conflitto.
 // Misurato: il brano dimostrativo nella sua armatura dà 0.003, Do maggiore sotto un bemolle in chiave dà 0.05; la soglia sta a 0.03.
 // boundaryPenalty misurato: Do poi Sol dà un guadagno di 1.0, un solo fa diesis in Do maggiore circa 0; la penale sta a 0.5.
-export const THRESHOLDS = { minEvents: 4, minDistinctPcs: 3, reliable: 0.55, minRegionBars: 4, boundaryPenalty: 0.5, conflictMass: 0.03 };
+// maxRegionBars: tetto alla ricerca dei confini, solo per il costo: la ricerca è quadratica e 200 battute a sei tracce senza tetto hanno impiegato 13 s;
+// le regioni vicine con la stessa lettura si riuniscono dopo, quindi un passaggio lungo e fermo resta una regione sola.
+export const THRESHOLDS = { minEvents: 4, minDistinctPcs: 3, reliable: 0.55, minRegionBars: 4, boundaryPenalty: 0.5, conflictMass: 0.03, maxRegionBars: 32 };
