@@ -64,6 +64,18 @@ fn holds(m: &PathMapping, incoming: &crate::identity::Fingerprint) -> Holds {
 }
 
 impl Catalog {
+    /// Records which revision the file at `path` is, when the file itself cannot say (a score exported from a project holds the state
+    /// and no history). The file is exactly that revision, so it is clean.
+    pub fn note_revision(&mut self, path: &Path, revision: &crate::identity::RevisionId) -> Result<(), CatalogError> {
+        let Some(mut item) = self.item_by_live_path(path)? else { return Ok(()) };
+        for m in item.paths.iter_mut().filter(|m| m.path == path) {
+            m.revision = Some(revision.clone());
+            m.modified = crate::probe::ModifiedState::Clean;
+        }
+        self.upsert_item(item)?;
+        Ok(())
+    }
+
     pub fn apply_probe(&mut self, path: &Path, root: Option<RootId>, p: Probe) -> Result<Applied, CatalogError> {
         self.apply_probe_at(path, root, p, system_now())
     }
@@ -84,6 +96,11 @@ impl Catalog {
             let still_declares = x.paths.iter().any(|m| m.path == path && m.declared.as_ref() == Some(&p.key));
             if x.key == p.key || still_declares {
                 if let Some(m) = x.paths.iter_mut().find(|m| m.path == path) {
+                    // the same bytes are the same revision, even when the file cannot say which
+                    if fresh.revision.is_none() && m.probe_fingerprint == fresh.probe_fingerprint {
+                        fresh.revision = m.revision.clone();
+                        fresh.modified = m.modified;
+                    }
                     fresh.root = root.or(m.root);
                     fresh.role = m.role;
                     fresh.declared = if x.key == p.key { None } else { m.declared.clone() };

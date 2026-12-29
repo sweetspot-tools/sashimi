@@ -836,7 +836,7 @@ fn naming_destination_and_staleness_rules() {
 }
 
 #[test]
-fn a_native_score_without_a_revision_is_not_imported_for_a_pinned_revision() {
+fn a_native_score_without_a_revision_takes_the_revision_the_package_pins_but_never_a_different_one() {
     let mut cat = catalog("no-rev");
     let lib = dir("no-rev-lib");
     let mut p = Project::new("One");
@@ -845,6 +845,15 @@ fn a_native_score_without_a_revision_is_not_imported_for_a_pinned_revision() {
     let pkg = package_with(&p, ExportKind::Complete, &[("alpha", "r1", bare)]);
     let planned = plan(&pkg, &cat, &[]).unwrap();
     let r = apply_import(&mut cat, planned, None, &lib, &HeaderProbe).unwrap();
+    assert_eq!((r.written.len(), r.rejected.len()), (1, 0), "{:?}", r.rejected);
+    let item = cat.item_by_key(&ItemKey::Native(CompositionId("alpha".into()))).unwrap().unwrap();
+    assert_eq!(item.paths[0].revision, Some(RevisionId("r1".into())));
+    // a file that does declare another revision is still refused
+    let other = score("alpha", "r9", "Other");
+    let pkg = package_with(&p, ExportKind::Complete, &[("alpha", "r1", other)]);
+    let mut cat2 = catalog("no-rev-2");
+    let planned = plan(&pkg, &cat2, &[]).unwrap();
+    let r = apply_import(&mut cat2, planned, None, &dir("no-rev-lib-2"), &HeaderProbe).unwrap();
     assert_eq!((r.written.len(), r.rejected.len()), (0, 1));
 }
 
@@ -898,4 +907,53 @@ fn identifiers_that_name_special_files_on_some_systems_are_refused() {
     for good in ["gig-1", "com", "com10", "console", "a.b"] {
         assert!(ProjectId::parse(good).is_ok(), "{good:?}");
     }
+}
+
+/// What the application's probe sees in a package score: the identity, and no history, so no revision.
+struct NoHistoryProbe;
+impl DocumentProbe for NoHistoryProbe {
+    fn probe(&self, path: &Path) -> Result<Probe, ProbeError> {
+        let mut p = HeaderProbe.probe(path)?;
+        p.revision = None;
+        p.modified_state = ModifiedState::Unknown;
+        Ok(p)
+    }
+}
+/// A history that has none of the revisions: a fresh installation that only has the package.
+struct NothingLocal;
+impl RevisionStore for NothingLocal {
+    fn latest(&self, _: &CompositionId) -> Option<RevisionSummary> {
+        None
+    }
+    fn has(&self, _: &CompositionId, _: &RevisionId) -> bool {
+        false
+    }
+    fn is_newer(&self, _: &CompositionId, _: &RevisionId, _: &RevisionId) -> bool {
+        false
+    }
+}
+
+#[test]
+fn a_complete_package_whose_scores_carry_no_history_opens_at_the_pinned_revision() {
+    use sashimi_library::open_mode::{OpenMode, open_mode};
+    use sashimi_library::revisions::{OccurrenceState, resolve};
+    let mut cat = catalog("no-history");
+    let lib = dir("no-history-lib");
+    let bytes = package_of(&gig(), ExportKind::Complete);
+    let planned = plan_import(Cursor::new(bytes), &cat, &[], &NothingLocal, &ImportLimits::default()).unwrap();
+    let r = apply_import(&mut cat, planned, None, &lib, &NoHistoryProbe).unwrap();
+    assert_eq!((r.written.len(), r.rejected.len()), (3, 0), "{:?}", r.rejected);
+    let project = load_project(cat.dir(), &r.project).unwrap();
+    for o in &project.occurrences {
+        let Pin::Revision(pinned) = &o.pin else { panic!() };
+        let item = cat.item_by_key(&ItemKey::Native(o.composition.clone())).unwrap().unwrap();
+        assert_eq!(item.paths[0].revision.as_ref(), Some(pinned), "the package says which revision this file is");
+        assert!(matches!(resolve(&project, &o.id, &cat, &NothingLocal), OccurrenceState::Local(_)), "{}", o.composition.0);
+        assert!(matches!(open_mode(&project, &o.id, &cat, &NothingLocal), OpenMode::Primary(_)));
+    }
+    // a later scan reads the same bytes and must not forget which revision they are
+    let root = cat.authorize_root(&lib).unwrap();
+    sashimi_library::scan::scan(&mut cat, root, &NoHistoryProbe, &sashimi_library::scan::ScanLimits::default()).unwrap();
+    let item = cat.item_by_key(&ItemKey::Native(CompositionId("alpha".into()))).unwrap().unwrap();
+    assert_eq!(item.paths[0].revision, Some(RevisionId("r1".into())));
 }

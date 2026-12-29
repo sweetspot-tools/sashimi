@@ -144,7 +144,7 @@ impl Catalog {
     /// The one file a composition is edited in, when that is settled: the chosen primary, or the only copy there is.
     /// Two competing copies and no choice is `Unresolved`; a composition with no writable copy is `None`.
     pub fn writable_primary(&self, composition: &CompositionId) -> Result<Option<PathBuf>, PrimaryError> {
-        let Some(item) = self.item_by_key(&ItemKey::Native(composition.clone()))? else { return Ok(None) };
+        let Some(item) = self.item_by_key(&composition.item_key())? else { return Ok(None) };
         if let Some(m) = item.paths.iter().find(|m| !m.missing && m.role == CopyRole::Primary) {
             return Ok(Some(m.path.clone()));
         }

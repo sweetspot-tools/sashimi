@@ -443,3 +443,20 @@ fn a_file_marked_missing_is_not_planned_for_a_move() {
     assert_eq!(plan.entries.len(), 1);
     assert_eq!(plan.entries[0].item, item_of(&w.cat, 1).id);
 }
+
+#[test]
+fn place_new_never_replaces_a_name_that_exists() {
+    let d = std::env::temp_dir().join(format!("sashimi-place-new-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    let part = d.join(".part");
+    fs::write(&part, b"new").unwrap();
+    let taken = d.join("a.score");
+    fs::write(&taken, b"old").unwrap();
+    let e = sashimi_library::materialize::place_new(&part, &taken).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&taken).unwrap(), b"old");
+    let fresh = d.join("b.score");
+    sashimi_library::materialize::place_new(&part, &fresh).unwrap();
+    assert_eq!(fs::read(&fresh).unwrap(), b"new");
+}

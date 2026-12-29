@@ -6,7 +6,7 @@
 use crate::catalog::{Availability, Catalog, Item};
 use crate::identity::{CompositionId, Fingerprint, ItemKey, RevisionId, fingerprint};
 use crate::manifest::{MAX_MANIFEST_BYTES, load_project, parse_manifest, project_exists, save_project, to_manifest, validate};
-use crate::materialize::{clean_name, free_name};
+use crate::materialize::{clean_name, free_name_ext, place_new};
 use crate::probe::{DocumentProbe, IndexedMeta, ModifiedState};
 use crate::project::{NamedVersionId, OccurrenceId, Pin, Project, ProjectId};
 use crate::revisions::{MissingPinned, RevisionStore};
@@ -345,10 +345,7 @@ pub struct ImportResult {
 }
 
 fn key_of(c: &CompositionId) -> ItemKey {
-    match c.external_content() {
-        Some(fp) => ItemKey::External(fp),
-        None => ItemKey::Native(c.clone()),
-    }
+    c.item_key()
 }
 
 fn check_name(name: &str) -> Result<(), ImportError> {
@@ -714,6 +711,14 @@ pub fn apply_import(cat: &mut Catalog, plan: ImportPlan, choice: Option<ProjectC
     Ok(result)
 }
 
+/// The extension an external document is written with: the family the content is recognized as, else a neutral one.
+fn external_extension(bytes: &[u8]) -> String {
+    match sashimi_formats::detect::detect(bytes, None) {
+        sashimi_formats::detect::Detection::Single(c) if !c.family.is_empty() && c.family.len() <= 8 && c.family.chars().all(|ch| ch.is_ascii_alphanumeric()) && !c.family.eq_ignore_ascii_case("score") => c.family.to_ascii_lowercase(),
+        _ => "tab".to_string(),
+    }
+}
+
 /// Writes one score through a hidden part file, checks what it declares about itself, and only then gives it its name and indexes
 /// it. A file that does not declare the identity and revision the package attached to it never reaches the library.
 fn write_score(cat: &mut Catalog, probe: &dyn DocumentProbe, dest: &Path, c: &CompositionPlan, bytes: &[u8]) -> Result<PathBuf, String> {
@@ -724,20 +729,28 @@ fn write_score(cat: &mut Catalog, probe: &dyn DocumentProbe, dest: &Path, c: &Co
         if p.key != key_of(&c.composition) {
             return Err("il file dichiara un'identità diversa da quella del pacchetto".into());
         }
+        // a score exported from a project carries the state of the pinned revision and no history of its own: the package index, whose
+        // checksum was verified, says which revision it is. A file that declares a revision must declare that one.
+        let mut revision_from_package = false;
         if c.unversioned {
             if p.content.0 != c.revision {
                 return Err("il contenuto non corrisponde all'impronta fissata".into());
             }
-        } else if p.revision.as_ref().is_some_and(|r| r.0 != c.revision) || (p.revision.is_none() && !c.composition.is_external()) {
+        } else if p.revision.as_ref().is_some_and(|r| r.0 != c.revision) {
             return Err("il file dichiara una revisione diversa da quella fissata".into());
+        } else if p.revision.is_none() && !c.composition.is_external() {
+            revision_from_package = true;
         }
         let stem = clean_name(if p.meta.title.is_empty() { &c.composition.0 } else { &p.meta.title });
+        // an external document keeps a name that says what it is: read as a `.score` it would be refused
+        let ext = if c.composition.is_external() { external_extension(bytes) } else { "score".to_string() };
         let mut taken = HashSet::new();
         for _ in 0..1000 {
-            let target = free_name(dest, &stem, &taken);
-            match std::fs::hard_link(&part, &target) {
+            let target = free_name_ext(dest, &stem, &ext, &taken);
+            match place_new(&part, &target) {
                 Ok(()) => {
-                    if let Err(e) = cat.add_individual(&target, probe) {
+                    let added = cat.add_individual(&target, probe).and_then(|_| if revision_from_package { cat.note_revision(&target, &RevisionId(c.revision.clone())) } else { Ok(()) });
+                    if let Err(e) = added {
                         let _ = std::fs::remove_file(&target);
                         return Err(e.to_string());
                     }

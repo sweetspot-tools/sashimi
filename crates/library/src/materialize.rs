@@ -81,14 +81,37 @@ pub(crate) fn clean_name(title: &str) -> String {
 
 /// A name that does not exist yet in `dir`, and is not one of `taken`.
 pub(crate) fn free_name(dir: &Path, stem: &str, taken: &HashSet<PathBuf>) -> PathBuf {
+    free_name_ext(dir, stem, "score", taken)
+}
+
+pub(crate) fn free_name_ext(dir: &Path, stem: &str, ext: &str, taken: &HashSet<PathBuf>) -> PathBuf {
     for n in 1u32.. {
-        let name = if n == 1 { format!("{stem}.score") } else { format!("{stem} ({n}).score") };
+        let name = if n == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({n}).{ext}") };
         let p = dir.join(name);
         if !p.exists() && !taken.contains(&p) && p.symlink_metadata().is_err() {
             return p;
         }
     }
     unreachable!()
+}
+
+/// Gives `part` its final name without ever replacing a file. A hard link does it in one step; where the file system has none (FAT,
+/// exFAT, many network shares) the bytes are copied into a name created exclusively. Either way a name that exists fails with
+/// `AlreadyExists` and nothing is touched.
+pub fn place_new(part: &Path, target: &Path) -> std::io::Result<()> {
+    match fs::hard_link(part, target) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) => {
+            let mut out = fs::OpenOptions::new().write(true).create_new(true).open(target)?;
+            let copied = fs::File::open(part).and_then(|mut src| std::io::copy(&mut src, &mut out)).and_then(|_| out.sync_all());
+            if let Err(e) = copied {
+                let _ = fs::remove_file(target);
+                return Err(e);
+            }
+            Ok(())
+        }
+    }
 }
 
 fn remove_quiet(p: &Path) {
@@ -124,7 +147,7 @@ pub fn open_remote_only(cat: &mut Catalog, provider: &dyn RemoteProvider, projec
         let mut taken = HashSet::new();
         for _ in 0..1000 {
             let target = free_name(&folder, &stem, &taken);
-            match fs::hard_link(&part, &target) {
+            match place_new(&part, &target) {
                 Ok(()) => return Ok((target, bytes)),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                     taken.insert(target);
@@ -343,7 +366,7 @@ fn move_one(entry: &MoveEntry) -> Result<(), String> {
             return Err("la copia non coincide con l'originale".into());
         }
         // a link fails if the destination exists: nothing is ever overwritten
-        fs::hard_link(&part, &entry.to).map_err(|e| format!("{}: {e}", entry.to.display()))
+        place_new(&part, &entry.to).map_err(|e| format!("{}: {e}", entry.to.display()))
     })();
     remove_quiet(&part);
     copied?;

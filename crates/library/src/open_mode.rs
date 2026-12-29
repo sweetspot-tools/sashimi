@@ -4,7 +4,7 @@
 
 use crate::catalog::Catalog;
 use crate::duplicates::PrimaryError;
-use crate::identity::{CompositionId, ItemKey, RevisionId};
+use crate::identity::{CompositionId, RevisionId};
 use crate::project::{OccurrenceId, Pin, Project, ProjectId};
 use crate::revisions::{MissingPinned, OccurrenceState, RevisionStore, resolve};
 use std::path::PathBuf;
@@ -54,7 +54,7 @@ pub fn open_mode(project: &Project, id: &OccurrenceId, catalog: &Catalog, store:
 
 /// The revision the primary file was last known to be at, if it says.
 fn primary_revision(catalog: &Catalog, composition: &CompositionId, path: &std::path::Path) -> Option<RevisionId> {
-    let item = catalog.item_by_key(&ItemKey::Native(composition.clone())).ok()??;
+    let item = catalog.item_by_key(&composition.item_key()).ok()??;
     item.paths.iter().find(|m| m.path == path).and_then(|m| m.revision.clone())
 }
 

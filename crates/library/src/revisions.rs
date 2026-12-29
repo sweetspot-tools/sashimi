@@ -3,7 +3,7 @@
 
 use crate::catalog::{Availability, Catalog};
 use crate::duplicates::PrimaryError;
-use crate::identity::{CompositionId, ItemKey, RevisionId};
+use crate::identity::{CompositionId, RevisionId};
 use crate::manifest::{ManifestError, to_manifest};
 use crate::project::{NamedVersion, NamedVersionId, OccurrenceId, Pin, Project, ProjectId, ProjectSnapshot};
 use std::path::PathBuf;
@@ -49,16 +49,22 @@ pub enum OccurrenceState {
 pub fn resolve(project: &Project, id: &OccurrenceId, catalog: &Catalog, store: &dyn RevisionStore) -> OccurrenceState {
     let Some(o) = project.occurrence(id) else { return OccurrenceState::Unavailable };
     let missing = || OccurrenceState::Integrity(MissingPinned { composition: o.composition.clone(), pin: o.pin.clone() });
-    match &o.pin {
-        Pin::Missing => return missing(),
-        Pin::Revision(r) if !store.has(&o.composition, r) => return missing(),
-        _ => {}
+    if o.pin == Pin::Missing {
+        return missing();
     }
-    let item = match catalog.item_by_key(&ItemKey::Native(o.composition.clone())) {
+    let item = match catalog.item_by_key(&o.composition.item_key()) {
         Ok(Some(item)) => item,
         Ok(None) | Err(_) if o.remote.is_some() => return OccurrenceState::RemoteOnly,
+        Ok(None) | Err(_) if matches!(&o.pin, Pin::Revision(r) if !store.has(&o.composition, r)) => return missing(),
         _ => return OccurrenceState::Unavailable,
     };
+    if let Pin::Revision(r) = &o.pin {
+        // a revision can be served by the history, or be the very file the catalog holds: a package carries the state and not the history
+        let held = item.paths.iter().any(|m| !m.missing && m.revision.as_ref() == Some(r));
+        if item.availability != Availability::RemoteOnly && !held && !store.has(&o.composition, r) {
+            return missing();
+        }
+    }
     if item.availability == Availability::RemoteOnly {
         return OccurrenceState::RemoteOnly;
     }

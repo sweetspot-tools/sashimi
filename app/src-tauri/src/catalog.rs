@@ -60,7 +60,13 @@ pub struct AppProbe;
 
 impl DocumentProbe for AppProbe {
     fn probe(&self, path: &Path) -> Result<Probe, ProbeError> {
-        if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("score")) { score_probe(path) } else { ExternalProbe.probe(path) }
+        if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("score")) {
+            return score_probe(path);
+        }
+        // any other name: a native document is recognised by what it holds, so a hidden part file of an import reads like the file it
+        // becomes; everything else is an external document
+        let native = read_bounded(path).is_ok_and(|bytes| native::peek_schema(&bytes).is_some());
+        if native { score_probe(path) } else { ExternalProbe.probe(path) }
     }
 }
 
@@ -848,6 +854,39 @@ mod tests {
     fn write_score(path: &Path, id: &str, title: &str) {
         let state = format!(r#"{{"title":"{title}","artist":"Band","bars":[],"tracks":[{{"name":"Guitar","strings":[64,59,55,50,45,40]}}]}}"#);
         std::fs::write(path, pack(&NativeDoc::new(id, state)).unwrap()).unwrap();
+    }
+
+    /// A project with one versioned song goes out as a complete package and comes back into an empty catalog, with the production
+    /// probe, history store and revision source: the fakes the library tests use cannot show a gap between these three.
+    #[test]
+    fn a_complete_package_made_here_opens_here() {
+        use sashimi_formats::history::{Incoming, KindName};
+        use sashimi_formats::native::save_score_versioned;
+        use sashimi_library::manifest::load_project;
+        use sashimi_library::open_mode::{OpenMode, open_mode};
+        use sashimi_library::project::{Occurrence, Pin, Project};
+        use sashimi_library::scorep::{ExportKind, ImportLimits, apply_import, export_scorep, plan_import};
+        let state = r#"{"title":"Song A","artist":"Band","bars":[],"tracks":[]}"#.to_string();
+        let rev = Incoming { id: Some("app-1".into()), kind: KindName::Named, name: Some("first".into()), description: None, important: false, offline_pinned: false, session_ms: None, email: None, author: "Ada".into(), at: 1000, state: state.clone() };
+        let songs = dir("rt-songs");
+        let file = songs.join("a.score");
+        let (saved, kept) = save_score_versioned(&file, None, &state, &[], None, &[rev]).unwrap();
+        let pinned = RevisionId(kept[0].clone().expect("a revision was kept"));
+        let mut here = Catalog::open(&dir("rt-here")).unwrap();
+        add_individual_core(&mut here, &file, &AppProbe).unwrap();
+        let mut project = Project::new("Gig");
+        project.add_occurrence(Occurrence::new(CompositionId(saved.identity.clone()), Pin::Revision(pinned.clone())));
+        let mut out = std::io::Cursor::new(Vec::new());
+        export_scorep(&project, ExportKind::Complete, &FileSource(&here), &mut out).unwrap();
+
+        let mut there = Catalog::open(&dir("rt-there")).unwrap();
+        let lib = dir("rt-lib");
+        let plan = plan_import(std::io::Cursor::new(out.into_inner()), &there, &[], &FileStore(&there), &ImportLimits::default()).unwrap();
+        let result = apply_import(&mut there, plan, None, &lib, &AppProbe).unwrap();
+        assert_eq!((result.written.len(), result.rejected.len()), (1, 0), "{:?}", result.rejected);
+        let imported = load_project(there.dir(), &result.project).unwrap();
+        let id = imported.occurrences[0].id.clone();
+        assert!(matches!(open_mode(&imported, &id, &there, &FileStore(&there)), OpenMode::Primary(_)), "{:?}", open_mode(&imported, &id, &there, &FileStore(&there)));
     }
 
     #[test]

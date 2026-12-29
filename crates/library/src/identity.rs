@@ -24,6 +24,14 @@ impl CompositionId {
         self.0.starts_with(Self::EXTERNAL)
     }
 
+    /// The catalog key of the document this composition names: a `.score` by identity, an external document by content.
+    pub fn item_key(&self) -> ItemKey {
+        match self.external_content() {
+            Some(fp) => ItemKey::External(fp),
+            None => ItemKey::Native(self.clone()),
+        }
+    }
+
     /// The content an external reference stands for.
     pub fn external_content(&self) -> Option<Fingerprint> {
         self.0.strip_prefix(Self::EXTERNAL).map(|h| Fingerprint(h.to_string()))

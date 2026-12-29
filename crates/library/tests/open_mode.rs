@@ -251,3 +251,31 @@ fn the_update_lands_on_the_occurrence_that_was_planned_not_the_first() {
     let updated = apply_occurrence_update(&p, &plan).unwrap();
     assert_eq!((updated.occurrence(&first).unwrap().pin.clone(), updated.occurrence(&second).unwrap().pin.clone()), (rev("r1"), rev("r3")));
 }
+
+#[test]
+fn a_remote_only_song_needs_a_download_even_when_the_local_history_knows_nothing_of_it() {
+    let base = dir("remote-only-store");
+    let mut cat = Catalog::open(&base.join("catalog")).unwrap();
+    let mut item = Item::new(ItemKey::Native(comp("far")), IndexedMeta::default());
+    item.availability = Availability::RemoteOnly;
+    cat.upsert_item(item).unwrap();
+    let mut p = Project::new("p");
+    let id = p.add_occurrence(Occurrence::new(comp("far"), rev("r1")));
+    // the production store only knows local history: it has nothing for a song that was never here
+    assert_eq!(open_mode(&p, &id, &cat, &FakeStore::default()), OpenMode::NeedsDownload { pin: rev("r1") });
+}
+
+#[test]
+fn an_external_member_of_a_local_project_resolves_by_its_content() {
+    let base = dir("external-member");
+    let mut cat = Catalog::open(&base.join("catalog")).unwrap();
+    let fp = fingerprint(b"tab bytes");
+    let mut item = Item::new(ItemKey::External(fp.clone()), IndexedMeta::default());
+    let path = base.join("tab.gp5");
+    fs::write(&path, b"tab bytes").unwrap();
+    item.paths.push(sashimi_library::catalog::PathMapping { path: path.clone(), role: sashimi_library::catalog::CopyRole::Unclassified, revision: None, modified: sashimi_library::probe::ModifiedState::Unknown, declared: None, root: None, mtime: 0, size: 9, probe_fingerprint: fp.clone(), missing: false });
+    cat.upsert_item(item).unwrap();
+    let mut p = Project::new("p");
+    let id = p.add_occurrence(Occurrence::new(CompositionId::external(&fp), Pin::Unversioned(fp)));
+    assert_eq!(open_mode(&p, &id, &cat, &FakeStore::default()), OpenMode::Primary(path));
+}
