@@ -40,7 +40,12 @@ try {
       metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
       invoke: async (cmd, args) => {
         window.__calls.push([cmd, args]);
-        if (cmd === "catalog_search") return { total: ITEMS.length, items: ITEMS };
+        if (cmd === "catalog_search") {
+          // the first page holds only part of a big library: a word that is not on it is found by asking the catalog
+          const text = args?.query?.text ?? "";
+          if (text.toLowerCase().startsWith("zeb")) return { total: 1, items: [{ ...ITEMS[0], id: 99, key: "native:s99", title: "Zebra" }] };
+          return { total: ITEMS.length + 1000, items: ITEMS };
+        }
         if (cmd === "catalog_duplicates") return DUPS;
         if (cmd === "project_list") return { projects: [], unreadable: [] };
         if (cmd === "catalog_collections") return [];
@@ -68,6 +73,12 @@ try {
   });
   if (!rows[1]?.text.includes("1,2 kB")) problems.push("la riga remota non mostra la dimensione stimata");
   if (!rows[1]?.label?.includes("1,2 kB")) problems.push("il nome accessibile della riga remota non porta la dimensione");
+
+  // una parola che non è nella prima pagina si trova interrogando il catalogo, non filtrando quello che c'è
+  await page.locator("#lib-q").fill("zeb");
+  try { await page.locator(".lib-row", { hasText: "Zebra" }).waitFor({ timeout: 3000 }); } catch { problems.push("la ricerca non trova un brano fuori dalla prima pagina"); }
+  await page.locator("#lib-q").fill("");
+  try { await page.locator(".lib-row", { hasText: "Lontano" }).waitFor({ timeout: 3000 }); } catch { problems.push("svuotando la ricerca l'elenco non torna intero"); }
 
   // la tastiera arriva al pulsante delle copie duplicate e lo apre
   await page.locator("#lib-q").focus();

@@ -315,3 +315,34 @@ fn exclusion_patterns_match_names_and_paths_as_documented() {
     // `?` is one character and never a folder separator: "d?e/*" does not reach d/e
     assert_eq!(titles(&cat), vec!["Song f", "Song k", "Song t22"]);
 }
+
+#[test]
+fn authorizing_a_folder_again_after_the_volume_came_back_under_another_device_number_brings_it_online() {
+    let (mut cat, lib) = catalog("relearn");
+    song(&lib.join("a.score"), "a");
+    let root = cat.authorize_root(&lib).unwrap();
+    scan(&mut cat, root, &counting(), &ScanLimits::default()).unwrap();
+    // replugged: same files, another device number. A scan alone cannot tell this from an empty mount point.
+    let other = ScanEnv { devices: &Elsewhere, now: 20 };
+    assert!(scan_with(&mut cat, root, &counting(), &ScanLimits::default(), &other).unwrap().root_offline);
+    // the user authorizes the folder again, and the files it held are there: it is the same volume
+    assert_eq!(cat.authorize_root_with(&lib, &Elsewhere).unwrap(), root);
+    let report = scan_with(&mut cat, root, &counting(), &ScanLimits::default(), &other).unwrap();
+    assert!(!report.root_offline);
+    assert_eq!(cat.items().unwrap()[0].availability, Availability::Local);
+}
+
+#[test]
+fn authorizing_an_empty_mount_point_again_does_not_adopt_the_wrong_device() {
+    let (mut cat, lib) = catalog("no-relearn");
+    song(&lib.join("a.score"), "a");
+    let root = cat.authorize_root(&lib).unwrap();
+    scan(&mut cat, root, &counting(), &ScanLimits::default()).unwrap();
+    fs::remove_file(lib.join("a.score")).unwrap();
+    let other = ScanEnv { devices: &Elsewhere, now: 20 };
+    cat.authorize_root_with(&lib, &Elsewhere).unwrap();
+    let report = scan_with(&mut cat, root, &counting(), &ScanLimits::default(), &other).unwrap();
+    assert!(report.root_offline, "nothing it held is there: the volume is not back");
+    assert_eq!(cat.items().unwrap()[0].availability, Availability::Unavailable);
+    assert!(!cat.items().unwrap()[0].paths[0].missing);
+}

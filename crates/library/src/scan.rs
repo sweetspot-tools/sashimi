@@ -105,15 +105,27 @@ fn now() -> i64 {
 impl Catalog {
     /// Authorizes a folder for scanning. Authorizing is not scanning. The same folder twice is the same root.
     pub fn authorize_root(&mut self, path: &Path) -> Result<RootId, CatalogError> {
+        self.authorize_root_with(path, &SystemDevices)
+    }
+
+    /// `authorize_root` with the device lookup given. Authorizing a known folder again, when its device is no longer the recorded one
+    /// and a file it held is there, records the new device: removable volumes come back under another number. An empty mount point
+    /// holds none of them, so it is never taken for the volume.
+    pub fn authorize_root_with(&mut self, path: &Path, devices: &dyn DeviceLookup) -> Result<RootId, CatalogError> {
         let bad = |e: io::Error| CatalogError::Sql(format!("{}: {e}", path.display()));
         let canonical = fs::canonicalize(path).map_err(bad)?;
         if !canonical.is_dir() {
             return Err(CatalogError::Sql(format!("{} non è una cartella", path.display())));
         }
+        let device = devices.device(&canonical).map_err(bad)?;
         if let Some(id) = self.conn.query_row("SELECT id FROM roots WHERE path = ?1", [path_bytes(&canonical)], |r| r.get::<_, i64>(0)).optional()? {
-            return Ok(RootId(id));
+            let root = RootId(id);
+            let recorded = self.root(root)?.map(|r| r.device);
+            if recorded.is_some_and(|d| d != device) && self.items_with_live_path_under(root)?.iter().any(|i| i.paths.iter().any(|m| m.root == Some(root) && !m.missing && m.path.is_file())) {
+                self.conn.execute("UPDATE roots SET device = ?1 WHERE id = ?2", params![device as i64, id])?;
+            }
+            return Ok(root);
         }
-        let device = SystemDevices.device(&canonical).map_err(bad)?;
         self.conn.execute("INSERT INTO roots(path, device, exclusions, recursive, online) VALUES (?1,?2,'[]',1,1)", params![path_bytes(&canonical), device as i64])?;
         Ok(RootId(self.conn.last_insert_rowid()))
     }

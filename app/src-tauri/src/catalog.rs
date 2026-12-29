@@ -37,12 +37,18 @@ fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("catalog"))
 }
 
+/// Where backups live: beside the catalog folder, not in it, so that losing the catalog does not take the backup with it.
+fn safety_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
 fn busy() -> String {
     "La libreria è occupata: riprova tra un momento.".to_string()
 }
 
 fn with_catalog<R>(app: &tauri::AppHandle, state: &CatalogState, f: impl FnOnce(&mut Catalog) -> Result<R, String>) -> Result<R, String> {
-    let mut guard = state.catalog.lock().map_err(|_| busy())?;
+    // a panic in an earlier call leaves a catalog whose open transaction was rolled back: it is safe to go on with
+    let mut guard = state.catalog.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if guard.is_none() {
         *guard = Some(Catalog::open(&data_dir(app)?).map_err(|e| e.to_string())?);
     }
@@ -791,7 +797,7 @@ pub fn catalog_execute_delete(app: tauri::AppHandle, state: tauri::State<Catalog
     with_catalog(&app, &state, |cat| {
         let mut projects = list_projects(&dir).map_err(|e| e.to_string())?.projects;
         let name: String = review.composition().0.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(64).collect();
-        let target = backup.then(|| dir.join("deleted").join(format!("{name}-{}.scorep", now())));
+        let target = if backup { Some(safety_dir(&app)?.join("deleted").join(format!("{name}-{}.scorep", now()))) } else { None };
         if let Some(t) = &target {
             std::fs::create_dir_all(t.parent().expect("has a parent")).map_err(|e| format!("Non riesco a preparare la cartella delle copie: {e}."))?;
         }
@@ -815,7 +821,7 @@ pub fn catalog_collections(app: tauri::AppHandle, state: tauri::State<CatalogSta
 /// Writes the lightweight backup of structure and preferences. Never a score, never a credential.
 #[tauri::command(async)]
 pub fn backup_write(app: tauri::AppHandle, state: tauri::State<CatalogState>) -> Result<String, String> {
-    let dir = data_dir(&app)?.join("backup");
+    let dir = safety_dir(&app)?.join("backup");
     with_catalog(&app, &state, |cat| {
         write_backup(cat, &dir).map_err(|e| e.to_string())?;
         Ok(text(&dir))
@@ -826,7 +832,7 @@ pub fn backup_write(app: tauri::AppHandle, state: tauri::State<CatalogState>) ->
 #[tauri::command(async)]
 pub fn rebuild_plan(app: tauri::AppHandle, state: tauri::State<CatalogState>, roots: Vec<PathBuf>, individuals: Vec<PathBuf>) -> Result<RebuildDto, String> {
     let data = data_dir(&app)?;
-    let backup = latest_valid_backup(&data.join("backup"));
+    let backup = latest_valid_backup(&safety_dir(&app)?.join("backup"));
     let plan = plan_rebuild(&RebuildInput { roots, individuals, remotes: Vec::new() }, &data, &NoRemote, backup.as_ref(), &AppProbe);
     let dto = rebuild_dto(&plan);
     *state.rebuild.lock().map_err(|_| busy())? = Some(plan);

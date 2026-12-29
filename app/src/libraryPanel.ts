@@ -38,6 +38,8 @@ export async function openLibrary() {
   let items: ItemView[] = [], total = 0, query = "", duplicates = 0, selected: number | null = null, note = "";
   let projects: Projects = { projects: [], unreadable: [] }, openProject: string | null = null;
   let collections: Collection[] = [];
+  // what the catalog was last asked for, and when to ask: a word is looked up in the whole library, not in the page on screen
+  let served = "", askTimer: number | undefined;
 
   const list = () => d.querySelector<HTMLElement>(".lib-list");
   const focusList = () => (list() ?? d.querySelector<HTMLElement>("[role=tab][aria-selected=true]"))?.focus();
@@ -45,7 +47,7 @@ export async function openLibrary() {
   async function load() {
     try {
       const a = await invoke<Answer>("catalog_search", { query: EMPTY_QUERY });
-      items = a.items; total = a.total;
+      items = a.items; total = a.total; served = "";
       duplicates = (await invoke<DuplicateGroupView[]>("catalog_duplicates")).length;
       projects = await invoke<Projects>("project_list");
       collections = await invoke<Collection[]>("catalog_collections");
@@ -54,7 +56,7 @@ export async function openLibrary() {
   }
 
   function draw(keepFocus?: string) {
-    const rows = rowsFor(items, query);
+    const rows = rowsFor(items, served === query ? "" : query);
     const tabs = ([["songs", "Brani"], ["projects", "Progetti"], ["collections", "Ricerche salvate"]] as [Tab, string][])
       .map(([id, label]) => `<button type="button" role="tab" id="lib-tab-${id}" aria-selected="${tab === id}" aria-controls="lib-body" tabindex="${tab === id ? 0 : -1}" data-tab="${id}">${h(label)}</button>`).join("");
     d.innerHTML = `<h2 id="lib-title">Libreria</h2>
@@ -128,7 +130,7 @@ export async function openLibrary() {
         try {
           const rewrite = await invoke<{ path: string; newId: string } | null>("catalog_classify", { group: g.group, path: c.path, how: choice.argument });
           out.textContent = choice.id === "compareFirst" ? "Nessuna decisione presa: confronta le copie prima di scegliere."
-            : rewrite ? `Fatto. La nuova identità sarà scritta nel file al prossimo salvataggio: ${rewrite.path}` : "Fatto.";
+            : rewrite ? `Fatto per la libreria. Il file dichiara ancora l'identità di prima: la nuova non è scritta nel file. ${rewrite.path}` : "Fatto.";
           again = choice.id !== "compareFirst";
         } catch (x) { out.textContent = err(x); }
       });
@@ -204,9 +206,19 @@ export async function openLibrary() {
     if (t.id !== "lib-q") return;
     query = t.value;
     const at = t.selectionStart;
-    draw("#lib-q");
-    const q = d.querySelector<HTMLInputElement>("#lib-q");
-    if (q && at !== null) q.setSelectionRange(at, at);
+    const keepCaret = () => {
+      draw("#lib-q");
+      const q = d.querySelector<HTMLInputElement>("#lib-q");
+      if (q && at !== null) q.setSelectionRange(at, at);
+    };
+    keepCaret();
+    window.clearTimeout(askTimer);
+    const asked = query;
+    askTimer = window.setTimeout(() => {
+      void invoke<Answer>("catalog_search", { query: { ...EMPTY_QUERY, text: asked.trim() || null } })
+        .then(a => { if (asked !== query) return; items = a.items; total = a.total; served = asked; keepCaret(); })
+        .catch(x => { note = err(x); keepCaret(); });
+    }, 250);
   };
   d.onkeydown = e => {
     const t = e.target as HTMLElement;
@@ -215,6 +227,7 @@ export async function openLibrary() {
     tab = order[(order.indexOf(tab) + (e.key === "ArrowRight" ? 1 : order.length - 1)) % order.length];
     draw(`#lib-tab-${tab}`);
   };
+  d.addEventListener("close", () => window.clearTimeout(askTimer));
   d.onclose = () => { document.getElementById("score-scroll")?.focus({ preventScroll: true }); };
   draw();
   d.showModal();
