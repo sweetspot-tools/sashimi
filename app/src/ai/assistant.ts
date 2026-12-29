@@ -51,13 +51,24 @@ async function conversationFor(song: Song): Promise<Conversation> {
 const keep = (conv: Conversation) => {
   if (!session) return;
   session.conv = conv;
-  if (session.id) void changeStore(s => remember(s, session!.id!, [conv])).catch(() => {});
+  if (session.id) void changeStore(s => remember(s, session!.id!, [conv])).catch(e => {
+    if (unsaved) return;
+    unsaved = true; // una volta sola per apertura: la cronologia di questa sessione resta, ma non sul disco
+    void message("Assistente", `Non riesco a salvare la cronologia delle proposte: ${String(e instanceof Error ? e.message : e)}`);
+  });
 };
+let unsaved = false, busy = false;
 
 export interface OpenOptions { mode?: Mode; reviseOf?: string }
 
 /** Il comando "Assistente…": mostra ciò che verrà inviato, e solo dopo un clic su Invia manda la richiesta. */
 export async function openAssistant(opts: OpenOptions = {}): Promise<void> {
+  if (busy) return void message("Assistente", "Una richiesta è già in corso: aspetta la risposta.");
+  busy = true;
+  try { await run(opts); } finally { busy = false; }
+}
+
+async function run(opts: OpenOptions): Promise<void> {
   const cfg = loadConfig();
   if (!configured()) return void openAssistSettings();
   const saved = await loadProfile().catch(() => null);

@@ -156,3 +156,9 @@ describe("secrets", () => {
     await expect(hasSecret("a b")).rejects.toThrow(/nome/i);
   });
 });
+
+describe("what the provider does not need", () => {
+  it("the map from T1 to real track positions stays on this side", () => {
+    expect(JSON.stringify(toProviderRequest(request()))).not.toContain('"refs"');
+  });
+});

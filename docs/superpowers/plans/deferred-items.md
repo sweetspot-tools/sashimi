@@ -134,15 +134,15 @@ Taken from each plan's rulings file, minus what was closed afterwards and what p
 
 ### Minors
 - [ ] src/history/proposals.test.ts "opens in a time that does not grow with the square" compares a time ratio against 8 and failed twice at 8.03 and 9.1 in a full parallel run (passes alone); loosen or measure CPU time — not caused by plan 011
-- [ ] context.refs (ref to real track index) is sent to the provider
+- [x] context.refs (ref to real track index) is sent to the provider (done after the final review)
 - [ ] reused messages are computed at open and not recomputed when scope narrows, with no way to exclude them
-- [ ] a tie is checked against the base's previous bar even when another op of the same candidate rewrites that bar
+- [x] a tie is checked against the base's previous bar even when another op of the same candidate rewrites that bar (done after the final review)
 - [ ] a pickup bar accepts any length up to nominal, so a proposal can lengthen the pickup for all tracks
-- [ ] the moveSection label is "Sposta la sezione N" with no destination
+- [x] the moveSection label is "Sposta la sezione N" with no destination (done after the final review)
 - [ ] Save as alternative maps bar indices onto today's Original without a base check
-- [ ] no guard or indicator for a request in flight; a second send can overwrite the first conversation
+- [x] no guard or indicator for a request in flight; a second send can overwrite the first conversation (done after the final review)
 - [ ] Anthropic max_tokens 8192 truncates long arrangements into "la risposta non contiene JSON"
-- [ ] pressing Salta in the first-run profile still saves an artist already added
+- [x] pressing Salta in the first-run profile still saves an artist already added (done after the final review)
 - [ ] the track filter is stored as indices and selects other tracks after a reorder
-- [ ] a corrupt assist.json makes persistence fail silently
+- [x] a corrupt assist.json makes persistence fail silently (done after the final review)
 - [ ] app/e2e/assist.mjs is not part of CI

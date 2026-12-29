@@ -102,7 +102,7 @@ describe("a section move flows through preview, plan and apply", () => {
   });
   it("the preview result has the sections in the new order", () => {
     const p = preview();
-    expect(p.changes.map(c => c.label)).toEqual(["Sposta la sezione 4"]);
+    expect(p.changes.map(c => c.label)).toEqual(["Sposta «C» (sezione 4) prima della sezione 1"]);
     expect(names(resultOf(p, p.changes.map(c => c.id)))).toEqual(["C", "A", "B", "A"]);
     expect(names(resultOf(p, []))).toEqual(["A", "B", "A", "C"]);
   });

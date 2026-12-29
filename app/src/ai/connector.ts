@@ -36,6 +36,7 @@ const profileText = (p: ProfileBlock): string => [
  */
 export function toProviderRequest(r: ComposedRequest): unknown {
   const context: Record<string, unknown> = { ...r.context };
+  delete context.refs; // da T1 alla posizione vera: serve qui per convalidare, al modello non serve
   if (r.reused.length) context.earlier = [...r.reused];
   return {
     contract: r.contract,

@@ -3,6 +3,7 @@
 import { realize } from "../fretting";
 import { Beat, Note, Song, TRACK_COLORS, Track, newTrack } from "../model";
 import { Candidate, NoteSpec, Op } from "./proposal";
+import { sections } from "../sections";
 import { moveSections } from "./structure";
 
 export interface Change { id: string; label: string; ops: number[]; needs: string[] } // `needs`: id dei cambiamenti richiesti
@@ -44,6 +45,11 @@ function lostOf(cell?: Beat[][]): string[] {
   if (cell.filter(v => v.length).length > 1) out.push("seconda voce");
   return out;
 }
+/** Quale sezione si sposta e dove va: `to` è la posizione davanti a cui si inserisce, il numero di sezioni vale "in fondo". */
+function moveLabel(base: Song, op: Extract<Op, { op: "moveSection" }>): string {
+  const list = sections(base), name = list[op.from]?.name;
+  return `Sposta ${name ? `«${name}» (sezione ${op.from + 1})` : `la sezione ${op.from + 1}`} ${op.to >= list.length ? "in fondo" : `prima della sezione ${op.to + 1}`}`;
+}
 const suffix = (s?: Set<string>) => (s && s.size ? ` (sostituisce: ${[...s].join(", ")})` : "");
 
 export function buildPreview(base: Song, c: Candidate, refs: Record<string, number>, name: string, revises?: string, taken: readonly string[] = []): Preview {
@@ -56,7 +62,7 @@ export function buildPreview(base: Song, c: Candidate, refs: Record<string, numb
       return;
     }
     if (op.op === "moveSection") {
-      changes.push({ id: `c${changes.length + 1}`, label: `Sposta la sezione ${op.from + 1}`, ops: [i], needs: [] });
+      changes.push({ id: `c${changes.length + 1}`, label: moveLabel(base, op), ops: [i], needs: [] });
       return;
     }
     const key = `${op.op}:${op.track}`;

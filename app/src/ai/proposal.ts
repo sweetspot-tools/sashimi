@@ -167,6 +167,7 @@ export function validate(c: Candidate, base: Song, target: Target, refs: Record<
   const ok: Op[] = [], diagnostics: Diagnostic[] = [];
   const added = new Map<string, { ok: boolean; track: Track }>();
   const written = new Map<string, Set<number>>(); // traccia -> battute già scritte da questo candidato
+  const ends = new Map<string, Map<number, number[]>>(); // traccia -> battuta -> altezze dell'ultimo movimento, come le lascia questo candidato
   let newTrackTaken = false;
   const nb = base.bars.length;
   c.ops.forEach((op, i) => {
@@ -206,7 +207,11 @@ export function validate(c: Candidate, base: Song, target: Target, refs: Record<
     if (op.to >= nb) return no("scope", `la battuta ${op.to} non esiste: il brano ha ${nb} battute`);
     const seen = written.get(key) ?? new Set<number>();
     for (let b = op.from; b <= op.to; b++) if (seen.has(b)) return no("schema", `la battuta ${b} della traccia ${op.track} è scritta da due operazioni`);
-    if (op.op === "clearBars") { for (let b = op.from; b <= op.to; b++) seen.add(b); written.set(key, seen); ok.push(op); return; }
+    if (op.op === "clearBars") {
+      const e = ends.get(key) ?? new Map<number, number[]>();
+      for (let b = op.from; b <= op.to; b++) { seen.add(b); e.set(b, []); }
+      ends.set(key, e); written.set(key, seen); ok.push(op); return;
+    }
     // setBars: durate esatte, poi note suonabili
     for (let k = 0; k < op.bars.length; k++) {
       const bi = op.from + k, bar = base.bars[bi], total = barTicks(bar), content = Math.round(op.bars[k].reduce((a, n) => a + specTicks(n), 0));
@@ -215,6 +220,8 @@ export function validate(c: Candidate, base: Song, target: Target, refs: Record<
     }
     let near = 3, prev: number[] = [];
     if (op.from > 0 && base.tracks.includes(t)) { const v = t.bars[op.from - 1]?.[0]; const b = v?.[v.length - 1]; if (b) prev = b.notes.map(n => midiOf(t, n)); }
+    const left = op.from > 0 ? ends.get(key)?.get(op.from - 1) : undefined; // una battuta già riscritta da questo candidato vale più di quella del brano
+    if (left) prev = left;
     for (let k = 0; k < op.bars.length; k++) {
       for (const g of op.bars[k]) {
         const pitches = g.pitches;
@@ -229,6 +236,9 @@ export function validate(c: Candidate, base: Song, target: Target, refs: Record<
         prev = pitches;
       }
     }
+    const e = ends.get(key) ?? new Map<number, number[]>();
+    op.bars.forEach((groups, k) => e.set(op.from + k, groups.length ? [...groups[groups.length - 1].pitches] : []));
+    ends.set(key, e);
     for (let b = op.from; b <= op.to; b++) seen.add(b);
     written.set(key, seen);
     ok.push(op);

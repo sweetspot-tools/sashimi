@@ -15,7 +15,7 @@ export const defaultSources = (): SuggestionSource[] => [
 export async function openProfile(sources: SuggestionSource[] = defaultSources(), first = false): Promise<void> {
   const d = dialogHost();
   const loaded = await loadProfile();
-  let p: Profile = loaded.profile, said = "", offered: { label: string; items: Suggestion[]; picked: Set<number> } | null = null;
+  let p: Profile = loaded.profile, skipped = false, said = "", offered: { label: string; items: Suggestion[]; picked: Set<number> } | null = null;
   const catalog: ArtistEntry[] = await loadIndex();
   const render = () => {
     d.className = "wide ai-profile";
@@ -44,7 +44,7 @@ export async function openProfile(sources: SuggestionSource[] = defaultSources()
       if (!t) return;
       try {
         said = "";
-        if (t.hasAttribute("data-skip")) { await skipOnboarding(); return d.close(); }
+        if (t.hasAttribute("data-skip")) { await skipOnboarding(); skipped = true; return d.close(); } // saltare non salva ciò che si era già scritto
         if (t.hasAttribute("data-save")) { readFields(); await saveProfile(p, true); return d.close(); }
         readFields();
         if (t.dataset.clear) p = clearField(p, t.dataset.clear as keyof Profile);
@@ -76,7 +76,7 @@ export async function openProfile(sources: SuggestionSource[] = defaultSources()
     d.addEventListener("input", onInput);
     d.onclose = async () => {
       d.removeEventListener("click", onClick); d.removeEventListener("change", onChange); d.removeEventListener("input", onInput);
-      if (first) await saveProfile(p, true).catch(() => {}); // chiusa con Esc: il passo è stato offerto, il profilo resta com'è
+      if (first && !skipped) await saveProfile(p, true).catch(() => {}); // chiusa con Esc: il passo è stato offerto, il profilo resta com'è
       document.getElementById("score-scroll")?.focus({ preventScroll: true });
       resolve();
     };

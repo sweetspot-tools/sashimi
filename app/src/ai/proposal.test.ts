@@ -270,3 +270,31 @@ describe("parseResponse", () => {
     expect((r.candidates[0].ops[1] as Extract<Op, { op: "setBars" }>).bars[0][0].pitches[0]).toBe(64);
   });
 });
+
+describe("a tie follows what the candidate itself wrote before it", () => {
+  const whole1 = (p: number): NoteSpec[] => [{ d: 1, pitches: [p] }];
+  const tied: NoteSpec = { d: 1, pitches: [64], tech: { tie: true } };
+  const t1 = target({ range: { from: 1, to: 5 } });
+  it("a tie into a bar that an earlier operation rewrote with another pitch is refused", () => {
+    const s = song(); s.tracks[0].bars[1] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }]];
+    const r = validate(cand(set("T1", 1, [whole1(60)]), set("T1", 2, [[tied]])), s, t1, refs);
+    expect(r.diagnostics.map(d => d.code)).toEqual(["unplayable"]);
+    expect(r.ok).toHaveLength(1);
+  });
+  it("a tie into a bar that an earlier operation wrote with the same pitch is accepted, even if the song had nothing there", () => {
+    const r = validate(cand(set("T1", 1, [whole1(64)]), set("T1", 2, [[tied]])), song(), t1, refs);
+    expect(r.diagnostics).toEqual([]);
+  });
+  it("a tie into a bar that an earlier operation emptied is refused", () => {
+    const s = song(); s.tracks[0].bars[1] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }]];
+    const r = validate(cand({ op: "clearBars", track: "T1", from: 1, to: 1 }, set("T1", 2, [[tied]])), s, t1, refs);
+    expect(r.diagnostics.map(d => d.code)).toEqual(["unplayable"]);
+  });
+  it("a rejected rewrite does not count", () => {
+    const s = song(); s.tracks[0].bars[1] = [[{ d: 1, notes: [{ s: 0, f: 0 }] }]];
+    const overflow = set("T1", 1, [[{ d: 1, pitches: [60] }, { d: 1, pitches: [60] }]]);
+    const r = validate(cand(overflow, set("T1", 2, [[tied]])), s, t1, refs);
+    expect(r.diagnostics.map(d => d.code)).toEqual(["overflow"]);
+    expect(r.ok).toHaveLength(1);
+  });
+});

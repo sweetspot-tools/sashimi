@@ -53,7 +53,13 @@ describe("preview changes", () => {
   it("a section move is a change of its own", () => {
     const p = buildPreview(song(), { name: "x", ops: [{ op: "moveSection", from: 0, to: 2 }] }, refs, "x");
     expect(p.changes).toHaveLength(1);
-    expect(p.changes[0].label).toMatch(/sezione 1/);
+    expect(p.changes[0].label).toBe("Sposta la sezione 1 in fondo");
+  });
+  it("a section move names the section and says where it goes", () => {
+    const s = song(); s.bars[0].section = "Strofa"; s.bars[2].section = "Ritornello";
+    const at = (to: number) => buildPreview(s, { name: "x", ops: [{ op: "moveSection", from: 1, to }] }, refs, "x").changes[0].label;
+    expect(at(0)).toBe("Sposta «Ritornello» (sezione 2) prima della sezione 1");
+    expect(at(2)).toBe("Sposta «Ritornello» (sezione 2) in fondo");
   });
 });
 
