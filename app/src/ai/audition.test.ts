@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Song, emptySong, ensureIds, newTrack } from "../model";
-import { auditionSource, conflictText, expansionText, togglePick } from "./audition";
+import { auditionSource, conflictText, expansionText, occurrencesText, togglePick } from "./audition";
 import { buildPreview, resultOf } from "./preview";
 import { NoteSpec, Op } from "./proposal";
 
@@ -98,5 +98,21 @@ describe("texts", () => {
   it("an expansion says how many occurrences and which section", () => {
     expect(expansionText({ link: "L", name: "Strofa", occurrences: 3 })).toBe("La sezione «Strofa» ha 3 occorrenze collegate: la modifica si riporta su tutte");
     expect(expansionText({ link: "L", name: "", occurrences: 2 })).toBe("Una sezione senza nome ha 2 occorrenze collegate: la modifica si riporta su tutte");
+  });
+});
+
+describe("occurrencesText", () => {
+  it("says where a linked section appears and which one moves", () => {
+    expect(occurrencesText([{ link: "L", name: "A", from: 0, to: 1 }, { link: "L", name: "A", from: 4, to: 5 }])).toBe("«A» compare 2 volte (battute 1-2, 5-6): si sposta solo quella indicata");
+  });
+  it("a single occurrence is just its bars, and a one-bar section is one number", () => {
+    expect(occurrencesText([{ name: "B", from: 2, to: 3 }])).toBe("«B», battute 3-4");
+    expect(occurrencesText([{ from: 7, to: 7 }])).toBe("la sezione, battute 8");
+  });
+  it("nothing to say for nothing", () => {
+    expect(occurrencesText([])).toBe("");
+  });
+  it("a conflict about the sections reads as such", () => {
+    expect(conflictText({ track: "", bar: 0, kind: "structure" }, [], {})).toBe("Le sezioni del brano sono cambiate dopo la proposta");
   });
 });

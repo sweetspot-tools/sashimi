@@ -3,6 +3,7 @@
 import { realize } from "../fretting";
 import { Beat, Note, Song, TRACK_COLORS, Track, newTrack } from "../model";
 import { Candidate, NoteSpec, Op } from "./proposal";
+import { moveSections } from "./structure";
 
 export interface Change { id: string; label: string; ops: number[]; needs: string[] } // `needs`: id dei cambiamenti richiesti
 export interface Preview {
@@ -100,6 +101,7 @@ export function resultOf(p: Preview, picked: string[]): Song {
   const idx = new Set<number>();
   for (const c of p.changes) if (want.has(c.id)) c.ops.forEach(i => idx.add(i));
   const created = new Map<string, number>(); // id di addTrack -> posizione nel brano
+  const moves: Op[] = [];
   p.candidate.ops.forEach((op: Op, i) => {
     if (!idx.has(i)) return;
     if (op.op === "addTrack") {
@@ -108,7 +110,7 @@ export function resultOf(p: Preview, picked: string[]): Song {
       created.set(op.id, song.tracks.push(t) - 1);
       return;
     }
-    if (op.op === "moveSection") return; // lo spostamento di sezioni lo applica `structure.ts` (revisione dell'intero brano)
+    if (op.op === "moveSection") { moves.push(op); return; } // le sezioni si spostano alla fine, con `structure.ts`
     const ti = created.get(op.track) ?? p.refs[op.track];
     const t = song.tracks[ti];
     if (!t) return;
@@ -120,5 +122,6 @@ export function resultOf(p: Preview, picked: string[]): Song {
       t.bars[op.from + k] = [voice];
     });
   });
+  if (moves.length) moveSections(song, moves);
   return song;
 }

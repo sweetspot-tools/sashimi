@@ -28,6 +28,7 @@ export function togglePick(p: Preview, picked: string[], id: string): string[] {
 export function conflictText(c: Conflict, trackNames: string[], refs: Record<string, number>): string {
   const name = refs[c.track] !== undefined ? (trackNames[refs[c.track]] ?? c.track) : "traccia nuova";
   switch (c.kind) {
+    case "structure": return "Le sezioni del brano sono cambiate dopo la proposta";
     case "track-missing": return `${name}: la traccia non c'è più`;
     case "removed": return `${name}, battuta ${c.bar + 1}: non c'è più`;
     case "frozen": return `${name}, battuta ${c.bar + 1}: la sezione è bloccata`;
@@ -37,3 +38,11 @@ export function conflictText(c: Conflict, trackNames: string[], refs: Record<str
 
 export const expansionText = (e: Expansion): string =>
   `${e.name ? `La sezione «${e.name}»` : "Una sezione senza nome"} ha ${e.occurrences} occorrenze collegate: la modifica si riporta su tutte`;
+
+/** Dove si trovano le occorrenze toccate da uno spostamento di sezione, a parole. */
+export function occurrencesText(list: { name?: string; link?: string; from: number; to: number }[]): string {
+  if (!list.length) return "";
+  const at = list.map(o => (o.from === o.to ? `${o.from + 1}` : `${o.from + 1}-${o.to + 1}`));
+  const first = list[0], who = first.name ? `«${first.name}»` : "la sezione";
+  return list.length > 1 ? `${who} compare ${list.length} volte (battute ${at.join(", ")}): si sposta solo quella indicata` : `${who}, battute ${at[0]}`;
+}

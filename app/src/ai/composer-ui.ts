@@ -67,7 +67,7 @@ export function showComposer(initial: ComposerState, env: ComposerEnv): Promise<
     const ownFocus = (e: Event) => (e.target as HTMLElement).id || undefined;
     host.addEventListener("change", e => {
       const t = e.target as HTMLInputElement | HTMLSelectElement, f = ownFocus(e);
-      if (t.id === "ai-mode") return update(setMode(s, t.value as Mode), f);
+      if (t.id === "ai-mode") return update(setMode(s, t.value as Mode, env.song), f);
       if (t.id === "ai-preset") return update(setPreset(s, env.presets.find(p => p.name === t.value)), f);
       if (t.name === "ai-target") return update(setTime(s, t.value as TimeChoice, env.song, env.pos, "target"));
       if (t.id === "ai-read") return update(setTime(s, t.value as TimeChoice, env.song, env.pos, "read"), f);

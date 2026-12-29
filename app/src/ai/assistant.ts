@@ -83,10 +83,10 @@ export async function openAssistant(opts: OpenOptions = {}): Promise<void> {
 
 if (import.meta.env?.DEV) {
   // solo per le prove nel browser: una risposta del modello già pronta passa dalla stessa convalida e dalla stessa revisione
-  Object.assign(window, { __aiFixture: { async review(candidates: unknown) {
+  Object.assign(window, { __aiFixture: { async review(candidates: unknown, mode?: Mode) {
     ensureIds(st.song);
     const conv = newConversation(st.song), pos = position(), dest = { id: "fixture", label: "Prova", host: "localhost", local: true };
-    const state = requestNewTrack(openComposer(conv, st.song, pos, [dest]), "bass", "Basso", { from: 0, to: 1 });
+    const state = mode === "wholeSong" ? openComposer(conv, st.song, pos, [dest], { mode }) : requestNewTrack(openComposer(conv, st.song, pos, [dest]), "bass", "Basso", { from: 0, to: 1 });
     const out = await requestProposals({ conv, state, song: st.song, presets: [], profile: undefined, connector: { id: "fixture", kind: "local", label: "Prova", baseUrl: "http://localhost:1", model: "m" }, send: async () => ({ candidates }) });
     if (out.previews.length) openReview(out.conv, out.previews[0], { experiments: experimentsPort(), diagnostics: out.diagnostics });
     return { previews: out.previews.length, diagnostics: out.diagnostics };

@@ -4,10 +4,11 @@ import { Song, Track } from "../model";
 import { canon, isFrozen, sections } from "../sections";
 import { closure, Preview, resultOf } from "./preview";
 import { Op } from "./proposal";
+import { moveSections, structureShape } from "./structure";
 
 /** L'editor visto dall'assistente: una sola modifica annullabile, e la fotografia del brano di adesso. */
 export interface EditPort { edit(label: string, fn: (song: Song) => void): { ok: boolean; why?: string }; snapshotNow(): Song }
-export interface Conflict { track: string; bar: number; kind: "changed-since-base" | "removed" | "track-missing" | "frozen" }
+export interface Conflict { track: string; bar: number; kind: "changed-since-base" | "removed" | "track-missing" | "frozen" | "structure" }
 export interface Expansion { link: string; name: string; occurrences: number }
 
 type Cell = Track["bars"][number];
@@ -38,17 +39,18 @@ function locate(base: Song, current: Song) {
  * sparita, una sezione bloccata), le sezioni collegate che si allargherebbero ad altre occorrenze, e il brano che ne verrebbe.
  * Una cella già uguale al risultato proposto, o ancora uguale alla base, non è un conflitto.
  */
-export function plan(p: Preview, picked: string[], current: Song): { conflicts: Conflict[]; expansions: Expansion[]; result: Song; writes: Write[]; res: Song; created: Map<string, number> } {
+export function plan(p: Preview, picked: string[], current: Song): { conflicts: Conflict[]; expansions: Expansion[]; result: Song; writes: Write[]; res: Song; created: Map<string, number>; moves: Op[] } {
   const want = new Set(closure(p, picked)), idx = new Set<number>();
   for (const c of p.changes) if (want.has(c.id)) c.ops.forEach(i => idx.add(i));
   const res = resultOf(p, picked), where = locate(p.base, current), conflicts: Conflict[] = [], writes: Write[] = [];
   const seen = new Set<string>(), flag = (c: Conflict) => { const k = `${c.track}:${c.bar}:${c.kind}`; if (!seen.has(k)) { seen.add(k); conflicts.push(c); } };
   const created = new Map<string, number>(); // id di addTrack -> posizione nel risultato
+  const moves: Op[] = [];
   let next = p.base.tracks.length;
   p.candidate.ops.forEach((op: Op, i) => {
     if (!idx.has(i)) return;
     if (op.op === "addTrack") { created.set(op.id, next++); return; }
-    if (op.op === "moveSection") return;
+    if (op.op === "moveSection") { moves.push(op); return; }
     const isNew = created.has(op.track), ti = isNew ? -1 : p.refs[op.track];
     let cti: number | null = null;
     if (!isNew) {
@@ -68,16 +70,19 @@ export function plan(p: Preview, picked: string[], current: Song): { conflicts: 
       writes.push({ track: isNew ? { created: op.track } : cti!, bar: cb, cell: structuredClone(proposed) });
     }
   });
-  // il brano risultante: il corrente con solo queste celle riscritte
+  // le sezioni si possono spostare solo se sono ancora come nell'anteprima: altrimenti si sposterebbe la sezione sbagliata
+  if (moves.length && structureShape(p.base) !== structureShape(current)) flag({ track: "", bar: 0, kind: "structure" });
+  // il brano risultante: il corrente con solo queste celle riscritte e queste sezioni spostate
   const result = structuredClone(current);
   writeAll(result, writes, res, created);
+  moveSections(result, moves);
   // sezioni collegate: scrivere in un'occorrenza si riporta sulle altre
   const list = sections(current), expansions = new Map<string, Expansion>();
   for (const w of writes) {
     const s = list.find(x => w.bar >= x.from && w.bar <= x.to);
     if (s?.link && s.count > 1 && !expansions.has(s.link)) expansions.set(s.link, { link: s.link, name: s.name ?? "", occurrences: s.count });
   }
-  return { conflicts, expansions: [...expansions.values()], result, writes, res, created };
+  return { conflicts, expansions: [...expansions.values()], result, writes, res, created, moves };
 }
 
 /** Scrive le celle approvate in `song`; le tracce nuove si aggiungono con le battute del brano di adesso. */
@@ -102,6 +107,6 @@ export function apply(p: Preview, picked: string[], port: EditPort, confirmed: {
   if (pl.conflicts.length) return { applied: false, reason: "conflict", conflicts: pl.conflicts };
   if (pl.expansions.length && !confirmed.expansions) return { applied: false, reason: "expansion", expansions: pl.expansions };
   if (!pl.writes.length && !closure(p, picked).length) return { applied: false, reason: "rejected", message: "Non c'è nulla da applicare" };
-  const out = port.edit(`Assistente: ${p.name}`, song => writeAll(song, pl.writes, pl.res, pl.created));
+  const out = port.edit(`Assistente: ${p.name}`, song => { writeAll(song, pl.writes, pl.res, pl.created); moveSections(song, pl.moves); });
   return out.ok ? { applied: true } : { applied: false, reason: "rejected", ...(out.why ? { message: out.why } : {}) };
 }

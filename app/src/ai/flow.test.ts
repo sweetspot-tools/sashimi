@@ -96,6 +96,21 @@ describe("requestProposals", () => {
     expect(r.conv.previews).toEqual([]);
     expect(r.diagnostics[0].code).toBe("scope");
   });
+  it("in whole-song review an unsupported operation becomes a discussion note and the explanation stays", async () => {
+    const s = song(); s.bars[4].section = "B";
+    const st = { ...state(), mode: "wholeSong" as const, preset: undefined, presetMode: undefined, target: { range: { from: 0, to: -1 }, tracks: [] as number[] } };
+    const r = await run({ candidates: [{ name: "Idea", explanation: "Dividerei il ritornello", ops: [{ op: "splitSection", at: 3 }, { op: "moveSection", from: 1, to: 0 }] }] }, { song: s, state: st }).out;
+    expect(r.conv.previews).toHaveLength(1);
+    expect(r.diagnostics).toEqual([expect.objectContaining({ code: "dependency", candidate: 0, op: 0 })]);
+    const only = await run({ candidates: [{ name: "Idea", explanation: "Aggiungerei un ponte", ops: [{ op: "insertSection" }] }] }, { song: s, state: st }).out;
+    expect(only.conv.previews).toEqual([]);
+    expect(only.conv.messages[1].text).toContain("Aggiungerei un ponte");
+    expect(only.diagnostics.map(d => d.code)).toEqual(["dependency"]);
+  });
+  it("outside whole-song review an unknown operation stays a strict schema error", async () => {
+    const r = await run({ candidates: [{ name: "Idea", explanation: "x", ops: [{ op: "splitSection" }] }] }).out;
+    expect(r.diagnostics.map(d => d.code)).toEqual(["schema"]);
+  });
   it("a revision records the version it revises and is a separate candidate", async () => {
     const first = await run({ candidates: [good] }).out;
     const second = await run({ candidates: [{ ...good, name: "Più semplice" }] }, { conv: first.conv, reviseOf: first.conv.previews[0].id }).out;

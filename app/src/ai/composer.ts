@@ -6,6 +6,7 @@ import { Destination } from "./connector";
 import { ComposedRequest, composeRequest } from "./context";
 import { Extra, MODE_LABEL, Mode, Preset, ProfileBlock } from "./modes";
 import { NoteBlock, ProjectRef, noteBlocks } from "./notes";
+import { structureTarget } from "./structure";
 import { BarRange, Position, Scope, Target, TimeChoice, authorizeNewTrack, defaultScope, initialTarget, rangeFor, widenRead } from "./scope";
 
 export interface ComposerState {
@@ -15,6 +16,8 @@ export interface ComposerState {
   trackCount: number;
   /** Se c'è un profilo con qualcosa dentro: senza, "incluso" direbbe il falso. Non detto vuol dire non lo so. */
   hasProfile?: boolean;
+  /** Cosa si era scelto prima della revisione dell'intero brano, da riportare quando si torna a un'altra modalità. */
+  before?: { scope: Scope; target: Target };
 }
 export interface Summary { lines: string[]; canSend: boolean; blocking: string[] }
 export interface ComposerOptions { opener?: ProjectRef | null; chosen?: ProjectRef | null; mode?: Mode; hasProfile?: boolean }
@@ -31,21 +34,30 @@ export function openComposer(c: Conversation, song: Song, pos: Position, destina
   if (!c.included.song) excluded.add("song");
   const last = [...c.messages].reverse().find(m => m.request)?.request?.destination;
   const destination = destinations.find(d => d.id === last) ?? (destinations.length === 1 ? destinations[0] : null);
-  return {
+  const state: ComposerState = {
     mode: opts.mode ?? "arrange", instruction: "", scope, target, destination,
     notes: noteBlocks(song, opts.opener ?? null, opts.chosen ?? null, excluded), extra: [],
     includeProfile: c.includeProfile, reused: reusedFor(c, scope), trackCount: song.tracks.length,
     ...(opts.hasProfile === undefined ? {} : { hasProfile: opts.hasProfile }),
   };
+  return state.mode === "wholeSong" ? setMode({ ...state, mode: "arrange" }, "wholeSong", song) : state;
 }
 
 const clone = (s: ComposerState): ComposerState => structuredClone(s);
 const barsText = (r: BarRange) => (r.from === r.to ? `battuta ${r.from + 1}` : `battute ${r.from + 1}-${r.to + 1}`);
 const sameRange = (a: BarRange, b: BarRange) => a.from === b.from && a.to === b.to;
 
-export function setMode(s: ComposerState, mode: Mode): ComposerState {
-  const n = clone(s); n.mode = mode;
+export function setMode(s: ComposerState, mode: Mode, song?: Song): ComposerState {
+  const n = clone(s), was = s.mode; n.mode = mode;
   if (n.preset && n.presetMode !== mode) { delete n.preset; delete n.presetMode; }
+  if (mode === "wholeSong" && was !== "wholeSong") {
+    // la revisione dell'intero brano legge tutto e non può modificare battute né tracce: solo l'ordine delle sezioni
+    n.before = { scope: clone(s).scope, target: clone(s).target };
+    n.scope = { ...n.scope, time: "song", read: { from: 0, to: Math.max(0, (song?.bars.length ?? n.scope.read.to + 1) - 1) } };
+    n.target = structureTarget();
+  } else if (mode !== "wholeSong" && was === "wholeSong" && n.before) {
+    n.scope = n.before.scope; n.target = n.before.target; delete n.before;
+  }
   return n;
 }
 /** Un preset deriva sempre da una modalità standard: sceglierlo porta con sé la sua modalità. */
@@ -58,6 +70,7 @@ export function setPreset(s: ComposerState, p: Preset | undefined): ComposerStat
 
 /** Cambia il bersaglio o solo ciò che si legge. Leggere l'intero brano non allarga ciò che si può modificare. */
 export function setTime(s: ComposerState, time: TimeChoice, song: Song, pos: Position, what: "target" | "read"): ComposerState {
+  if (s.mode === "wholeSong") return s; // legge sempre l'intero brano
   if (what === "read") {
     const w = widenRead(s.target, s.scope, time, song, pos);
     return { ...clone(s), scope: w.scope, target: w.target };
@@ -71,8 +84,9 @@ export function setTime(s: ComposerState, time: TimeChoice, song: Song, pos: Pos
 
 export function toggleTrack(s: ComposerState, i: number): ComposerState {
   if (!Number.isInteger(i) || i < 0 || i >= s.trackCount) return s;
-  const n = clone(s), flip = (list: number[]) => (list.includes(i) ? list.filter(t => t !== i) : [...list, i].sort((a, b) => a - b));
+  const n = clone(s), whole = s.mode === "wholeSong", flip = (list: number[]) => (list.includes(i) ? list.filter(t => t !== i) : [...list, i].sort((a, b) => a - b));
   n.scope.tracks = flip(n.scope.tracks);
+  if (whole) return n;
   n.target.tracks = n.scope.tracks.includes(i) ? [...new Set([...n.target.tracks, i])].sort((a, b) => a - b) : n.target.tracks.filter(t => t !== i);
   return n;
 }
@@ -92,6 +106,7 @@ export function chooseDestination(s: ComposerState, id: string, destinations: De
   return { ...clone(s), destination: destinations.find(d => d.id === id) ?? null };
 }
 export function requestNewTrack(s: ComposerState, kind: Target["newTrack"] extends infer N ? (N extends { kind: infer K } ? K : never) : never, name: string, range: BarRange | null): ComposerState {
+  if (s.mode === "wholeSong") return s; // la revisione dell'intero brano non aggiunge tracce
   const n = clone(s);
   n.target.newTrack = { kind, name, range: range ? { ...range } : { ...NO_RANGE } };
   return n;
@@ -109,10 +124,11 @@ export function summary(s: ComposerState, song: Song): Summary {
   if (!d) blocking.push("Scegli una destinazione prima di inviare");
   lines.push(`Modalità: ${MODE_LABEL[s.mode]}${s.preset ? `, preset «${s.preset}»` : ""}`);
   const same = sameRange(s.scope.read, s.target.range);
-  lines.push(`Bersaglio: ${same ? `${TIME_LABEL[s.scope.time]}, ` : ""}${barsText(s.target.range)}`);
+  const whole = s.mode === "wholeSong";
+  lines.push(whole ? "Bersaglio: solo l'ordine delle sezioni" : `Bersaglio: ${same ? `${TIME_LABEL[s.scope.time]}, ` : ""}${barsText(s.target.range)}`);
   const names = (list: number[]) => list.map(i => song.tracks[i]?.name ?? `traccia ${i + 1}`).join(", ");
   lines.push(`Tracce: ${s.scope.tracks.length ? names(s.scope.tracks) : "nessuna"}`);
-  if (!s.scope.tracks.length || (!s.target.tracks.length && !s.target.newTrack)) blocking.push("Scegli almeno una traccia da modificare");
+  if (!whole && (!s.scope.tracks.length || (!s.target.tracks.length && !s.target.newTrack))) blocking.push("Scegli almeno una traccia da modificare");
   const nt = s.target.newTrack;
   if (nt) {
     lines.push(`Traccia nuova: ${nt.name.trim() || "senza nome"} (${KIND_LABEL[nt.kind]}), ${nt.range.to < nt.range.from ? "nessun intervallo" : barsText(nt.range)}`);

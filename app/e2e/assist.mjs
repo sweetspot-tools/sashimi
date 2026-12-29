@@ -80,6 +80,23 @@ try {
   await page.focus("#score-scroll");
   await page.keyboard.press("Control+z");
   check(await page.evaluate(() => window.sashimi.st.song.tracks.length) === before, "Ctrl+z toglie la traccia in un solo passo");
+  // revisione dell'intero brano: una sezione si sposta in un solo passo annullabile, e un'operazione non supportata resta una nota
+  await page.evaluate(() => {
+    const s = window.sashimi.st.song;
+    s.bars.forEach(b => { delete b.section; delete b.link; });
+    s.bars[0].section = "A"; s.bars[2].section = "B"; s.bars[4].section = "C";
+  });
+  const order = () => page.evaluate(() => window.sashimi.st.song.bars.map(b => b.section).filter(Boolean).join(""));
+  const was = await order();
+  const whole = await page.evaluate(() => window.__aiFixture.review([{ name: "C prima", explanation: "Aprirei con il finale", ops: [{ op: "splitSection", at: 1 }, { op: "moveSection", from: 2, to: 0 }] }], "wholeSong"));
+  check(whole.previews === 1 && whole.diagnostics.some(d => d.code === "dependency"), `la mossa vale e l'operazione ignota è una nota: ${JSON.stringify(whole)}`);
+  await page.waitForSelector("dialog.ai-review[open]", { timeout: 5000 }).catch(() => problems.push("la revisione dell'intero brano non si apre"));
+  await page.click("dialog.ai-review [data-apply]");
+  await page.waitForTimeout(150);
+  check((await order()) === "CAB" && was === "ABC", `la sezione C passa in testa: ${was} poi ${await order()}`);
+  await page.focus("#score-scroll");
+  await page.keyboard.press("Control+z");
+  check((await order()) === "ABC", "Ctrl+z rimette le sezioni com'erano");
   if (errors.length) problems.push(`errori nella pagina: ${errors.join("; ")}`);
 } finally {
   await browser.close();

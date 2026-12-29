@@ -7,7 +7,8 @@ import { player as mainPlayer } from "../player";
 import { st } from "../state";
 import { EditPort, apply, plan } from "./apply";
 import { ExperimentsPort, Parent, saveAsAlternative, unavailablePort } from "./alternative";
-import { auditionSource, conflictText, expansionText, togglePick } from "./audition";
+import { auditionSource, conflictText, expansionText, occurrencesText, togglePick } from "./audition";
+import { affectedOccurrences } from "./structure";
 import { Conversation, revisionBase } from "./conversation";
 import { Preview, closure } from "./preview";
 import { Diagnostic } from "./proposal";
@@ -48,6 +49,12 @@ export function openReview(conv: Conversation, preview: Preview, env: Partial<Re
     try { await audition.play(0, 0); } catch (err) { said = String(err instanceof Error ? err.message : err); heard = null; }
     render();
   };
+  /** Per uno spostamento di sezione: dove sta la sezione e dove compaiono le sue occorrenze collegate. */
+  const occ = (c: Preview["changes"][number]) => {
+    const op = c.ops.map(i => preview.candidate.ops[i]).find(o => o?.op === "moveSection");
+    const text = op && op.op === "moveSection" ? occurrencesText(affectedOccurrences(e.song(), op)) : "";
+    return text ? ` <span class="note">${h(text)}</span>` : "";
+  };
   function render(focus?: string) {
     const { pl } = current(), blocked = pl.conflicts.length > 0, none = !closure(preview, picked).length;
     const alt = e.experiments.unavailable;
@@ -56,7 +63,7 @@ export function openReview(conv: Conversation, preview: Preview, env: Partial<Re
       ${preview.revises ? `<p class="note">Rivede «${h(conv.previews.find(p => p.id === preview.revises)?.name ?? "una proposta precedente")}»</p>` : ""}
       ${e.diagnostics.length ? `<section aria-label="Operazioni scartate"><h3>Scartate</h3><ul>${e.diagnostics.map(x => `<li>${h(CODE_LABEL[x.code])}: ${h(x.message)}</li>`).join("")}</ul></section>` : ""}
       <section aria-label="Cambiamenti"><h3>Cambiamenti</h3>
-      ${preview.changes.length ? preview.changes.map(c => `<label class="check"><input type="checkbox" data-change="${h(c.id)}"${picked.includes(c.id) ? " checked" : ""}> ${h(c.label)}${c.needs.length ? ` <span class="note">richiede ${h(c.needs.map(n => preview.changes.find(x => x.id === n)?.label ?? "").join(", "))}</span>` : ""}</label>`).join("") : `<p class="note">Nessun cambiamento applicabile.</p>`}</section>
+      ${preview.changes.length ? preview.changes.map(c => `<label class="check"><input type="checkbox" data-change="${h(c.id)}"${picked.includes(c.id) ? " checked" : ""}> ${h(c.label)}${occ(c)}${c.needs.length ? ` <span class="note">richiede ${h(c.needs.map(n => preview.changes.find(x => x.id === n)?.label ?? "").join(", "))}</span>` : ""}</label>`).join("") : `<p class="note">Nessun cambiamento applicabile.</p>`}</section>
       ${blocked ? `<section aria-label="Conflitti" role="alert"><h3>Il brano è cambiato</h3><ul>${pl.conflicts.map(c => `<li>${h(conflictText(c, names(), preview.refs))}</li>`).join("")}</ul><p class="note">Scegli meno cambiamenti o chiedi una revisione.</p></section>` : ""}
       ${pl.expansions.length ? `<section aria-label="Occorrenze collegate"><ul>${pl.expansions.map(x => `<li>${h(expansionText(x))}</li>`).join("")}</ul></section>` : ""}
       ${said ? `<p class="note warn" role="alert">${h(said)}</p>` : ""}

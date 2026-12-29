@@ -7,6 +7,7 @@ import { Conversation, addMessage, addRevision, setTrackFilter } from "./convers
 import { MODE_LABEL, Preset, ProfileBlock } from "./modes";
 import { Preview, buildPreview } from "./preview";
 import { Diagnostic, parseResponse, validate } from "./proposal";
+import { splitUnsupported } from "./structure";
 
 export interface FlowInput {
   conv: Conversation; state: ComposerState; presets: Preset[]; profile: ProfileBlock | undefined; connector: ConnectorConfig;
@@ -23,8 +24,10 @@ export interface FlowResult { conv: Conversation; previews: Preview[]; diagnosti
 export async function requestProposals(i: FlowInput): Promise<FlowResult> {
   const request = compose(i.state, i.contextSong ?? i.song, i.presets, i.profile); // rifiuta ciò che non si può inviare
   const out = await (i.send ?? sendRequest)(i.connector, request, i.state.destination!.id);
-  const parsed = parseResponse({ candidates: out.candidates });
-  const diagnostics: Diagnostic[] = [...parsed.diagnostics];
+  // nella revisione dell'intero brano ciò che non si sa applicare resta una nota da discutere, non una proposta scartata
+  const split = i.state.mode === "wholeSong" ? splitUnsupported({ candidates: out.candidates }) : { raw: { candidates: out.candidates }, discussion: [] as Diagnostic[] };
+  const parsed = parseResponse(split.raw);
+  const diagnostics: Diagnostic[] = [...split.discussion, ...parsed.diagnostics];
   const refs = request.context.refs;
   let conv = setTrackFilter(i.conv, i.state.scope.tracks);
   conv = { ...conv, includeProfile: i.state.includeProfile, included: { project: i.state.notes.every(n => n.source !== "project" || n.included), song: i.state.notes.every(n => n.source !== "song" || n.included) } };
@@ -40,7 +43,8 @@ export async function requestProposals(i: FlowInput): Promise<FlowResult> {
     conv = addRevision(conv, p);
     previews.push(conv.previews[conv.previews.length - 1]);
   });
-  const reply = previews.length ? (out.explanation ?? `Ho preparato: ${previews.map(p => p.name).join(", ")}`) : "Nessuna proposta utilizzabile in questa risposta";
+  const talk = parsed.candidates.map(c => c.explanation).filter((x): x is string => !!x).join("\n\n");
+  const reply = previews.length ? (out.explanation ?? `Ho preparato: ${previews.map(p => p.name).join(", ")}`) : split.discussion.length && (talk || out.explanation) ? `Da discutere: ${out.explanation ?? talk}` : "Nessuna proposta utilizzabile in questa risposta";
   conv = addMessage(conv, { role: "assistant", text: reply, ...(previews.length ? { preview: previews[0].id } : {}) });
   return { conv, previews, diagnostics };
 }
