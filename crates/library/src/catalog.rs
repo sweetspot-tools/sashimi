@@ -334,6 +334,15 @@ impl Catalog {
     pub fn open(dir: &Path) -> Result<Catalog> {
         std::fs::create_dir_all(dir).map_err(|e| CatalogError::Sql(e.to_string()))?;
         let conn = Connection::open_with_flags(dir.join("catalog.db"), OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        Self::init(conn, dir)
+    }
+
+    /// A catalog that lives in memory and writes nothing anywhere: where a rebuild is worked out before anything is committed.
+    pub(crate) fn open_in_memory() -> Result<Catalog> {
+        Self::init(Connection::open_in_memory()?, Path::new(""))
+    }
+
+    fn init(conn: Connection, dir: &Path) -> Result<Catalog> {
         let found: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
         if found > SCHEMA_VERSION {
             return Err(CatalogError::TooNew { found, supported: SCHEMA_VERSION });
@@ -364,6 +373,19 @@ impl Catalog {
         let out = f(self);
         self.in_batch = false;
         self.conn.execute_batch("COMMIT")?;
+        Ok(out)
+    }
+
+    /// `batch` that undoes everything when `f` fails: all or nothing.
+    pub(crate) fn try_batch<R, E>(&mut self, f: impl FnOnce(&mut Catalog) -> std::result::Result<R, E>) -> Result<std::result::Result<R, E>> {
+        if self.in_batch {
+            return Ok(f(self));
+        }
+        self.conn.execute_batch("BEGIN")?;
+        self.in_batch = true;
+        let out = f(self);
+        self.in_batch = false;
+        self.conn.execute_batch(if out.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
         Ok(out)
     }
 
