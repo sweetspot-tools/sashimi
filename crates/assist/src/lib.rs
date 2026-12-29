@@ -8,6 +8,7 @@ mod anthropic;
 mod config;
 mod connector;
 mod credentials;
+pub mod folder;
 mod openai_compat;
 
 pub use anthropic::Anthropic;

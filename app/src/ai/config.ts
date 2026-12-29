@@ -2,10 +2,10 @@
 import { ConnectorConfig, destinationOf } from "./connector";
 import { Preset, validatePreset } from "./modes";
 
-export interface AssistConfig { version: 1; connectors: ConnectorConfig[]; presets: Preset[] }
+export interface AssistConfig { version: 1; connectors: ConnectorConfig[]; presets: Preset[]; /** Suggerimenti dai tag di una cartella di musica: spenti finché non si accendono. */ folderSuggestions: boolean }
 const KEY = "sashimi.assist.config";
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-export const emptyConfig = (): AssistConfig => ({ version: 1, connectors: [], presets: [] });
+export const emptyConfig = (): AssistConfig => ({ version: 1, connectors: [], presets: [], folderSuggestions: false });
 
 function checkConnector(c: ConnectorConfig): string | null {
   if (!c || typeof c !== "object") return "Connessione non valida";
@@ -27,7 +27,7 @@ export function parseConfig(text: string | null): AssistConfig {
   if (!o || o.version !== 1) return emptyConfig();
   const connectors = (Array.isArray(o.connectors) ? o.connectors : []).filter(c => !checkConnector(c)).map(clean);
   const presets = (Array.isArray(o.presets) ? o.presets : []).filter(p => !validatePreset(p)).map(p => ({ name: p.name.trim(), mode: p.mode, instructions: p.instructions }));
-  return { version: 1, connectors, presets };
+  return { version: 1, connectors, presets, folderSuggestions: o.folderSuggestions === true };
 }
 export const loadConfig = (): AssistConfig => parseConfig(localStorage.getItem(KEY));
 export const saveConfig = (c: AssistConfig): void => localStorage.setItem(KEY, JSON.stringify(c));
@@ -48,3 +48,5 @@ export function upsertPreset(c: AssistConfig, p: Preset): AssistConfig {
   return { ...c, presets: c.presets.some(x => x.name === k.name) ? c.presets.map(x => (x.name === k.name ? k : x)) : [...c.presets, k] };
 }
 export const removePreset = (c: AssistConfig, name: string): AssistConfig => ({ ...c, presets: c.presets.filter(p => p.name !== name) });
+
+export const setFolderSuggestions = (c: AssistConfig, on: boolean): AssistConfig => ({ ...c, folderSuggestions: on });

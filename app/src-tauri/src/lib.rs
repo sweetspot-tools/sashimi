@@ -530,6 +530,16 @@ fn assist_secret_delete(account: String) -> Result<(), String> {
     sashimi_assist::OsKeyring.delete(&account)
 }
 
+/// Suggestions from the audio tags in a folder the musician picks here, in a native dialog: the page never names a path.
+/// Only tags are read and links are not followed. Nothing is stored; the app adds a suggestion to the profile only on a click.
+#[tauri::command(async)]
+fn assist_scan_folder(app: tauri::AppHandle, limit: usize) -> Result<Vec<sashimi_assist::folder::TagSuggestion>, String> {
+    let picked = app.dialog().file().set_title("Scegli la cartella della tua musica").blocking_pick_folder();
+    let Some(folder) = picked else { return Ok(Vec::new()) };
+    let path = folder.into_path().map_err(|e| format!("Non riesco a leggere la cartella scelta: {e}."))?;
+    Ok(sashimi_assist::folder::scan(&path, limit.clamp(1, 100)))
+}
+
 /// Reads a `.scorec` change package. The file is only ever read: nothing in it is extracted, run or used as a path,
 /// and its size is checked from the file's metadata before a byte of it is read.
 #[tauri::command(async)]
@@ -631,7 +641,7 @@ pub fn run() {
         .manage(Candidates::default())
         .manage(catalog::CatalogState::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, assist_load, assist_save, assist_send, assist_secret_set, assist_secret_has, assist_secret_delete, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open, write_candidate, commit_candidate, choose_target_path,
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, assist_load, assist_save, assist_send, assist_secret_set, assist_secret_has, assist_secret_delete, assist_scan_folder, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open, write_candidate, commit_candidate, choose_target_path,
             catalog::catalog_startup, catalog::catalog_add_individual, catalog::catalog_roots, catalog::catalog_authorize_root, catalog::catalog_scan, catalog::catalog_search, catalog::catalog_duplicates, catalog::catalog_classify, catalog::catalog_remove, catalog::catalog_restore, catalog::catalog_collections, catalog::catalog_review_delete, catalog::catalog_execute_delete, catalog::catalog_delete_local, catalog::catalog_remove_offline, catalog::project_list, catalog::project_open_mode, catalog::scorep_export, catalog::scorep_plan_import, catalog::scorep_apply_import, catalog::backup_write, catalog::rebuild_plan, catalog::rebuild_apply
         ])
         .run(tauri::generate_context!())

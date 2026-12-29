@@ -1,6 +1,6 @@
 // Connessioni e preset dell'assistente. La chiave si scrive qui e va dritta nell'archivio sicuro del sistema: non entra in nessun dato salvato.
 import { dialogHost, h } from "../dialogs";
-import { AssistConfig, loadConfig, removeConnector, removePreset, saveConfig, upsertConnector, upsertPreset } from "./config";
+import { AssistConfig, loadConfig, removeConnector, removePreset, saveConfig, setFolderSuggestions, upsertConnector, upsertPreset } from "./config";
 import { deleteSecret, hasSecret, setSecret } from "./connector";
 import { MODE_LABEL, STANDARD } from "./modes";
 
@@ -23,7 +23,8 @@ export async function openAssistSettings(onDone?: () => void): Promise<void> {
       <label>Modello<input id="ai-c-model" value=""></label>
       <label>Chiave (opzionale per un modello locale)<input id="ai-c-key" type="password" autocomplete="off" value=""></label>
       <button type="button" data-add-conn>Aggiungi</button></fieldset></section>
-      <section aria-label="Profilo"><h3>Profilo musicale</h3><button type="button" data-profile>Apri il profilo…</button></section>
+      <section aria-label="Profilo"><h3>Profilo musicale</h3><button type="button" data-profile>Apri il profilo…</button>
+      <label class="check"><input type="checkbox" id="ai-folder"${cfg.folderSuggestions ? " checked" : ""}> Suggerisci artisti e generi dai tag di una cartella di musica (legge solo i tag, solo dopo un tuo clic)</label></section>
       <section aria-label="Preset"><h3>Preset personali</h3>
       ${cfg.presets.length ? `<ul>${cfg.presets.map(p => `<li>${h(p.name)} <span class="note">da ${h(MODE_LABEL[p.mode])}</span> <button type="button" data-rm-preset="${h(p.name)}">Rimuovi</button></li>`).join("")}</ul>` : ""}
       <fieldset><legend>Nuovo preset</legend>
@@ -36,6 +37,10 @@ export async function openAssistSettings(onDone?: () => void): Promise<void> {
   };
   const val = (id: string) => (d.querySelector<HTMLInputElement>(`#${id}`)?.value ?? "");
   const guard = async (fn: () => Promise<void> | void) => { try { said = ""; await fn(); } catch (e) { said = String(e instanceof Error ? e.message : e); } await refresh(); render(); };
+  const onChange = (ev: Event) => {
+    const t = ev.target as HTMLInputElement;
+    if (t.id === "ai-folder") { cfg = setFolderSuggestions(cfg, t.checked); saveConfig(cfg); }
+  };
   const onClick = (ev: Event) => {
     const t = (ev.target as HTMLElement).closest<HTMLElement>("button");
     if (!t) return;
@@ -53,7 +58,8 @@ export async function openAssistSettings(onDone?: () => void): Promise<void> {
     if (t.hasAttribute("data-add-preset")) return void guard(() => { cfg = upsertPreset(cfg, { name: val("ai-p-name"), mode: val("ai-p-mode") as never, instructions: val("ai-p-text") }); saveConfig(cfg); });
   };
   d.addEventListener("click", onClick);
-  d.onclose = () => { d.removeEventListener("click", onClick); document.getElementById("score-scroll")?.focus({ preventScroll: true }); onDone?.(); };
+  d.addEventListener("change", onChange);
+  d.onclose = () => { d.removeEventListener("click", onClick); d.removeEventListener("change", onChange); document.getElementById("score-scroll")?.focus({ preventScroll: true }); onDone?.(); };
   render();
   d.showModal();
 }

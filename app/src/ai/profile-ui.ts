@@ -1,11 +1,14 @@
 // Il profilo musicale: si scrive a mano, oppure si sceglie fra i suggerimenti di una fonte. Il passo del primo avvio si può saltare.
 import { dialogHost, h } from "../dialogs";
+import { loadConfig } from "./config";
+import { folderPort } from "./folder";
 import { ArtistEntry, asEntry, loadIndex, search, suggestionsFor } from "./catalog";
 import { ImportPort, Profile, Suggestion, addArtist, clearField, confirm, loadProfile, saveProfile, setGenres, setNotes, skipOnboarding, unavailableImport } from "./profile";
 
 export interface SuggestionSource { id: string; label: string; port: ImportPort; /** Perché non c'è, se non c'è. */ why?: string }
 export const defaultSources = (): SuggestionSource[] => [
   { id: "streaming", label: "Servizio di streaming", port: unavailableImport, why: "Disponibile quando c'è una connessione supportata" },
+  ...(loadConfig().folderSuggestions ? [{ id: "folder", label: "Cartella musicale (solo i tag dei file)", port: folderPort(), why: "Disponibile nell'app per computer" }] : []),
 ];
 
 /** Si risolve quando la finestra si chiude. `first` mostra "Salta" e segna il passo come offerto comunque finisca. */

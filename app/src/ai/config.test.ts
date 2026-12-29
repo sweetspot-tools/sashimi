@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectorConfig } from "./connector";
 import { Preset } from "./modes";
-import { configured, emptyConfig, loadConfig, parseConfig, removeConnector, removePreset, saveConfig, upsertConnector, upsertPreset } from "./config";
+import { configured, emptyConfig, loadConfig, parseConfig, removeConnector, removePreset, saveConfig, setFolderSuggestions, upsertConnector, upsertPreset } from "./config";
 
 let mem: Record<string, string>;
 beforeEach(() => {
@@ -58,5 +58,14 @@ describe("assistant configuration", () => {
     expect(parseConfig("{non json")).toEqual(emptyConfig());
     expect(parseConfig(JSON.stringify({ version: 2, connectors: [local], presets: [] }))).toEqual(emptyConfig());
     expect(parseConfig(null)).toEqual(emptyConfig());
+  });
+  it("folder suggestions are off until switched on, and the choice is kept", () => {
+    expect(emptyConfig().folderSuggestions).toBe(false);
+    expect(loadConfig().folderSuggestions).toBe(false);
+    saveConfig(setFolderSuggestions(emptyConfig(), true));
+    expect(loadConfig().folderSuggestions).toBe(true);
+    saveConfig(setFolderSuggestions(loadConfig(), false));
+    expect(loadConfig().folderSuggestions).toBe(false);
+    expect(parseConfig(JSON.stringify({ version: 1, connectors: [], presets: [], folderSuggestions: "yes" })).folderSuggestions).toBe(false);
   });
 });
