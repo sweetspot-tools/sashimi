@@ -26,6 +26,7 @@ sashimi-audio = { path = "../../crates/audio" }
 sashimi-formats = { path = "../../crates/formats" }
 sashimi-changes = { path = "../../crates/changes" }
 sashimi-library = { path = "../../crates/library" }
+sashimi-assist = { path = "../../crates/assist" }
 tauri-plugin-dialog = "2"
 svg2pdf = { version = "0.13", default-features = false, features = ["text"] }
 pdf-writer = "0.12"

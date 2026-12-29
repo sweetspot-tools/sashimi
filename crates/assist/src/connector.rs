@@ -19,7 +19,7 @@ pub struct ProviderRequest {
     pub profile: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProviderResponse {
     /// The `candidates` array exactly as the provider wrote it. Untrusted.
     pub candidates: serde_json::Value,

@@ -497,6 +497,39 @@ fn assist_save(app: tauri::AppHandle, text: String) -> Result<(), String> {
     sashimi_library::atomic::atomic_write(&path, text.as_bytes()).map_err(|e| format!("Non riesco a salvare le proposte: {e}."))
 }
 
+/// One stateless request to the connection the musician confirmed. The key is read from the system's secure storage here
+/// and never leaves the backend: neither the request nor any reply or error carries it. Runs off the main thread: a model can take minutes.
+#[tauri::command(async)]
+fn assist_send(config: sashimi_assist::ConnectorConfig, request: sashimi_assist::ProviderRequest) -> Result<sashimi_assist::ProviderResponse, String> {
+    sashimi_assist::send_with(&config, &sashimi_assist::OsKeyring, &request)
+}
+
+fn assist_account(account: &str) -> Result<(), String> {
+    if sashimi_assist::valid_account(account) { Ok(()) } else { Err("Nome della connessione non valido.".into()) }
+}
+
+#[tauri::command(async)]
+fn assist_secret_set(account: String, secret: String) -> Result<(), String> {
+    use sashimi_assist::SecretStore;
+    assist_account(&account)?;
+    sashimi_assist::OsKeyring.set(&account, &secret)
+}
+
+/// Whether a key is stored. The key itself is never returned.
+#[tauri::command(async)]
+fn assist_secret_has(account: String) -> Result<bool, String> {
+    use sashimi_assist::SecretStore;
+    assist_account(&account)?;
+    Ok(sashimi_assist::OsKeyring.get(&account)?.is_some())
+}
+
+#[tauri::command(async)]
+fn assist_secret_delete(account: String) -> Result<(), String> {
+    use sashimi_assist::SecretStore;
+    assist_account(&account)?;
+    sashimi_assist::OsKeyring.delete(&account)
+}
+
 /// Reads a `.scorec` change package. The file is only ever read: nothing in it is extracted, run or used as a path,
 /// and its size is checked from the file's metadata before a byte of it is read.
 #[tauri::command(async)]
@@ -598,7 +631,7 @@ pub fn run() {
         .manage(Candidates::default())
         .manage(catalog::CatalogState::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, assist_load, assist_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open, write_candidate, commit_candidate, choose_target_path,
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, assist_load, assist_save, assist_send, assist_secret_set, assist_secret_has, assist_secret_delete, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open, write_candidate, commit_candidate, choose_target_path,
             catalog::catalog_startup, catalog::catalog_add_individual, catalog::catalog_roots, catalog::catalog_authorize_root, catalog::catalog_scan, catalog::catalog_search, catalog::catalog_duplicates, catalog::catalog_classify, catalog::catalog_remove, catalog::catalog_restore, catalog::catalog_collections, catalog::catalog_review_delete, catalog::catalog_execute_delete, catalog::catalog_delete_local, catalog::catalog_remove_offline, catalog::project_list, catalog::project_open_mode, catalog::scorep_export, catalog::scorep_plan_import, catalog::scorep_apply_import, catalog::backup_write, catalog::rebuild_plan, catalog::rebuild_apply
         ])
         .run(tauri::generate_context!())
