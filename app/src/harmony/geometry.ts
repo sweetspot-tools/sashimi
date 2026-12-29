@@ -1,7 +1,7 @@
 // Geometria e stato del pannello guida: personale, nelle preferenze, mai nel brano. Funzioni pure, provate senza finestra.
 export interface GuideState { open: boolean; x: number; y: number; w: number; h: number; view: "fretboard" | "keyboard"; mode: "insert" | "audition"; chord: boolean }
 export const MIN_W = 320, MIN_H = 140, MAX_SIZE = 4000, GRAB_W = 48, GRAB_H = 32, STEP = 16, BIG_STEP = 64;
-export const GUIDE_DEFAULT: GuideState = { open: false, x: 120, y: 140, w: 760, h: 240, view: "fretboard", mode: "insert", chord: false };
+export const GUIDE_DEFAULT: GuideState = { open: false, x: 120, y: 140, w: 760, h: 340, view: "fretboard", mode: "insert", chord: false };
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : d);
 const between = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));

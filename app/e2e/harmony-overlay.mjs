@@ -44,7 +44,12 @@ try {
   const glyphs = () => page.locator("#guide .gl").evaluateAll(els => els.map(e => e.getAttribute("class").replace("gl ", "")));
   const status = () => page.locator("#guide .scale-status").innerText();
 
+  // senza scala dichiarata, il brano di prova ha abbastanza note per una proposta: va dichiarata derivata
   await setup(null, null);
+  if (!/Scala proposta \(derivata\)/.test(await status())) problems.push(`la scala derivata non è segnata come proposta: «${await status()}»`);
+  if (!/scala proposta/.test(await aria(60))) problems.push(`il tasto non dice che la scala è una proposta: «${await aria(60)}»`);
+  // senza note non c'è prova: nessuna scala, e nessun tasto giudicato
+  await page.evaluate(() => { const { st, S } = window.sashimi; st.song.tracks = st.song.tracks.slice(0, 1); for (const bar of st.song.tracks[0].bars) for (const v of bar) for (const b of v) b.notes = []; S.refresh(true); });
   if (!/Nessuna scala affidabile/.test(await status())) problems.push(`senza scala lo stato non lo dice: «${await status()}»`);
   if (/tonica|nella scala|fuori dalla scala/.test(await aria(60))) problems.push(`senza scala un tasto è giudicato: «${await aria(60)}»`);
 

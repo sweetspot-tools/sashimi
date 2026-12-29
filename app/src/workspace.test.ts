@@ -60,13 +60,21 @@ describe("normalizePrefs", () => {
     expect("layout" in normalizePrefs({ layout: "page" })).toBe(false);
   });
   it("keeps what is valid, author and language included", () => {
-    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", allowIndependent: true, collapsedGroups: ["g1"], lanesOpen: ["tempo"], entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, guide: { open: true, x: 10, y: 20, w: 400, h: 200, view: "keyboard", mode: "audition", chord: true }, locale: "it", author: { name: "Ada", email: "ada@example.org" }, experimentalWriters: true, developerMode: true };
+    const raw = { profile: "horizontal", tab: "review", sidebarOpen: false, sidebar: 300, zoom: 130, view: "score", theme: "dark", panel: "keyboard", overview: 200, overviewOpen: false, uiScale: 1.3, scoreDark: true, side: "left", allowIndependent: true, collapsedGroups: ["g1"], lanesOpen: ["tempo"], entryStep: "next", dimVoices: false, topHidden: ["a"], pinned: ["tie"], hidden: ["x"], closed: ["g"], rows: [["a", "b"], ["c"]], tools: { g: ["a", "b"] }, trackShow: { t1: "tab", t2: "staff" }, tabOrder: ["review", "track"], tabHidden: ["notation"], keys: { copy: "Ctrl+Alt+c" }, guide: { open: true, x: 10, y: 20, w: 400, h: 200, view: "keyboard", mode: "audition", chord: true }, dismissedProposals: ["tp-1"], locale: "it", author: { name: "Ada", email: "ada@example.org" }, experimentalWriters: true, developerMode: true };
     expect(normalizePrefs(raw)).toEqual(raw);
   });
   it("the guide panel is read defensively and defaults to closed", () => {
     expect(normalizePrefs({}).guide).toEqual(DEFAULT_PREFS.guide);
     expect(normalizePrefs({ guide: "x" }).guide.open).toBe(false);
     expect(normalizePrefs({ guide: { open: true, w: 1 } }).guide).toMatchObject({ open: true, w: 320 });
+  });
+  it("dismissed proposals are a short list of ids, nothing else", () => {
+    expect(normalizePrefs({}).dismissedProposals).toEqual([]);
+    expect(normalizePrefs({ dismissedProposals: ["a", 3, null, "b"] }).dismissedProposals).toEqual(["a", "b"]);
+    expect(normalizePrefs({ dismissedProposals: "x" }).dismissedProposals).toEqual([]);
+    const many = Array.from({ length: 500 }, (_, i) => `tp-${i}`);
+    expect(normalizePrefs({ dismissedProposals: many }).dismissedProposals).toEqual(many.slice(-200));
+    expect(normalizePrefs({ dismissedProposals: ["x".repeat(500)] }).dismissedProposals).toEqual([]);
   });
   it("is stable: normalizing its own result changes nothing", () => {
     const once = normalizePrefs({ zoom: 900, author: { name: "  " }, pinned: [1, "a"], locale: "fr" });

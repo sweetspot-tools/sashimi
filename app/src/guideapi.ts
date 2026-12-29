@@ -8,8 +8,10 @@ export const guideHooks = {
   release: () => {},
   /** Porta il fuoco sulla maniglia che sposta o ridimensiona. */
   focus: (_what: "move" | "resize") => {},
-  /** Passa alla proposta seguente o precedente (Compito 15). */
+  /** Passa alla proposta seguente o precedente: sposta solo il cursore. */
   step: (_d: 1 | -1) => {},
+  /** Analizza tutta la composizione, a pezzi e interrompibile. */
+  whole: () => {},
 };
 
 /** Cambia una parte dello stato del pannello, lo salva fra le preferenze personali e ridisegna. Non tocca il brano. */

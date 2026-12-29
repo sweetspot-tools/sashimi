@@ -20,7 +20,7 @@ beforeEach(() => {
 
 describe("guide commands", () => {
   it("every command the plan names exists with a label and palette words, and a key where it has one", () => {
-    for (const id of ["guideToggle", "guideMove", "guideResize", "guideView", "guideChord", "guideInsert", "guideAudition", "guideRelease", "guideNext", "guidePrev"]) {
+    for (const id of ["guideToggle", "guideMove", "guideResize", "guideView", "guideChord", "guideInsert", "guideAudition", "guideRelease", "guideWhole", "guideNext", "guidePrev"]) {
       const c = cmd(id);
       expect(c, id).toBeDefined();
       expect(c.label.length, id).toBeGreaterThan(3);
@@ -76,8 +76,9 @@ describe("guide commands", () => {
     guideHooks.release = () => calls.push("release");
     guideHooks.focus = w => calls.push(`focus:${w}`);
     guideHooks.step = d => calls.push(`step:${d}`);
-    cmd("guideRelease").run!(); cmd("guideMove").run!(); cmd("guideResize").run!(); cmd("guideNext").run!(); cmd("guidePrev").run!();
-    expect(calls).toEqual(["release", "focus:move", "focus:resize", "step:1", "step:-1"]);
+    guideHooks.whole = () => calls.push("whole");
+    cmd("guideRelease").run!(); cmd("guideMove").run!(); cmd("guideResize").run!(); cmd("guideWhole").run!(); cmd("guideNext").run!(); cmd("guidePrev").run!();
+    expect(calls).toEqual(["release", "focus:move", "focus:resize", "whole", "step:1", "step:-1"]);
   });
   it("the docked instrument and keyboard commands now open the floating guide with that view and close it when repeated", () => {
     cmd("panel-instrument").run!();

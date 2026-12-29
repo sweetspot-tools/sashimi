@@ -396,6 +396,7 @@ add("Guida armonica",
   { id: "guideRelease", label: "Guida: rilascia le note in ascolto", key: "Ctrl+Alt+r", words: "silenzio ferma tace ascolto", run: () => guideHooks.release() },
   { id: "guideMove", label: "Guida: sposta il pannello", words: "muovi posizione frecce maniglia", run: () => guideHooks.focus("move") },
   { id: "guideResize", label: "Guida: ridimensiona il pannello", words: "misura dimensione frecce maniglia", run: () => guideHooks.focus("resize") },
+  { id: "guideWhole", label: "Analizza tutta la composizione", words: "guida revisione tonalità scale proposte intero brano armonia", run: () => guideHooks.whole() },
   { id: "guideNext", label: "Guida: proposta seguente", key: "Ctrl+Alt+.", words: "avanti cambio tonale proposta", run: () => guideHooks.step(1) },
   { id: "guidePrev", label: "Guida: proposta precedente", key: "Ctrl+Alt+,", words: "indietro cambio tonale proposta", run: () => guideHooks.step(-1) },
 );

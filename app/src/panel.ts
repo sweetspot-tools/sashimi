@@ -1,13 +1,19 @@
 // Pannello inferiore: manico o pad della batteria, tastiera di pianoforte, piano roll.
 import * as S from "./state";
 import { prefs, st } from "./state";
-import { Beat, DRUM_KIT, Q, barTicks, beatTicks, fretted, midiOf, pitchName, soundingMidi } from "./model";
+import { Beat, DRUM_KIT, KEY_NAMES, Q, barTicks, beatTicks, fretted, midiOf, pitchName, soundingMidi } from "./model";
 import { cmd } from "./commands";
 import { player } from "./player";
 import { createAudition } from "./harmony/audition";
 import { clampGeometry, nudge, tabOrder } from "./harmony/geometry";
 import { guideHooks, setGuide } from "./guideapi";
 import { activeScale } from "./harmony/authored";
+import { compatibleKey, scaleById } from "./harmony/catalog";
+import { previewConfirm } from "./harmony/confirm";
+import { Analysis, createGuidance, revisionOf } from "./harmony/engine";
+import { ReviewItem, dismiss, nextProposal, panelScale, restore, reviewList } from "./harmony/review";
+import type { TonalProposal } from "./harmony/segment";
+import { form } from "./dialogs";
 import { parseChordSymbol } from "./harmony/chords";
 import { PitchMark, ScaleContext, fretPitches, markPitch, scaleStatus } from "./harmony/overlay";
 
@@ -60,16 +66,97 @@ function authoredChord(): ScaleContext["chord"] {
   };
   return find(st.cur.track, st.cur.voice) ?? st.song.tracks.map((_, ti) => ti).filter(ti => ti !== st.cur.track).map(ti => find(ti, 0)).find(Boolean);
 }
-/** La scala dichiarata in vigore al cursore e l'accordo scritto. La scala derivata arriva con la proposta (Compiti 14 e 15). */
+/** La scala del pannello: quella dichiarata, o la proposta derivata se affidabile e segnata come tale, o nessuna. Più l'accordo scritto in vigore. */
 function scaleContext(): ScaleContext {
-  const a = activeScale(st.song.bars, st.cur.bar), chord = authoredChord();
-  return { ...(a ? { source: "authored" as const, decl: a.decl } : { source: "none" as const }), ...(chord ? { chord } : {}) };
+  const base = (gm ??= buildModel()).scale, chord = authoredChord();
+  return { ...base, ...(chord ? { chord } : {}) };
 }
 /** Altezze scelte: quelle già sul movimento del cursore e l'insieme dell'ascolto, in suono reale. */
 function selectedPitches(): number[] {
   const t = S.track(), shift = t.kind === "drums" ? 0 : t.transpose ?? 0;
   return [...(S.beat()?.notes ?? []).map(n => soundingMidi(t, n)), ...audition.set.map(m => m + shift)];
 }
+
+/* ---------- proposte tonali: analisi attorno al cursore e revisione di tutto il brano ---------- */
+/** L'analisi è un dato derivato: vive qui in memoria, non entra mai nel brano né nella cronologia. */
+const guidance = createGuidance();
+interface GuideModel { scale: ScaleContext; proposals: TonalProposal[]; items: ReviewItem[]; whole: boolean; stale: boolean; analysis: Analysis | null }
+let gm: GuideModel | null = null;
+const dismissedSet = () => new Set(prefs.dismissedProposals);
+function buildModel(): GuideModel {
+  let analysis: Analysis | null = null;
+  try { analysis = guidance.current(st.song, st.cur.bar); } catch { analysis = null; /* un brano che l'analisi non sa leggere non rompe il pannello */ }
+  const a = activeScale(st.song.bars, st.cur.bar)?.decl ?? null;
+  const scale: ScaleContext = analysis ? panelScale(analysis, a, st.cur.bar) : a ? { source: "authored", decl: a } : { source: "none" };
+  const whole = wholeRun ? null : guidance.whole();
+  let stale = false;
+  if (whole) { try { stale = whole.stale || whole.revision !== revisionOf(st.song); } catch { stale = true; } }
+  const shown = whole ?? analysis, proposals = shown?.proposals ?? [];
+  return { scale, proposals, items: reviewList(proposals, dismissedSet()), whole: !!whole, stale, analysis };
+}
+
+let wholeRun: { aborted: boolean } | null = null, wholeNote = "", wholeSong: unknown = null, wholeRev = "";
+/** Analizza tutta la composizione, a pezzi e interrompibile: si ferma se il pannello si chiude, se il brano cambia, o a richiesta. */
+async function runWhole() {
+  if (wholeRun) return;
+  if (!prefs.guide.open) setGuide({ open: true });
+  const signal = { aborted: false }, song = st.song;
+  wholeRun = signal; wholeSong = song; wholeNote = ""; wholeRev = revisionOf(song);
+  drawGuide();
+  try {
+    const r = await guidance.runWhole(song, signal);
+    if (!r && !signal.aborted) wholeNote = "La composizione è cambiata durante l'analisi: riprova";
+  } catch { wholeNote = "Analisi non riuscita"; }
+  if (wholeRun === signal) wholeRun = null;
+  drawGuide();
+}
+function cancelWhole(note = "Analisi interrotta") {
+  if (!wholeRun) return;
+  wholeRun.aborted = true; wholeRun = null; wholeNote = note;
+}
+guideHooks.whole = () => { void runWhole(); };
+
+function moveToBar(bar: number) {
+  st.cur.bar = bar; st.cur.beat = 0; st.anchor = null;
+  S.clamp(); S.follow(); S.refresh();
+}
+/** Proposta seguente o precedente: sposta solo il cursore, non scrive nulla e non tocca la cronologia. */
+function stepProposal(d: 1 | -1) {
+  const m = buildModel(), item = nextProposal(m.items, st.cur.bar, d);
+  if (!item) { st.hint = `${d === 1 ? "Nessuna proposta più avanti" : "Nessuna proposta più indietro"}${m.whole ? "" : ": analizza tutta la composizione per vederle tutte"}`; S.refresh(); return; }
+  moveToBar(item.from);
+  st.hint = item.label;
+  S.refresh();
+}
+guideHooks.step = stepProposal;
+
+/** La conferma passa da una finestra con ciò che cambia: armatura, scala e grafia, scelti uno per uno. Un solo passo annullabile. */
+function openConfirm(p: TonalProposal) {
+  const base = { at: p.from, key: true, scale: true, respell: true };
+  const pv = previewConfirm(st.song, p, base);
+  if (pv.diagnostics.length) { S.confirmTonal(p, base); return; }
+  const keyName = KEY_NAMES.find(k => k[0] === compatibleKey(p.best.tonic, p.best.scaleId))?.[1] ?? "", scaleName = `${pitchName(p.best.tonic)} ${scaleById(p.best.scaleId)?.names.it ?? p.best.scaleId}`;
+  const yn: [string, string][] = [["yes", "Sì"], ["no", "No"]];
+  form(`Conferma la tonalità: battute ${p.from + 1}-${p.to + 1}, ${scaleName}. Il suono delle note non cambia (${pv.respellings.length} cambiano grafia, ${pv.replaced.length} dichiarazioni sostituite)`, [
+    { id: "key", label: `Scrivi l'armatura: ${keyName}`, value: "yes", options: yn },
+    { id: "scale", label: `Scrivi la scala assistente: ${scaleName}`, value: "yes", options: yn },
+    { id: "respell", label: "Adatta alterazioni e grafia", value: "yes", options: yn },
+  ], v => { S.confirmTonal(p, { at: p.from, key: v.key === "yes", scale: v.scale === "yes", respell: v.respell === "yes" }); }, "Conferma");
+}
+
+const CONF = { high: "alta", medium: "media", low: "bassa" } as const;
+/** L'elenco delle proposte, la nota discreta sul possibile cambio di tonalità e il comando per rivedere tutto il brano. */
+function reviewHtml(m: GuideModel): string {
+  const running = !!wholeRun, off = dismissedSet();
+  const hint = m.proposals.find(p => p.conflicts && !off.has(p.id));
+  const note = hint ? `<div class="gnote" role="status">Possibile cambio di tonalità dalla battuta ${hint.from + 1}: ${pitchName(hint.best.tonic)} ${scaleById(hint.best.scaleId)?.names.it ?? ""}</div>` : "";
+  const rows = m.items.map(i => `<li class="gitem${i.dismissed ? " off" : ""}" data-id="${i.id}"><span class="glabel">${i.label}</span><span class="gconf" title="Affidabilità della proposta">affidabilità ${CONF[i.confidence]}</span>${i.governedBy ? `<span class="gnote2">${i.governedBy === "key" ? "armatura dichiarata" : "scala dichiarata"}</span>` : ""}${i.dismissed ? '<span class="gnote2">scartata</span>' : ""}<button type="button" data-rev="go" data-id="${i.id}">Vai</button><button type="button" data-rev="confirm" data-id="${i.id}">Conferma…</button><button type="button" data-rev="${i.dismissed ? "restore" : "dismiss"}" data-id="${i.id}">${i.dismissed ? "Ripristina" : "Scarta"}</button></li>`).join("");
+  const empty = m.items.length ? "" : '<li class="gempty">Prove insufficienti: nessuna proposta, la scala non si indovina</li>';
+  const head = `<span class="gtitle">${m.whole ? "Tutta la composizione" : m.analysis ? `Attorno al cursore, battute ${m.analysis.scope.from + 1}-${m.analysis.scope.to + 1}` : "Proposte"}</span>${m.stale ? '<span class="gstale" role="status">Non aggiornata: il brano è cambiato</span>' : ""}${wholeNote ? `<span class="gnote2" role="status">${wholeNote}</span>` : ""}`;
+  const action = running ? '<span role="status">Analisi in corso…</span><button type="button" data-rev="cancel">Interrompi</button>' : '<button type="button" data-rev="whole">Analizza tutta la composizione</button>';
+  return `${note}<div class="greview" role="region" aria-label="Proposte tonali"><div class="gbar">${head}<span class="grow"></span>${action}</div><ul class="glist">${rows}${empty}</ul></div>`;
+}
+
 const GLYPH = (m: PitchMark, cx: number, cy: number) =>
   m.shape === "ring" ? `<circle class="gl ring" cx="${cx}" cy="${cy}" r="3.5"/>`
     : m.shape === "filled" ? `<circle class="gl filled" cx="${cx}" cy="${cy}" r="4.5"/>`
@@ -238,6 +325,8 @@ let lastGuideBeat = "";
 function drawGuide() {
   const g = prefs.guide, t = S.track();
   guideEl.hidden = !g.open;
+  gm = null;
+  if (wholeRun && (!g.open || wholeSong !== st.song || (() => { try { return revisionOf(st.song) !== wholeRev; } catch { return true; } })())) cancelWhole(g.open ? "La composizione è cambiata durante l'analisi: riprova" : "");
   // l'insieme dell'ascolto non sopravvive a nulla di ciò che lo rende insicuro
   if (audition.set.length) {
     const why = !g.open ? "panel-closed" : auditSong !== st.song ? "document-changed" : auditTrack !== st.cur.track ? "track-changed" : lastMode === "audition" && g.mode !== "audition" ? "insert-mode" : null;
@@ -246,12 +335,13 @@ function drawGuide() {
   lastMode = g.mode;
   if (!g.open) { guideEl.innerHTML = ""; return; }
   applyGeometry();
+  gm = buildModel();
   // il pianoforte non ha un manico, la batteria non ha altezze: si mostra la vista equivalente
   const view = g.view === "keyboard" || t.kind === "keys" ? "keyboard" : t.kind === "drums" ? "pads" : "frets";
   const at = document.activeElement as HTMLElement | null, had = at && guideEl.contains(at) ? at.dataset : null;
   const keep = had && (had.f !== undefined ? `[data-s="${had.s}"][data-f="${had.f}"]` : had.midi ? `[data-midi="${had.midi}"]` : had.aud ? `[data-aud="${had.aud}"]` : had.guide ? `[data-guide="${had.guide}"]` : had.drag ? `[data-drag="${had.drag}"]` : "");
   const tab = (id: "fretboard" | "keyboard", l: string) => `<button type="button" data-guide="${id}" aria-pressed="${g.view === id}">${l}</button>`;
-  guideEl.innerHTML = `<div class="ghead"><div class="ghandle" data-drag="move" tabindex="0" role="group" aria-label="Maniglia del pannello: trascina, oppure usa le frecce per spostarlo e Maiusc per passi grandi">Guida armonica</div><div class="seg">${tab("fretboard", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span class="ghint">${HINTS[view === "keyboard" ? "keyboard" : "instrument"]()}</span><span class="grow"></span>${audControls()}<button type="button" class="x" data-guide="close" aria-label="Chiudi la guida armonica" title="Chiudi">✕</button></div><div class="pbody gbody" role="group" aria-label="${view === "keyboard" ? "Tastiera" : t.kind === "drums" ? "Pad della batteria" : "Manico"}">${{ frets: fretboard, pads, keyboard }[view]()}</div><div class="gresize" data-drag="resize" tabindex="0" role="group" aria-label="Maniglia della misura: trascina, oppure usa le frecce per ridimensionare"></div>`;
+  guideEl.innerHTML = `<div class="ghead"><div class="ghandle" data-drag="move" tabindex="0" role="group" aria-label="Maniglia del pannello: trascina, oppure usa le frecce per spostarlo e Maiusc per passi grandi">Guida armonica</div><div class="seg">${tab("fretboard", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span class="ghint">${HINTS[view === "keyboard" ? "keyboard" : "instrument"]()}</span><span class="grow"></span>${audControls()}<button type="button" class="x" data-guide="close" aria-label="Chiudi la guida armonica" title="Chiudi">✕</button></div>${reviewHtml(gm)}<div class="pbody gbody" role="group" aria-label="${view === "keyboard" ? "Tastiera" : t.kind === "drums" ? "Pad della batteria" : "Manico"}">${{ frets: fretboard, pads, keyboard }[view]()}</div><div class="gresize" data-drag="resize" tabindex="0" role="group" aria-label="Maniglia della misura: trascina, oppure usa le frecce per ridimensionare"></div>`;
   if (keep) guideEl.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
 }
 /** Tiene in vista la battuta attiva. */
@@ -326,7 +416,21 @@ window.addEventListener("pointerup", () => (drag = null));
 const toScore = (e: MouseEvent) => { if (e.detail !== 0) document.getElementById("score-scroll")!.focus({ preventScroll: true }); };
 function onPanelClick(e: MouseEvent) {
   const t = e.target as Element, f = t.closest<SVGElement>("[data-f]"), m = t.closest<HTMLElement>("[data-midi]"), p = t.closest<HTMLElement>("[data-panel]");
-  const gd = t.closest<HTMLElement>("[data-guide]"), go = t.closest<HTMLElement>("[data-guide-open]");
+  const gd = t.closest<HTMLElement>("[data-guide]"), go = t.closest<HTMLElement>("[data-guide-open]"), rv = t.closest<HTMLElement>("[data-rev]");
+  if (rv) {
+    const id = rv.dataset.id ?? "", what = rv.dataset.rev, item = (gm ?? buildModel()).items.find(i => i.id === id), prop = (gm ?? buildModel()).proposals.find(x => x.id === id);
+    if (what === "whole") void runWhole();
+    else if (what === "cancel") { cancelWhole(); drawGuide(); }
+    else if (what === "go" && item) moveToBar(item.from);
+    else if (what === "confirm" && prop) openConfirm(prop);
+    else if ((what === "dismiss" || what === "restore") && id) {
+      const next = what === "dismiss" ? dismiss(dismissedSet(), id) : restore(dismissedSet(), id);
+      prefs.dismissedProposals = [...next].slice(-200);
+      S.savePrefs();
+      drawGuide();
+    }
+    return;
+  }
   if (gd) {
     const id = gd.dataset.guide!;
     if (id === "close") setGuide({ open: false }); else setGuide({ view: id === "keyboard" ? "keyboard" : "fretboard" });

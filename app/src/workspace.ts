@@ -41,6 +41,8 @@ export interface Prefs {
   locale: LocalePref;
   /** Il pannello guida fluttuante: posizione, misura, vista e modo. Personale, mai nel brano. */
   guide: GuideState;
+  /** Le proposte tonali che chi scrive ha scartato (identità che cambia con il contenuto). Personale, mai nel brano: al massimo le ultime 200. */
+  dismissedProposals: string[];
   /** Chi firma le revisioni e i commenti. */
   author: Author;
   /** Preferenze avanzate: gli scrittori sperimentali si vedono e si possono scegliere solo se accese; spente di partenza. */
@@ -51,10 +53,10 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], lanesOpen: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, guide: GUIDE_DEFAULT, locale: "system", author: { name: "Me" }, experimentalWriters: false, developerMode: false,
+  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], lanesOpen: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, guide: GUIDE_DEFAULT, dismissedProposals: [], locale: "system", author: { name: "Me" }, experimentalWriters: false, developerMode: false,
 };
 
-const NAME_MAX = 1000;
+const NAME_MAX = 1000, MAX_DISMISSED = 200, MAX_PROPOSAL_ID = 64;
 const SHOWS: readonly Show[] = ["both", "staff", "tab"];
 const MAX_TRACK_SHOW = 1000, MAX_KEYS = 500, MAX_KEY_LENGTH = 40, MAX_GROUP_ID = 100, MAX_COLLAPSED = 500, MAX_LANES = 20, MAX_LANE_ID = 40;
 export const TAB_IDS = ["notation", "track", "composition", "review"] as const;
@@ -102,7 +104,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), allowIndependent: flag(r.allowIndependent, d.allowIndependent), collapsedGroups: [...new Set(strings(r.collapsedGroups).filter(x => x.length > 0 && x.length <= MAX_GROUP_ID))].slice(0, MAX_COLLAPSED), lanesOpen: [...new Set(strings(r.lanesOpen).filter(x => x.length > 0 && x.length <= MAX_LANE_ID))].slice(0, MAX_LANES), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
-    tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, guide: normalizeGuide(r.guide), locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
+    tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, guide: normalizeGuide(r.guide), dismissedProposals: strings(r.dismissedProposals).filter(x => x.length <= MAX_PROPOSAL_ID).slice(-MAX_DISMISSED), locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
     experimentalWriters: flag(r.experimentalWriters, d.experimentalWriters), developerMode: flag(r.developerMode, d.developerMode),
   };
 }

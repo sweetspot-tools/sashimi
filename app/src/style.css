@@ -3647,3 +3647,73 @@ dialog.library-sub fieldset {
   stroke-width: 3;
   outline: none;
 }
+
+.greview {
+  flex: none;
+  padding: 2px 10px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.gnote {
+  padding: 2px 10px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.gbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.gtitle {
+  font-weight: 600;
+}
+
+.gstale {
+  padding: 0 6px;
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+  color: var(--warn);
+}
+
+.glist {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 7.5em;
+  overflow: auto;
+}
+
+.gitem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 1px 0;
+}
+
+.gitem.off .glabel {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.gnote2,
+.gconf,
+.gempty {
+  color: var(--muted);
+}
+
+.greview button {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+}
+
+.greview button:hover {
+  background: var(--hover);
+}
