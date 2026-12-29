@@ -104,6 +104,7 @@ export function resultOf(p: Preview, picked: string[]): Song {
     if (!idx.has(i)) return;
     if (op.op === "addTrack") {
       const t = newTrack(op.kind, op.name, song.bars.length, TRACK_COLORS[song.tracks.length % TRACK_COLORS.length]);
+      t.id = `ai-${p.id}-${op.id}`; // la stessa anteprima dà sempre la stessa traccia
       created.set(op.id, song.tracks.push(t) - 1);
       return;
     }

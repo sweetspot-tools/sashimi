@@ -7,6 +7,8 @@ import { BarRange } from "./scope";
 export interface ExperimentsPort {
   groups(): { id: string; scope: BarRange; tracks: number[]; alternatives: { label: string; name?: string }[] }[];
   save(g: string | null, scope: { range: BarRange; tracks: number[] }, result: Song, name: string, base?: string): { label: string };
+  /** Se c'è, il motivo per cui non si può salvare: la finestra disabilita il comando e lo mostra. */
+  unavailable?: string;
 }
 /** Dove si salva una revisione: il gruppo e l'alternativa da cui discende, con i cambiamenti che quell'alternativa contiene. */
 export interface Parent { group: string; alt: string; accepted: string[]; previews: Preview[] }
@@ -16,6 +18,7 @@ export type NeedsExpansion = { expand: { range: BarRange; tracks: number[] } };
 
 /** La porta usata finché gli esperimenti non sono collegati: non salva nulla e lo dice. */
 export const unavailablePort: ExperimentsPort = {
+  unavailable: "Esperimenti non ancora disponibili",
   groups: () => [],
   save: () => { throw new Error("Esperimenti non ancora disponibili"); },
 };

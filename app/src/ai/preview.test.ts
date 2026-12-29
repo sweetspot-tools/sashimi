@@ -140,6 +140,11 @@ describe("preview result", () => {
     expect(p.base.tracks[0].bars[3]).toHaveLength(2);
     expect(resultOf(p, [p.changes[0].id]).tracks[0].bars[3]).toEqual([[]]);
   });
+  it("building the result twice gives the same song, so a track the proposal adds has a stable identity", () => {
+    const p = make(), all = p.changes.map(c => c.id);
+    expect(resultOf(p, all)).toEqual(resultOf(p, all));
+    expect(resultOf(p, all).tracks[2].id).toBe(`ai-${p.id}-bass1`);
+  });
   it("picking nothing gives the base", () => {
     const p = make();
     expect(resultOf(p, [])).toEqual(p.base);

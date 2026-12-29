@@ -451,6 +451,16 @@ export function confirmChord(c: Chord, at: { bar: number; beat: number; track?: 
   return !rejected;
 }
 
+/**
+ * Una modifica come un solo passo annullabile, con l'esito. Rifiutata (sezione bloccata, struttura, esperimento da estendere) non cambia nulla e dice perché:
+ * chi chiama non deve crederla riuscita.
+ */
+export function editReported(label: string, fn: (song: Song) => void): { ok: boolean; why?: string } {
+  rejected = null;
+  edit(label, () => fn(st.song));
+  return rejected ? { ok: false, why: rejected } : { ok: true };
+}
+
 /** Aggiunge al movimento attivo una nota scelta per altezza, o la toglie se c'è già. */
 export function togglePitch(midi: number, pick?: { s: number; f: number }) {
   st.anchor = null;
