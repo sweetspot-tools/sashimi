@@ -3,6 +3,7 @@
 pub mod atomic;
 pub mod backup;
 pub mod catalog;
+pub mod delete;
 pub mod duplicates;
 pub mod identity;
 pub mod manifest;

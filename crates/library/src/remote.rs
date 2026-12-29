@@ -114,6 +114,8 @@ pub trait RemoteProvider {
     /// Delivers exactly this revision of a composition to `dest`.
     fn fetch_revision(&self, composition: &RemoteRef, revision: &RevisionId, dest: &Path) -> Result<(), RemoteError>;
     fn create_private_catalog(&self) -> Result<RemoteDescriptor, RemoteError>;
+    /// Deletes what the owner holds at this reference: the composition and its history. `NotFound` means it is already gone.
+    fn delete_owned(&self, at: &RemoteRef) -> Result<(), RemoteError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -347,6 +349,7 @@ pub struct FakeRemote {
     queried: RefCell<Vec<String>>,
     revision_fetches: Cell<usize>,
     catalogs_created: Cell<usize>,
+    deleted: RefCell<Vec<RemoteRef>>,
 }
 
 impl FakeRemote {
@@ -401,6 +404,10 @@ impl FakeRemote {
     pub fn revision_fetches(&self) -> usize {
         self.revision_fetches.get()
     }
+    /// The references that were deleted, in order.
+    pub fn deleted(&self) -> Vec<RemoteRef> {
+        self.deleted.borrow().clone()
+    }
     pub fn catalogs_created(&self) -> usize {
         self.catalogs_created.get()
     }
@@ -411,6 +418,14 @@ impl FakeRemote {
 }
 
 impl RemoteProvider for FakeRemote {
+    fn delete_owned(&self, at: &RemoteRef) -> Result<(), RemoteError> {
+        self.ask(&at.remote)?;
+        if self.deleted.borrow().contains(at) {
+            return Err(RemoteError::NotFound);
+        }
+        self.deleted.borrow_mut().push(at.clone());
+        Ok(())
+    }
     fn catalog_manifests(&self, remote: &RemoteDescriptor) -> Result<Vec<RemoteManifest>, RemoteError> {
         self.ask(&remote.id)?;
         Ok(self.manifests.get(&remote.id).cloned().unwrap_or_default())
