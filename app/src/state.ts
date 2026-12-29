@@ -18,6 +18,7 @@ import { type ViewMode, isReadOnly } from "./performance";
 import { t } from "./i18n";
 import { ConfirmOptions, applyConfirm, confirmChord as writeChord, previewConfirm } from "./harmony/confirm";
 import type { Chord } from "./harmony/chords";
+import { alternatives, toggleFret } from "./harmony/insert";
 import type { TonalProposal } from "./harmony/segment";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
@@ -426,7 +427,6 @@ export function place(midi: number, t = track(), used: number[] = beat()?.notes.
   return placeMidi(midi, t, used, near);
 }
 export const noteName = (t: Track, midi: number) => (t.kind === "drums" ? drumName(midi) : `${pitchName(midi)}${Math.floor(midi / 12) - 1}`);
-/** Aggiunge al movimento attivo una nota scelta per altezza, o la toglie se c'è già. */
 /**
  * Conferma una proposta tonale come un solo passo annullabile: armatura, scala e grafia insieme, alla battuta proposta e non al cursore.
  * Rifiutata (blocco, grafia impossibile, battuta che non c'è) non cambia nulla, non aggiunge cronologia e dice perché nel suggerimento.
@@ -446,12 +446,14 @@ export function confirmChord(c: Chord, at: { bar: number; beat: number; track?: 
   return !rejected;
 }
 
-export function togglePitch(midi: number) {
+/** Aggiunge al movimento attivo una nota scelta per altezza, o la toglie se c'è già. */
+export function togglePitch(midi: number, pick?: { s: number; f: number }) {
   st.anchor = null;
   const t = track(), old = beat()?.notes.find(n => midiOf(t, n) === midi);
   if (old) return edit("Elimina nota", () => { const b = beat()!; b.notes = b.notes.filter(n => n !== old); });
-  const p = place(midi);
-  if (!p) { st.hint = `${noteName(t, midi)} non è suonabile qui: nessuna corda libera la raggiunge`; return refresh(); }
+  // una posizione scelta dall'utente vale solo se è tra quelle che danno l'altezza
+  const p = pick ? fingerings(midi).find(x => x.s === pick.s && x.f === pick.f) ?? null : place(midi);
+  if (!p) { st.hint = pick ? `${noteName(t, midi)} non si suona così: scegli una delle posizioni elencate` : `${noteName(t, midi)} non è suonabile qui: nessuna corda libera la raggiunge`; return refresh(); }
   st.cur.s = p.s;
   edit("Inserisci nota", () => { const b = ensureBeat(); delete b.rest; b.notes.push(p); b.notes.sort((a, c) => c.s - a.s); });
 }
@@ -491,16 +493,23 @@ export function typeFret(d: number) {
   setFret(join ? two : d);
   lastDigit = { at: join ? 0 : now, key: JSON.stringify(st.cur), v: d };
 }
-export function setFret(f: number, s = st.cur.s) {
+/**
+ * Scrive un tasto sulla corda. Dalla tastiera del computer sostituisce e può far avanzare il cursore; dal pannello (`fromPanel`) il tasto
+ * già attivo toglie la nota e il cursore non si muove mai: la scrittura è sul movimento dove il cursore sta.
+ */
+export function setFret(f: number, s = st.cur.s, fromPanel = false) {
   st.anchor = null;
   st.cur.s = s;
   edit("Inserisci nota", () => {
-    const b = ensureBeat(), n = b.notes.find(x => x.s === s);
+    const b = ensureBeat();
     delete b.rest;
-    if (n) { n.f = f; delete n.tie; } else b.notes.push({ s, f });
-    b.notes.sort((a, c) => c.s - a.s);
+    b.notes = toggleFret(b.notes, s, f, fromPanel).notes;
   });
-  if (prefs.entryStep === "next") advanceAfterEntry();
+  if (!fromPanel && prefs.entryStep === "next") advanceAfterEntry();
+}
+/** Le posizioni di corda e tasto che danno un'altezza sul movimento attivo, escluse le corde che già suonano, la più vicina alla mano per prima. */
+export function fingerings(midi: number): { s: number; f: number }[] {
+  return alternatives(track(), midi, beat()?.notes.map(n => n.s) ?? [], note()?.f ?? beat()?.notes[0]?.f ?? 3);
 }
 /** Porta il cursore al movimento seguente della stessa voce, sulla stessa corda. Non crea mai battute né movimenti. */
 export function advanceAfterEntry() {

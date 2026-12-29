@@ -28,6 +28,16 @@ function pads() {
   return `<div class="pads">${DRUM_KIT.map(([m, l]) => `<button type="button" data-midi="${m}" class="${on.has(m) ? "on" : ""}" aria-pressed="${on.has(m)}">${l}</button>`).join("")}</div>`;
 }
 
+/** L'altezza di cui l'elenco delle posizioni è aperto: solo mentre l'utente lo chiede, mai dopo un altro clic. */
+let chooseMidi: number | null = null;
+/** Le posizioni possibili di un'altezza, come pulsanti sotto la tastiera. Vuoto se non serve scegliere. */
+function chooser(): string {
+  if (chooseMidi === null) return "";
+  const alts = S.fingerings(chooseMidi);
+  if (alts.length < 2) { chooseMidi = null; return ""; }
+  return `<div class="alts" role="group" aria-label="Posizioni di ${pitchName(chooseMidi)}${Math.floor(chooseMidi / 12) - 1}">${alts.map(p => `<button type="button" data-alt="${chooseMidi}:${p.s}:${p.f}">corda ${p.s + 1}, tasto ${p.f}</button>`).join("")}</div>`;
+}
+
 function keyboard() {
   const t = S.track(), on = new Set(sounding().flatMap(b => b.notes.map(n => midiOf(t, n))));
   const [lo, hi] = range(), W = 23, whites: string[] = [], blacks: string[] = [];
@@ -40,7 +50,7 @@ function keyboard() {
       x += W;
     }
   }
-  return `<svg viewBox="0 0 ${x} 119">${whites.join("")}${blacks.join("")}</svg>`;
+  return `<svg viewBox="0 0 ${x} 119">${whites.join("")}${blacks.join("")}</svg>${chooser()}`;
 }
 
 /* ---------- piano roll ---------- */
@@ -221,7 +231,26 @@ root.addEventListener("click", e => {
     const id = p.dataset.panel!;
     if (id === "none") { prefs.panel = "none"; S.savePrefs(); S.refresh(true); } else if (prefs.panel !== id) cmd(`panel-${id}`).run!();
   }
-  if (f) { S.sounding(hearNote, () => S.setFret(+f.dataset.f!, +f.dataset.s!)); }
+  const alt = t.closest<HTMLElement>("[data-alt]");
+  if (alt) {
+    // una posizione scelta dall'elenco: scrive proprio quella, senza muovere il cursore
+    const [midi, s, fret] = alt.dataset.alt!.split(":").map(Number);
+    chooseMidi = null;
+    S.sounding(() => hear(midi), () => S.togglePitch(midi, { s, f: fret }));
+    document.getElementById("score-scroll")!.focus({ preventScroll: true });
+    return;
+  }
+  if (chooseMidi !== null) { chooseMidi = null; drawPanel(); }
+  if (f) { S.sounding(hearNote, () => S.setFret(+f.dataset.f!, +f.dataset.s!, true)); }
   if (m) { S.sounding(() => hear(+m.dataset.midi!), () => S.togglePitch(+m.dataset.midi!)); }
   if (p || f || m) document.getElementById("score-scroll")!.focus({ preventScroll: true });
+});
+/** Tasto destro su un tasto della tastiera di uno strumento a corde: se l'altezza si suona in più modi, elenca le posizioni. */
+root.addEventListener("contextmenu", e => {
+  const m = (e.target as Element).closest<HTMLElement>("[data-midi]");
+  if (!m || !fretted(S.track())) return;
+  e.preventDefault();
+  const midi = +m.dataset.midi!;
+  chooseMidi = S.fingerings(midi).length > 1 ? midi : null;
+  drawPanel();
 });

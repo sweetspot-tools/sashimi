@@ -1240,6 +1240,25 @@ small {
   font-weight: 600;
 }
 
+.alts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0 2px;
+}
+
+.alts button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+}
+
+.alts button:hover {
+  background: var(--hover);
+}
+
 .roll {
   height: 250px;
   overflow: auto;
