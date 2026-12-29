@@ -37,7 +37,7 @@ function pulse(bar: Bar): number {
 
 const weightAt = (t: number, bar: Bar) => (t === 0 ? 1 : t % pulse(bar) === 0 ? 0.5 : 0.25);
 
-type Open = HEvent & { abs: number };
+type Open = HEvent & { abs: number; end: number }; // `end`: dove finisce il contenuto della voce, perché una legatura prosegue anche da una battuta corta
 
 /**
  * Una nota scritta per volta; i ritornelli non si espandono, così ciò che si ripete conta una volta sola. Una nota legata alla
@@ -60,6 +60,7 @@ export function collectEvents(song: Song, opts: CollectOpts = {}): HEvent[] {
         const content = Math.round(voice.reduce((a, b) => a + beatTicks(b), 0));
         const shift = bar.pickup ? Math.max(0, total - content) : 0; // la griglia comincia prima del contenuto
         const limit = bar.pickup ? content : total;
+        const voiceEnd = starts[bi] + Math.min(content, total);
         let t = 0;
         for (const beat of voice) {
           const at = Math.round(t);
@@ -69,9 +70,9 @@ export function collectEvents(song: Song, opts: CollectOpts = {}): HEvent[] {
           for (const n of beat.notes) {
             if (n.dead) continue;
             const key = `${vi}:${n.s}`, abs = starts[bi] + at, head = n.tie ? open.get(key) : undefined;
-            if (head && head.abs + head.dur === abs) { head.dur += dur; continue; }
+            if (head && (head.abs + head.dur === abs || (at === 0 && head.bar < bi && head.abs + head.dur === head.end))) { head.dur += dur; continue; }
             const midi = soundingMidi(track, n);
-            const e: Open = { midi, pc: ((midi % 12) + 12) % 12, bar: bi, start: at, dur, track: ti, voice: vi, weight: weightAt(at + shift, bar), bass: false, abs };
+            const e: Open = { midi, pc: ((midi % 12) + 12) % 12, bar: bi, start: at, dur, track: ti, voice: vi, weight: weightAt(at + shift, bar), bass: false, abs, end: voiceEnd };
             if (bar.ending) e.ending = [...bar.ending];
             out.push(e);
             open.set(key, e);
@@ -83,5 +84,5 @@ export function collectEvents(song: Song, opts: CollectOpts = {}): HEvent[] {
   out.sort((a, b) => a.abs - b.abs || a.track - b.track || a.voice - b.voice || a.midi - b.midi);
   const lowest = new Map<number, number>();
   for (const e of out) lowest.set(e.abs, Math.min(lowest.get(e.abs) ?? Infinity, e.midi));
-  return out.map(({ abs, ...e }) => ({ ...e, bass: e.midi === lowest.get(abs) }));
+  return out.map(({ abs, end, ...e }) => ({ ...e, bass: e.midi === lowest.get(abs) }));
 }

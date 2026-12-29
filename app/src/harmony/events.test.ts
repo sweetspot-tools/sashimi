@@ -149,3 +149,32 @@ describe("normalized events", () => {
     expect(() => collectEvents(s)).not.toThrow();
   });
 });
+
+describe("final minors: a tie out of a short bar", () => {
+  it("continues across the barline out of a pickup, so the pitch counts once", () => {
+    const s = emptySong();
+    s.bars[0].pickup = true;
+    s.tracks[0].bars[0] = [[oneNote(0, 0, 8), { d: 8, notes: [{ s: 0, f: 2 }] }]];
+    s.tracks[0].bars[1] = [[{ d: 4, notes: [{ s: 0, f: 2, tie: true }] }]];
+    const ev = collectEvents(s).filter(e => e.midi === 66);
+    expect(ev).toHaveLength(1);
+    expect(ev[0].dur).toBe(Q / 2 + Q);
+  });
+  it("continues out of an underfilled bar", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 0 }] }, { d: 4, notes: [{ s: 0, f: 3 }] }]];
+    s.tracks[0].bars[1] = [[{ d: 4, notes: [{ s: 0, f: 3, tie: true }] }]];
+    expect(collectEvents(s).filter(e => e.midi === 67)).toHaveLength(1);
+  });
+  it("does not tie across a gap: a note that starts later in the bar is a note of its own", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[{ d: 4, notes: [{ s: 0, f: 3 }] }]];
+    s.tracks[0].bars[1] = [[{ d: 4, notes: [{ s: 1, f: 0 }] }, { d: 4, notes: [{ s: 0, f: 3, tie: true }] }]];
+    expect(collectEvents(s).filter(e => e.midi === 67)).toHaveLength(2);
+  });
+  it("events carry no extra fields", () => {
+    const s = emptySong();
+    s.tracks[0].bars[0] = [[oneNote(0, 0)]];
+    expect(Object.keys(collectEvents(s)[0]).sort()).toEqual(["bar", "bass", "dur", "midi", "pc", "start", "track", "voice", "weight"]);
+  });
+});

@@ -171,13 +171,16 @@ add("Battuta",
   },
   { id: "key", label: "Tonalità…", text: "♯♭", run: () => form("Tonalità", [
     { id: "k", label: "Da questa battuta", options: KEY_NAMES.map(([k, n]) => [String(k), n]), value: String(bar().key) },
-    // l'armatura e la scala assistente sono dati separati: la scala si scrive solo se la si chiede
-    { id: "s", label: "Scala assistente", options: [["", "Lascia com'è"], ["major", "Imposta anche la scala maggiore"]], value: "" },
+    // l'armatura e la scala assistente sono dati separati, ma la scelta normale li imposta insieme; "Lascia com'è" cambia solo l'armatura
+    { id: "s", label: "Scala assistente", options: [["", "Lascia com'è"], ["major", "Imposta anche la scala maggiore"], ["minor-natural", "Imposta anche la scala minore naturale"]], value: "major" },
   ],
     v => S.edit("Tonalità", () => {
       const old = bar().key;
       for (let i = st.cur.bar; i < st.song.bars.length && st.song.bars[i].key === old; i++) st.song.bars[i].key = +v.k;
-      if (v.s === "major") setScaleDecl(st.song.bars, st.cur.bar, { tonic: (((+v.k * 7) % 12) + 12) % 12, id: "major" });
+      if (v.s === "major" || v.s === "minor-natural") {
+        const major = (((+v.k * 7) % 12) + 12) % 12; // la tonica del relativo maggiore; il minore sta tre semitoni sotto
+        setScaleDecl(st.song.bars, st.cur.bar, { tonic: v.s === "major" ? major : (major + 9) % 12, id: v.s });
+      }
     })) },
   { id: "tempo", label: "Velocità (BPM)…", text: "♩=", words: "metronomo bpm unità croma puntata", on: () => !!bar().tempo, run: () => {
     const seg = tempoHere();

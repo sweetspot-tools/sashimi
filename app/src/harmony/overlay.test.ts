@@ -143,3 +143,36 @@ describe("fretPitches", () => {
     expect(fretPitches(t)(3, 0)).toBe(t.strings[3] + t.capo);
   });
 });
+
+describe("final minors: a declared scale the catalog does not know", () => {
+  it("is diagnosed by name, not reported as no reliable scale", () => {
+    const st = scaleStatus({ source: "authored", decl: { tonic: 2, id: "hirajoshi" } });
+    expect(st).toMatch(/sconosciut/i);
+    expect(st).toContain("hirajoshi");
+    expect(st).not.toMatch(/Nessuna scala affidabile/);
+  });
+  it("marks nothing as in or out of the scale", () => {
+    const m = markPitch(62, { source: "authored", decl: { tonic: 2, id: "hirajoshi" } }, { chordOverlay: false, selected: [] });
+    expect(m.role).toBe("chromatic");
+  });
+});
+
+describe("final minors: a pitch in the audition set says so", () => {
+  const ctx: ScaleContext = { source: "authored", decl: { tonic: 0, id: "major" } };
+  it("is named in listening, not as selected, when it comes from the audition set", () => {
+    const m = markPitch(64, ctx, { chordOverlay: false, selected: [], auditioned: [64] });
+    expect(m.role).toBe("selected");
+    expect(m.ariaLabel).toContain("in ascolto");
+    expect(m.ariaLabel).not.toContain("selezionata");
+  });
+  it("a written note keeps the selected name", () => {
+    const m = markPitch(64, ctx, { chordOverlay: false, selected: [64], auditioned: [] });
+    expect(m.ariaLabel).toContain("selezionata");
+    expect(m.ariaLabel).not.toContain("in ascolto");
+  });
+  it("both at once name both", () => {
+    const m = markPitch(64, ctx, { chordOverlay: false, selected: [64], auditioned: [64] });
+    expect(m.ariaLabel).toContain("selezionata");
+    expect(m.ariaLabel).toContain("in ascolto");
+  });
+});

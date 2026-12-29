@@ -89,6 +89,15 @@ try {
   if (JSON.parse(await cursor())[4]) problems.push("Spazio su un tasto del pianoforte avvia la riproduzione");
   await page.evaluate(() => { const { prefs, S, player } = window.sashimi; player.stop(); prefs.guide = { ...prefs.guide, view: "fretboard" }; S.refresh(true); });
 
+  // la tappa del Tab della tastiera resta dove le frecce l'hanno messa anche dopo un ridisegno
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.guide = { ...prefs.guide, view: "keyboard" }; S.refresh(true); });
+  await page.locator('#guide [data-midi="60"]').first().focus();
+  await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight");
+  await page.evaluate(() => window.sashimi.S.refresh(true));
+  const stop = await page.evaluate(() => [...document.querySelectorAll('#guide [data-midi][tabindex="0"]')].map(k => k.getAttribute("data-midi")));
+  if (stop.join() !== "62") problems.push(`la tappa del Tab della tastiera non resta dopo il ridisegno: ${stop}`);
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.guide = { ...prefs.guide, view: "fretboard" }; S.refresh(true); });
+
   // la maniglia si sposta con le frecce e non esce dalla finestra
   const before = await rect();
   await page.locator("#guide .ghandle").focus();

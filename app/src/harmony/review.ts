@@ -12,7 +12,7 @@ export type Confidence = "high" | "medium" | "low";
 export const HIGH_CONFIDENCE = 0.75;
 export const confidenceOf = (c: number): Confidence => (c >= HIGH_CONFIDENCE ? "high" : c >= THRESHOLDS.reliable ? "medium" : "low");
 
-export interface ReviewItem { id: string; from: number; to: number; label: string; confidence: Confidence; governedBy: "key" | "scale" | null; dismissed: boolean }
+export interface ReviewItem { id: string; from: number; to: number; label: string; confidence: Confidence; governedBy: "key" | "scale" | null; conflicts: boolean; dismissed: boolean }
 
 const nameOf = (p: TonalProposal) => `${pitchName(p.best.tonic)} ${scaleById(p.best.scaleId)?.names.it ?? p.best.scaleId}`;
 
@@ -23,7 +23,7 @@ export function reviewList(proposals: TonalProposal[], dismissed: ReadonlySet<st
     .map(p => ({
       id: p.id, from: p.from, to: p.to,
       label: `${p.from === p.to ? `Battuta ${p.from + 1}` : `Battute ${p.from + 1}-${p.to + 1}`}: ${nameOf(p)}`,
-      confidence: confidenceOf(p.best.confidence), governedBy: p.governedBy, dismissed: dismissed.has(p.id),
+      confidence: confidenceOf(p.best.confidence), governedBy: p.governedBy, conflicts: p.conflicts, dismissed: dismissed.has(p.id),
     }));
 }
 

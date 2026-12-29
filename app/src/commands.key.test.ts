@@ -23,8 +23,18 @@ describe("key command", () => {
   it("offers the key and, separately, the assistant scale", () => {
     cmd("key").run!();
     expect(h.forms[0].fields.map(f => f.id)).toEqual(["k", "s"]);
-    expect(h.forms[0].fields[1].value).toBe("");
-    expect(h.forms[0].fields[1].options!.map(o => o[0])).toEqual(["", "major"]);
+    expect(h.forms[0].fields[1].options!.map(o => o[0])).toEqual(["", "major", "minor-natural"]);
+  });
+  it("by default the scale is set together with the key, as the spec says of normal key selection", () => {
+    cmd("key").run!();
+    expect(h.forms[0].fields[1].value).toBe("major");
+  });
+  it("the minor choice declares natural minor on the relative tonic", () => {
+    h.answer = { k: "2", s: "minor-natural" }; cmd("key").run!();
+    expect(st.song.bars[2].key).toBe(2);
+    expect(st.song.bars[2].scale).toEqual({ tonic: 11, id: "minor-natural" });
+    h.answer = { k: "-3", s: "minor-natural" }; cmd("key").run!();
+    expect(st.song.bars[2].scale).toEqual({ tonic: 0, id: "minor-natural" });
   });
   it("without the scale choice it writes only the key, as before", () => {
     h.answer = { k: "2", s: "" }; cmd("key").run!();

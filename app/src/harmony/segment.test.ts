@@ -183,3 +183,14 @@ describe("final review: a minor or blues reading under the key it belongs to is 
     for (const p of ps) if (p.best.scaleId.startsWith("blues-minor") && p.best.tonic === 9) expect(p.conflicts).toBe(false);
   });
 });
+
+describe("final minors: an unknown declared scale", () => {
+  it("is not read as a conflict: the key signature governs until the declaration is understood", () => {
+    const s = keysSong(8); fill(s, 0, 7, IN_C);
+    setScaleDecl(s.bars, 0, { tonic: 0, id: "major" });
+    s.bars[0].scale = { tonic: 0, id: "hirajoshi" }; // un file di un'altra versione
+    const ps = proposeRegions(s, wholeScope(s));
+    expect(ps.length).toBeGreaterThan(0);
+    for (const p of ps) { expect(p.conflicts).toBe(false); expect(p.governedBy).toBe("key"); }
+  });
+});

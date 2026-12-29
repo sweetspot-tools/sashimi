@@ -110,15 +110,15 @@ Taken from each plan's rulings file, minus what was closed afterwards and what p
 - [ ] Per-note respelling overrides in the confirm dialog (`ConfirmOptions.overrides` exists).
 
 ### Minors
-- [ ] The key command defaults to "Lascia com'è" for the assistant scale and offers only major.
-- [ ] A tie out of a pickup or underfilled bar is not merged, the pitch counts twice (events.ts).
-- [ ] Fretboard has 150 tab stops and the keyboard roving tab stop resets to C4 on every redraw.
-- [ ] `collectEvents` on the whole song on every draw and a whole-song revision hash per draw once a whole result exists, about 20 ms and 8 ms at 300 bars by 6 tracks, repeated per playback onset.
-- [ ] A declared scale with an unknown id shows "Nessuna scala affidabile" instead of a diagnostic.
-- [ ] An unparseable authored chord symbol such as N.C. is skipped so the earlier chord stays in force; on other tracks the search can pick up a later symbol.
-- [ ] Every review item says "armatura dichiarata" when governedBy is key, which is nearly always, so the note carries little.
-- [ ] Review list scroll position resets on every redraw.
+- [x] The key command now sets the scale together with the key by default and offers natural minor too (done after the final review).
+- [x] A tie out of a pickup or underfilled bar now merges (done after the final review).
+- [ ] The fretboard has 150 tab stops; the keyboard roving tab stop is now kept across redraws (done). Decide a roving policy for the fretboard too.
+- [x] The guide model is reused for playback redraws (same song revision, cursor bar and choices), so the 28 ms per draw is no longer paid per onset. Editing still pays it once per draw.
+- [x] A declared scale with an unknown id is diagnosed by name and no longer read as a conflict.
+- [x] N.C. and unreadable chord symbols end the chord in force; other tracks are searched only up to the cursor (`harmony/inforce.ts`).
+- [x] The review item note now appears only when the proposal differs from what is declared.
+- [x] The review list keeps its scroll position across redraws (no automated check).
 - [ ] Track.transpose is read by analysis and panel marks but not by playback, audition or render, and has no UI.
-- [ ] Unused surface possibleTonalChange, guidance.last, stale and invalidate, setChordOverlay, auditionMode.
-- [ ] An Alt+click audition set in Insert mode shows as selezionata like written notes and has no Rilascia button outside Audition mode.
+- [ ] Unused surface kept on purpose: `possibleTonalChange`, `guidance.last/stale/invalidate`. They are the plan's tested interface for later consumers (experiments, AI). `auditionMode` and `chordOverlayOn` were removed.
+- [x] The audition set is named "in ascolto" apart from written notes, and Rilascia shows whenever a set is sounding.
 - [ ] Audition sounds written pitch on a transposing part while marks use sounding pitch.

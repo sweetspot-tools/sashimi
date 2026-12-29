@@ -1,7 +1,7 @@
 // Dalle note alle regioni tonali proposte. Niente qui scrive nel brano: una proposta resta un dato derivato finché l'autore non la conferma.
 import { Song } from "../model";
 import { activeScale } from "./authored";
-import { compatibleKey, scalePitchClasses } from "./catalog";
+import { compatibleKey, scaleById, scalePitchClasses } from "./catalog";
 import { Reason } from "./chords";
 import { HEvent, collectEvents } from "./events";
 import { hash } from "./hash";
@@ -26,7 +26,7 @@ function revisionOf(song: Song, events: HEvent[], from: number, to: number): str
 /** Le altezze che l'autore ha dichiarato per la regione: la scala assistente se c'è, altrimenti la maggiore dell'armatura. */
 function authoredPcs(song: Song, from: number): { governedBy: "key" | "scale"; pcs: Set<number> } {
   const decl = activeScale(song.bars, from);
-  if (decl) return { governedBy: "scale", pcs: new Set(scalePitchClasses(decl.decl.tonic, decl.decl.id)) };
+  if (decl && scaleById(decl.decl.id)) return { governedBy: "scale", pcs: new Set(scalePitchClasses(decl.decl.tonic, decl.decl.id)) };
   const tonic = (((song.bars[from].key * 7) % 12) + 12) % 12;
   return { governedBy: "key", pcs: new Set(scalePitchClasses(tonic, "major")) };
 }

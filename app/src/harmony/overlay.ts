@@ -18,14 +18,15 @@ const known = (ctx: ScaleContext) => (ctx.source !== "none" && ctx.decl && scale
  * cromatica. L'accordo si nomina anche quando un ruolo più forte lo copre. Una nota fuori scala dice solo di esserlo: mai vietata, mai sbagliata.
  * Senza scala non si segna nulla, tranne ciò che è selezionato.
  */
-export function markPitch(midi: number, ctx: ScaleContext, opts: { chordOverlay: boolean; selected: number[] }): PitchMark {
+export function markPitch(midi: number, ctx: ScaleContext, opts: { chordOverlay: boolean; selected: number[]; auditioned?: number[] }): PitchMark {
   const pc = mod(midi), decl = known(ctx), label = pitchName(midi), name = `${label}${Math.floor(midi / 12) - 1}`;
-  const selected = opts.selected.includes(midi);
+  const written = opts.selected.includes(midi), heard = !!opts.auditioned?.includes(midi), selected = written || heard;
   const inScale = decl ? scalePitchClasses(decl.tonic, decl.id).includes(pc) : false;
   const chord = opts.chordOverlay ? ctx.chord : undefined, inChord = !!chord && chordPitchClasses(chord.chord).includes(pc);
   const role: PitchRole = selected ? "selected" : decl && pc === decl.tonic ? "tonic" : inChord ? "chord" : inScale ? "scale" : "chromatic";
   const facts: string[] = [name];
-  if (selected) facts.push("selezionata");
+  if (written) facts.push("selezionata");
+  if (heard) facts.push("in ascolto"); // l'insieme dell'ascolto non è una nota scritta
   if (decl) facts.push(pc === decl.tonic ? "tonica" : inScale ? "nella scala" : "fuori dalla scala");
   if (inChord) facts.push(`nota dell'accordo ${chordSymbol(chord!.chord)}${chord!.source === "derived" ? " derivato" : ""}`);
   if (decl && ctx.source === "derived") facts.push("scala proposta");
@@ -35,6 +36,8 @@ export function markPitch(midi: number, ctx: ScaleContext, opts: { chordOverlay:
 /** Lo stato della scala a parole, con chi l'ha decisa: dichiarata dall'autore o proposta dall'analisi. */
 export function scaleStatus(ctx: ScaleContext): string {
   const decl = known(ctx);
+  // una dichiarazione che il catalogo non conosce (un file di un'altra versione) si dice per nome: non è assenza di scala
+  if (!decl && ctx.source === "authored" && ctx.decl) return `Scala dichiarata sconosciuta: ${ctx.decl.id}`;
   if (!decl) return "Nessuna scala affidabile";
   const name = `${pitchName(decl.tonic)} ${scaleById(decl.id)!.names.it}`;
   return ctx.source === "authored" ? `Scala dichiarata: ${name}` : `Scala proposta (derivata): ${name}`;

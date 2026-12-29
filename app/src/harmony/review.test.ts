@@ -150,3 +150,11 @@ describe("on a real song", () => {
     expect(l[0].governedBy).toBe("key");
   });
 });
+
+describe("final minors: the review item says when it disagrees with what is declared", () => {
+  it("carries the conflict flag of its proposal", () => {
+    const p = proposal(0, 3, 0, "major", 0.9, "key"), q = { ...proposal(4, 7, 7, "major", 0.9, "key"), conflicts: true };
+    const l = reviewList([p, q], new Set());
+    expect(l.map(i => i.conflicts)).toEqual([false, true]);
+  });
+});

@@ -14,7 +14,8 @@ import { Analysis, createGuidance, revisionOf } from "./harmony/engine";
 import { ReviewItem, confidenceOf, dismiss, nextProposal, panelScale, restore, reviewList } from "./harmony/review";
 import type { TonalProposal } from "./harmony/segment";
 import { form } from "./dialogs";
-import { parseChordSymbol } from "./harmony/chords";
+import { chordInForce } from "./harmony/inforce";
+import { lastResult } from "./harmony/memo";
 import { PitchMark, ScaleContext, fretPitches, markPitch, scaleStatus } from "./harmony/overlay";
 
 const root = document.getElementById("panel")!, guideEl = document.getElementById("guide")!;
@@ -33,7 +34,6 @@ const audition = createAudition({
   sound: midis => { auditTrack = st.cur.track; auditSong = st.song; player.audition(S.track(), st.cur.track, midis); },
   release: () => player.release(),
 });
-export const auditionMode = isAuditing;
 export const auditionSet = () => audition.set;
 function dropAudition(reason: Parameters<typeof audition.clear>[0]) {
   const had = audition.set.length > 0;
@@ -50,31 +50,17 @@ export function setAuditionMode(on: boolean) {
 export function releaseAudition() { audition.release(); }
 guideHooks.release = releaseAudition;
 /** Sovrapposizione dell'accordo: spenta di default, personale come il resto della vista. */
-export const chordOverlayOn = () => prefs.guide.chord;
 export function setChordOverlay(on: boolean) { if (on !== prefs.guide.chord) setGuide({ chord: on }); }
-/** L'accordo scritto in vigore al cursore: l'ultima sigla a o prima del movimento, sulla traccia e voce del cursore, poi sulla prima voce delle altre. */
-function authoredChord(): ScaleContext["chord"] {
-  const find = (ti: number, vi: number) => {
-    for (let b = st.cur.bar; b >= 0; b--) {
-      const v = st.song.tracks[ti]?.bars[b]?.[vi] ?? [];
-      for (let i = b === st.cur.bar && ti === st.cur.track && vi === st.cur.voice ? st.cur.beat : v.length - 1; i >= 0; i--) {
-        const c = v[i]?.chord && parseChordSymbol(v[i].chord!);
-        if (c) return { chord: c, source: "authored" as const };
-      }
-    }
-    return undefined;
-  };
-  return find(st.cur.track, st.cur.voice) ?? st.song.tracks.map((_, ti) => ti).filter(ti => ti !== st.cur.track).map(ti => find(ti, 0)).find(Boolean);
-}
+const authoredChord = (): ScaleContext["chord"] => chordInForce(st.song, st.cur);
 /** La scala del pannello: quella dichiarata, o la proposta derivata se affidabile e segnata come tale, o nessuna. Più l'accordo scritto in vigore. */
 function scaleContext(): ScaleContext {
   const base = (gm ??= buildModel()).scale, chord = authoredChord();
   return { ...base, ...(chord ? { chord } : {}) };
 }
-/** Altezze scelte: quelle già sul movimento del cursore e l'insieme dell'ascolto, in suono reale. */
-function selectedPitches(): number[] {
+/** Altezze scelte, in suono reale: quelle già sul movimento del cursore, e a parte l'insieme dell'ascolto. */
+function selectedPitches(): { selected: number[]; auditioned: number[] } {
   const t = S.track(), shift = t.kind === "drums" ? 0 : t.transpose ?? 0;
-  return [...(S.beat()?.notes ?? []).map(n => soundingMidi(t, n)), ...audition.set.map(m => m + shift)];
+  return { selected: (S.beat()?.notes ?? []).map(n => soundingMidi(t, n)), auditioned: audition.set.map(m => m + shift) };
 }
 
 /* ---------- proposte tonali: analisi attorno al cursore e revisione di tutto il brano ---------- */
@@ -83,6 +69,8 @@ const guidance = createGuidance();
 interface GuideModel { scale: ScaleContext; proposals: TonalProposal[]; items: ReviewItem[]; whole: boolean; stale: boolean; analysis: Analysis | null }
 let gm: GuideModel | null = null;
 const dismissedSet = () => new Set(prefs.dismissedProposals);
+/** Nella riproduzione il pannello si ridisegna a ogni attacco ma il brano, la battuta del cursore e le scelte non cambiano: l'analisi non si rifà. */
+const modelFor = lastResult((_rev: number, _bar: number, _song: unknown, _dismissed: unknown, _whole: boolean) => buildModel());
 function buildModel(): GuideModel {
   let analysis: Analysis | null = null;
   try { analysis = guidance.current(st.song, st.cur.bar); } catch { analysis = null; /* un brano che l'analisi non sa leggere non rompe il pannello */ }
@@ -160,7 +148,7 @@ function reviewHtml(m: GuideModel): string {
   const running = !!wholeRun, off = dismissedSet();
   const hint = m.proposals.find(p => p.conflicts && !off.has(p.id));
   const note = hint ? `<div class="gnote" role="status">Possibile cambio di tonalità dalla battuta ${hint.from + 1}: ${pitchName(hint.best.tonic)} ${scaleById(hint.best.scaleId)?.names.it ?? ""}</div>` : "";
-  const rows = m.items.map(i => `<li class="gitem${i.dismissed ? " off" : ""}" data-id="${i.id}"><span class="glabel">${i.label}</span><span class="gconf" title="Affidabilità della proposta">affidabilità ${CONF[i.confidence]}</span>${i.governedBy ? `<span class="gnote2">${i.governedBy === "key" ? "armatura dichiarata" : "scala dichiarata"}</span>` : ""}${i.dismissed ? '<span class="gnote2">scartata</span>' : ""}<button type="button" data-rev="go" data-id="${i.id}">Vai</button><button type="button" data-rev="confirm" data-id="${i.id}">Conferma…</button><button type="button" data-rev="${i.dismissed ? "restore" : "dismiss"}" data-id="${i.id}">${i.dismissed ? "Ripristina" : "Scarta"}</button></li>`).join("");
+  const rows = m.items.map(i => `<li class="gitem${i.dismissed ? " off" : ""}" data-id="${i.id}"><span class="glabel">${i.label}</span><span class="gconf" title="Affidabilità della proposta">affidabilità ${CONF[i.confidence]}</span>${i.conflicts ? `<span class="gnote2">${i.governedBy === "scale" ? "diversa dalla scala dichiarata" : "diversa dall'armatura dichiarata"}</span>` : ""}${i.dismissed ? '<span class="gnote2">scartata</span>' : ""}<button type="button" data-rev="go" data-id="${i.id}">Vai</button><button type="button" data-rev="confirm" data-id="${i.id}">Conferma…</button><button type="button" data-rev="${i.dismissed ? "restore" : "dismiss"}" data-id="${i.id}">${i.dismissed ? "Ripristina" : "Scarta"}</button></li>`).join("");
   const empty = m.items.length ? "" : '<li class="gempty">Prove insufficienti: nessuna proposta, la scala non si indovina</li>';
   const head = `<span class="gtitle">${m.whole ? "Tutta la composizione" : m.analysis ? `Attorno al cursore, battute ${m.analysis.scope.from + 1}-${m.analysis.scope.to + 1}` : "Proposte"}</span>${m.stale ? '<span class="gstale" role="status">La revisione completa non è più attuale: rilanciala</span>' : ""}${wholeNote ? `<span class="gnote2" role="status">${wholeNote}</span>` : ""}`;
   const action = running ? '<span role="status">Analisi in corso…</span><button type="button" data-rev="cancel">Interrompi</button>' : '<button type="button" data-rev="whole">Analizza tutta la composizione</button>';
@@ -186,7 +174,7 @@ function sounding(): Beat[] {
 function fretboard() {
   const ctx = scaleContext(), sel = selectedPitches(), pitch = fretPitches(S.track());
   const t = S.track(), n = t.strings.length, F = 24, W = 1200, H = n * 17 + 22, x = (f: number) => (f ? 40 + (f - 0.5) * 48 : 20), y = (s: number) => 12 + s * 17;
-  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${tabOrder(t.strings.length, F).map(([s, f]) => { const m = t.strings[s], mk = markPitch(pitch(s, f), ctx, { chordOverlay: prefs.guide.chord, selected: sel }); return `<rect class="hit${audition.set.includes(m + t.capo + f) ? " aud" : ""}" data-s="${s}" data-f="${f}" tabindex="0" role="button" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17" aria-label="${mk.ariaLabel}"><title>${mk.ariaLabel}</title></rect>${GLYPH(mk, x(f), y(s))}`; }).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${tabOrder(t.strings.length, F).map(([s, f]) => { const m = t.strings[s], mk = markPitch(pitch(s, f), ctx, { chordOverlay: prefs.guide.chord, ...sel }); return `<rect class="hit${audition.set.includes(m + t.capo + f) ? " aud" : ""}" data-s="${s}" data-f="${f}" tabindex="0" role="button" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17" aria-label="${mk.ariaLabel}"><title>${mk.ariaLabel}</title></rect>${GLYPH(mk, x(f), y(s))}`; }).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
 }
 
 function pads() {
@@ -204,16 +192,18 @@ function chooser(): string {
   return `<div class="alts" role="group" aria-label="Posizioni di ${pitchName(chooseMidi)}${Math.floor(chooseMidi / 12) - 1}">${alts.map(p => `<button type="button" data-alt="${chooseMidi}:${p.s}:${p.f}">corda ${p.s + 1}, tasto ${p.f}</button>`).join("")}</div>`;
 }
 
+/** Il tasto che è la tappa del Tab: ricordato tra un ridisegno e l'altro, perché la riproduzione ridisegna a ogni attacco. */
+let kbFocus = 60;
 function keyboard() {
   const t = S.track(), on = new Set(sounding().flatMap(b => b.notes.map(n => midiOf(t, n))));
   const ctx = scaleContext(), sel = selectedPitches(), shift = t.kind === "drums" ? 0 : t.transpose ?? 0;
   const [lo, hi] = range(), W = 23, whites: string[] = [], blacks: string[] = [];
   let x = 0;
   for (let m = 21; m <= 108; m++) {
-    const c = `${on.has(m) ? " on" : ""}${audition.set.includes(m) ? " aud" : ""}${m < lo || m > hi ? " out" : ""}`, mk = markPitch(m + shift, ctx, { chordOverlay: prefs.guide.chord, selected: sel }), title = `<title>${mk.ariaLabel}</title>`, label = ` aria-label="${mk.ariaLabel}"`;
-    if (isBlack(m)) blacks.push(`<rect class="bk${c}" data-midi="${m}" tabindex="${m === 60 ? 0 : -1}" role="button" x="${x - 7}" y="1" width="14" height="72" rx="2"${label}>${title}</rect>${GLYPH(mk, x, 62)}`);
+    const c = `${on.has(m) ? " on" : ""}${audition.set.includes(m) ? " aud" : ""}${m < lo || m > hi ? " out" : ""}`, mk = markPitch(m + shift, ctx, { chordOverlay: prefs.guide.chord, ...sel }), title = `<title>${mk.ariaLabel}</title>`, label = ` aria-label="${mk.ariaLabel}"`;
+    if (isBlack(m)) blacks.push(`<rect class="bk${c}" data-midi="${m}" tabindex="${m === kbFocus ? 0 : -1}" role="button" x="${x - 7}" y="1" width="14" height="72" rx="2"${label}>${title}</rect>${GLYPH(mk, x, 62)}`);
     else {
-      whites.push(`<rect class="wk${c}" data-midi="${m}" tabindex="${m === 60 ? 0 : -1}" role="button" x="${x}" y="1" width="${W}" height="116" rx="2"${label}>${title}</rect>${GLYPH(mk, x + W / 2, 98)}${m % 12 === 0 ? `<text class="oct" x="${x + W / 2}" y="111" text-anchor="middle">Do${m / 12 - 1}</text>` : ""}`);
+      whites.push(`<rect class="wk${c}" data-midi="${m}" tabindex="${m === kbFocus ? 0 : -1}" role="button" x="${x}" y="1" width="${W}" height="116" rx="2"${label}>${title}</rect>${GLYPH(mk, x + W / 2, 98)}${m % 12 === 0 ? `<text class="oct" x="${x + W / 2}" y="111" text-anchor="middle">Do${m / 12 - 1}</text>` : ""}`);
       x += W;
     }
   }
@@ -297,7 +287,7 @@ const HINTS = {
   keyboard: () => (isAuditing() ? "Ascolto: clic per aggiungere o togliere un suono, nulla viene scritto" : "Clic su un tasto per aggiungere o togliere la nota dal movimento attivo. Alt+clic ascolta senza scrivere"),
   roll: () => "Clic sulla griglia per inserire una nota, trascinala in verticale per cambiare altezza, Canc per eliminarla",
 };
-const audControls = () => `<span class="scale-status" role="status">${scaleStatus(scaleContext())}</span><button type="button" data-aud="chord" aria-pressed="${prefs.guide.chord}" title="Segna le note dell'accordo in vigore">Accordo</button><span class="aud-set" aria-live="polite">${audition.set.map(m => `${pitchName(m)}${Math.floor(m / 12) - 1}`).join(" ")}</span><button type="button" data-aud="mode" aria-pressed="${isAuditing()}" title="Ascolto: suona senza scrivere">Ascolto</button>${isAuditing() ? '<button type="button" data-aud="release" title="Tace subito ogni suono dell\'ascolto">Rilascia</button>' : ""}`;
+const audControls = () => `<span class="scale-status" role="status">${scaleStatus(scaleContext())}</span><button type="button" data-aud="chord" aria-pressed="${prefs.guide.chord}" title="Segna le note dell'accordo in vigore">Accordo</button><span class="aud-set" aria-live="polite">${audition.set.map(m => `${pitchName(m)}${Math.floor(m / 12) - 1}`).join(" ")}</span><button type="button" data-aud="mode" aria-pressed="${isAuditing()}" title="Ascolto: suona senza scrivere">Ascolto</button>${isAuditing() || audition.set.length ? '<button type="button" data-aud="release" title="Tace subito ogni suono dell\'ascolto">Rilascia</button>' : ""}`;
 export function drawPanel() {
   drawRoll();
   drawGuide();
@@ -332,7 +322,7 @@ function applyGeometry() {
   Object.assign(guideEl.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
 }
 let lastGuideBeat = "";
-function drawGuide() {
+function drawGuide(reuseModel = false) {
   const g = prefs.guide, t = S.track();
   guideEl.hidden = !g.open;
   gm = null;
@@ -345,13 +335,16 @@ function drawGuide() {
   lastMode = g.mode;
   if (!g.open) { guideEl.innerHTML = ""; return; }
   applyGeometry();
-  gm = buildModel();
+  gm = modelFor(reuseModel, st.rev, st.cur.bar, st.song, prefs.dismissedProposals, !!wholeRun);
   // il pianoforte non ha un manico, la batteria non ha altezze: si mostra la vista equivalente
   const view = g.view === "keyboard" || t.kind === "keys" ? "keyboard" : t.kind === "drums" ? "pads" : "frets";
+  const listTop = guideEl.querySelector(".glist")?.scrollTop ?? 0;
   const at = document.activeElement as HTMLElement | null, had = at && guideEl.contains(at) ? at.dataset : null;
   const keep = had && (had.rev ? `[data-rev="${had.rev}"]${had.id ? `[data-id="${had.id}"]` : ""}` : had.alt ? `[data-alt="${had.alt}"]` : had.f !== undefined ? `[data-s="${had.s}"][data-f="${had.f}"]` : had.midi ? `[data-midi="${had.midi}"]` : had.aud ? `[data-aud="${had.aud}"]` : had.guide ? `[data-guide="${had.guide}"]` : had.drag ? `[data-drag="${had.drag}"]` : "");
   const tab = (id: "fretboard" | "keyboard", l: string) => `<button type="button" data-guide="${id}" aria-pressed="${g.view === id}">${l}</button>`;
   guideEl.innerHTML = `<div class="ghead"><div class="ghandle" data-drag="move" tabindex="0" role="group" aria-label="Maniglia del pannello: trascina, oppure usa le frecce per spostarlo e Maiusc per passi grandi">Guida armonica</div><div class="seg">${tab("fretboard", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span class="ghint">${HINTS[view === "keyboard" ? "keyboard" : "instrument"]()}</span><span class="grow"></span>${audControls()}<button type="button" class="x" data-guide="close" aria-label="Chiudi la guida armonica" title="Chiudi">✕</button></div>${reviewHtml(gm)}<div class="pbody gbody" role="group" aria-label="${view === "keyboard" ? "Tastiera" : t.kind === "drums" ? "Pad della batteria" : "Manico"}">${{ frets: fretboard, pads, keyboard }[view]()}</div><div class="gresize" data-drag="resize" tabindex="0" role="group" aria-label="Maniglia della misura: trascina, oppure usa le frecce per ridimensionare"></div>`;
+  const list = guideEl.querySelector(".glist");
+  if (list) list.scrollTop = listTop; // il ridisegno non riporta la lista in cima
   if (keep) {
     // un pulsante può cambiare nome (Scarta diventa Ripristina, Analizza diventa Interrompi): il fuoco resta nella stessa riga
     const back = guideEl.querySelector<HTMLElement>(keep) ?? (had?.id ? guideEl.querySelector<HTMLElement>(`.gitem[data-id="${had.id}"] button`) : null) ?? (had?.rev === "whole" || had?.rev === "cancel" ? guideEl.querySelector<HTMLElement>('[data-rev="whole"],[data-rev="cancel"]') : null);
@@ -376,7 +369,7 @@ export function followPanel(onset: number) {
   if (!p) return;
   if (prefs.guide.open) {
     const key = JSON.stringify(sounding().map(b => b.notes)) + p.bar;
-    if (key !== lastGuideBeat) { lastGuideBeat = key; drawGuide(); }
+    if (key !== lastGuideBeat) { lastGuideBeat = key; drawGuide(true); }
   }
   if (root.hidden) return;
   const head = document.getElementById("rollhead");
@@ -548,6 +541,7 @@ guideEl.addEventListener("keydown", e => {
     e.preventDefault(); e.stopPropagation();
     for (const k of keys) k.setAttribute("tabindex", "-1");
     keys[to].setAttribute("tabindex", "0");
+    kbFocus = +keys[to].dataset.midi!;
     keys[to].focus({ preventScroll: true });
   }
 });
