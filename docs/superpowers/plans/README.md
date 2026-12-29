@@ -27,6 +27,8 @@ Execution uses `superpowers:executing-plans` or
 
 ## Index
 
+Work a plan postponed is tracked in [deferred-items.md](deferred-items.md).
+
 Counts come from the checkboxes. Regenerate them after each task.
 
 | Plan | Spec | Tasks | Done | Partial | Open |
