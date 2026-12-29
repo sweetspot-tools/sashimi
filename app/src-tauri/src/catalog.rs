@@ -4,6 +4,7 @@
 use sashimi_formats::{MAX_BYTES, fsio, native};
 use sashimi_library::backup::{RebuildInput, RebuildPlan, apply_rebuild, latest_valid_backup, plan_rebuild, write_backup};
 use sashimi_library::catalog::{Availability, Catalog, CopyRole, DuplicateId, Item, ItemId, RootId};
+use sashimi_library::delete::{DeletionReview, LocalFile, OwnerCheck, execute_permanent_delete, review_permanent_delete};
 use sashimi_library::duplicates::Classification;
 use sashimi_library::identity::{CompositionId, ItemKey, RevisionId, fingerprint};
 use sashimi_library::manifest::{list_projects, load_project, recover_projects};
@@ -29,6 +30,7 @@ pub struct CatalogState {
     catalog: Mutex<Option<Catalog>>,
     import: Mutex<Option<ImportPlan>>,
     rebuild: Mutex<Option<RebuildPlan>>,
+    delete: Mutex<Option<DeletionReview>>,
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -127,6 +129,31 @@ impl RemoteProvider for NoRemote {
     }
 }
 
+/// The bytes of every revision of one composition that its projects pin, read ahead so the catalog is free to change.
+pub struct SnapshotSource(std::collections::HashMap<(String, String), Vec<u8>>);
+
+impl SnapshotSource {
+    pub fn load(cat: &Catalog, composition: &CompositionId, projects: &[Project]) -> SnapshotSource {
+        let source = FileSource(cat);
+        let mut held = std::collections::HashMap::new();
+        let pins = projects.iter().flat_map(|p| p.occurrences.iter().chain(p.versions.iter().flat_map(|v| v.snapshot.occurrences.iter())));
+        for o in pins.filter(|o| o.composition == *composition) {
+            if let Pin::Revision(r) = &o.pin
+                && let Ok(bytes) = source.bytes(composition, r)
+            {
+                held.insert((composition.0.clone(), r.0.clone()), bytes);
+            }
+        }
+        SnapshotSource(held)
+    }
+}
+
+impl RevisionSource for SnapshotSource {
+    fn bytes(&self, composition: &CompositionId, revision: &RevisionId) -> Result<Vec<u8>, SourceError> {
+        self.0.get(&(composition.0.clone(), revision.0.clone())).cloned().ok_or(SourceError::NotAvailable)
+    }
+}
+
 /// The history that the local primary file of a composition carries, if it has one.
 fn local_doc(cat: &Catalog, composition: &CompositionId) -> Option<native::NativeDoc> {
     let item = cat.item_by_key(&ItemKey::Native(composition.clone())).ok()??;
@@ -191,6 +218,8 @@ pub struct ItemDto {
     artist: String,
     instruments: Vec<String>,
     tracks: u32,
+    /// What downloading would cost, as a remote reported it. Only remote-only items have it.
+    estimated_bytes: Option<u64>,
     availability: &'static str,
     stale: bool,
     update_available: bool,
@@ -238,6 +267,7 @@ fn item_dto(i: &Item) -> ItemDto {
         artist: i.meta.artist.clone(),
         instruments: i.meta.instruments.clone(),
         tracks: i.meta.track_count,
+        estimated_bytes: i.meta.estimated_bytes,
         availability: availability(i.availability),
         stale: i.stale,
         update_available: i.update_available,
@@ -329,7 +359,10 @@ pub struct RewriteDto {
 pub struct OccurrenceDto {
     id: String,
     composition: String,
+    /// The title the project gives this occurrence, if any.
     title: Option<String>,
+    /// The title of the song itself, from the library.
+    song_title: Option<String>,
     notes: String,
     pin: String,
     group: Option<String>,
@@ -365,7 +398,7 @@ fn pin_text(p: &Pin) -> String {
     }
 }
 
-fn project_dto(p: &Project) -> ProjectDto {
+fn project_dto(p: &Project, title_of: &dyn Fn(&CompositionId) -> Option<String>) -> ProjectDto {
     ProjectDto {
         id: p.id.0.clone(),
         name: p.name.clone(),
@@ -373,7 +406,7 @@ fn project_dto(p: &Project) -> ProjectDto {
         frozen: p.frozen,
         versioned: p.versioned,
         groups: p.groups.iter().map(|g| (g.id.0.clone(), g.name.clone())).collect(),
-        occurrences: p.occurrences.iter().map(|o| OccurrenceDto { id: o.id.0.clone(), composition: o.composition.0.clone(), title: o.title.clone(), notes: o.notes.clone(), pin: pin_text(&o.pin), group: o.group.as_ref().map(|g| g.0.clone()), locked: o.locked, offline: o.offline }).collect(),
+        occurrences: p.occurrences.iter().map(|o| OccurrenceDto { id: o.id.0.clone(), composition: o.composition.0.clone(), title: o.title.clone(), song_title: title_of(&o.composition), notes: o.notes.clone(), pin: pin_text(&o.pin), group: o.group.as_ref().map(|g| g.0.clone()), locked: o.locked, offline: o.offline }).collect(),
         named_versions: p.versions.iter().map(|v| (v.id.0.clone(), v.name.clone())).collect(),
     }
 }
@@ -607,9 +640,10 @@ pub fn catalog_restore(app: tauri::AppHandle, state: tauri::State<CatalogState>,
 #[tauri::command(async)]
 pub fn project_list(app: tauri::AppHandle, state: tauri::State<CatalogState>) -> Result<ProjectsDto, String> {
     let dir = data_dir(&app)?;
-    with_catalog(&app, &state, |_| {
+    with_catalog(&app, &state, |cat| {
         let listing = list_projects(&dir).map_err(|e| e.to_string())?;
-        Ok(ProjectsDto { projects: listing.projects.iter().map(project_dto).collect(), unreadable: listing.unreadable.into_iter().map(|(name, why)| (name, why.to_string())).collect() })
+        let title_of = |c: &CompositionId| cat.item_by_key(&ItemKey::Native(c.clone())).ok().flatten().map(|i| i.meta.title).filter(|t| !t.is_empty());
+        Ok(ProjectsDto { projects: listing.projects.iter().map(|p| project_dto(p, &title_of)).collect(), unreadable: listing.unreadable.into_iter().map(|(name, why)| (name, why.to_string())).collect() })
     })
 }
 
@@ -680,6 +714,96 @@ pub fn scorep_apply_import(app: tauri::AppHandle, state: tauri::State<CatalogSta
         let r = apply_import(cat, plan, choice, &destination, &AppProbe).map_err(|e| e.to_string())?;
         Ok(ImportResultDto { project: r.project.0, written: r.written.iter().map(|p| text(p)).collect(), kept_local: r.kept_local.into_iter().map(|(c, d)| (c.0, format!("{d:?}"))).collect(), rejected: r.rejected.into_iter().map(|(c, why)| (c.0, why)).collect(), remote_only: r.remote_only.into_iter().map(|c| c.0).collect() })
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedVersionDto {
+    project: String,
+    project_name: String,
+    version: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewDto {
+    composition: String,
+    projects: Vec<(String, String, usize)>,
+    named_versions: Vec<NamedVersionDto>,
+    backup_offered: bool,
+    notice: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteDto {
+    projects_updated: Vec<String>,
+    remote_deleted: usize,
+    backup: Option<String>,
+    /// `none`, `trashed` or `left`.
+    local_file: &'static str,
+    local_note: Option<String>,
+}
+
+/// The library can only vouch for a composition whose primary file is here; the remote enforces ownership of its own history.
+struct AppOwner<'a>(&'a Catalog);
+impl OwnerCheck for AppOwner<'_> {
+    fn is_owner(&self, c: &CompositionId) -> bool {
+        matches!(self.0.item_by_key(&ItemKey::Native(c.clone())), Ok(Some(i)) if matches!(i.availability, Availability::Local | Availability::Offline))
+    }
+}
+
+/// The first step of a permanent deletion: what it would touch. Nothing is changed.
+#[tauri::command(async)]
+pub fn catalog_review_delete(app: tauri::AppHandle, state: tauri::State<CatalogState>, composition: String) -> Result<ReviewDto, String> {
+    let dir = data_dir(&app)?;
+    let review = with_catalog(&app, &state, |cat| {
+        let projects = list_projects(&dir).map_err(|e| e.to_string())?.projects;
+        review_permanent_delete(cat, &projects, &AppOwner(cat), &CompositionId(composition)).map_err(|e| e.to_string())
+    })?;
+    let projects = list_projects(&dir).map_err(|e| e.to_string())?.projects;
+    let name_of = |id: &ProjectId| projects.iter().find(|p| p.id == *id).map(|p| p.name.clone()).unwrap_or_default();
+    let version_name = |pid: &ProjectId, vid: &sashimi_library::project::NamedVersionId| projects.iter().find(|p| p.id == *pid).and_then(|p| p.versions.iter().find(|v| v.id == *vid)).map(|v| v.name.clone()).unwrap_or_default();
+    let dto = ReviewDto {
+        composition: review.composition().0.clone(),
+        projects: review.projects.iter().map(|p| (p.id.0.clone(), p.name.clone(), p.occurrences)).collect(),
+        named_versions: review.named_versions.iter().map(|(p, v)| NamedVersionDto { project: p.0.clone(), project_name: name_of(p), version: v.0.clone(), name: version_name(p, v) }).collect(),
+        backup_offered: review.backup_offered,
+        notice: review.notice,
+    };
+    *state.delete.lock().map_err(|_| busy())? = Some(review);
+    Ok(dto)
+}
+
+/// The last step, after the user read the review and confirmed. With `backup`, a complete package is written first, in the
+/// application's own folder. The remote history is deleted only if the remote can be reached; otherwise nothing changes.
+#[tauri::command(async)]
+pub fn catalog_execute_delete(app: tauri::AppHandle, state: tauri::State<CatalogState>, confirmed: bool, backup: bool) -> Result<DeleteDto, String> {
+    let dir = data_dir(&app)?;
+    let review = state.delete.lock().map_err(|_| busy())?.take().ok_or("Non c'è una revisione in attesa: preparala di nuovo.")?;
+    with_catalog(&app, &state, |cat| {
+        let mut projects = list_projects(&dir).map_err(|e| e.to_string())?.projects;
+        let name: String = review.composition().0.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(64).collect();
+        let target = backup.then(|| dir.join("deleted").join(format!("{name}-{}.scorep", now())));
+        if let Some(t) = &target {
+            std::fs::create_dir_all(t.parent().expect("has a parent")).map_err(|e| format!("Non riesco a preparare la cartella delle copie: {e}."))?;
+        }
+        let snapshot = SnapshotSource::load(cat, review.composition(), &projects);
+        let report = execute_permanent_delete(cat, &mut projects, review, confirmed, target.as_deref(), &NoRemote, &snapshot, &OsTrash).map_err(|e| e.to_string())?;
+        let (local_file, local_note) = match report.local_file {
+            LocalFile::None => ("none", None),
+            LocalFile::Trashed(_) => ("trashed", None),
+            LocalFile::Left(p, why) => ("left", Some(format!("{}: {why}", text(&p)))),
+        };
+        Ok(DeleteDto { projects_updated: report.projects_updated.iter().map(|p| p.0.clone()).collect(), remote_deleted: report.remote_deleted.len(), backup: report.backup.map(|p| text(&p)), local_file, local_note })
+    })
+}
+
+/// The saved queries: personal, local, never part of a project.
+#[tauri::command(async)]
+pub fn catalog_collections(app: tauri::AppHandle, state: tauri::State<CatalogState>) -> Result<Vec<(String, Query)>, String> {
+    with_catalog(&app, &state, |cat| Ok(cat.collections().map_err(|e| e.to_string())?.into_iter().map(|c| (c.name, c.query)).collect()))
 }
 
 /// Writes the lightweight backup of structure and preferences. Never a score, never a credential.
@@ -831,6 +955,48 @@ mod tests {
         let f = File::create(d.join("huge.gp")).unwrap();
         f.set_len(MAX_BYTES + 1).unwrap();
         assert!(AppProbe.probe(&d.join("huge.gp")).is_err());
+    }
+
+    #[test]
+    fn only_a_composition_with_its_file_here_can_be_reviewed_for_deletion() {
+        use sashimi_library::project::Occurrence;
+        let d = dir("owner");
+        write_score(&d.join("mine.score"), "id-mine", "Mine");
+        let mut cat = Catalog::open(&dir("data-6")).unwrap();
+        cat.add_individual(&d.join("mine.score"), &AppProbe).unwrap();
+        let mut remote_only = Item::new(ItemKey::Native(CompositionId("id-far".into())), IndexedMeta { title: "Far".into(), ..Default::default() });
+        remote_only.availability = Availability::RemoteOnly;
+        cat.upsert_item(remote_only).unwrap();
+        let owner = AppOwner(&cat);
+        assert!(owner.is_owner(&CompositionId("id-mine".into())));
+        assert!(!owner.is_owner(&CompositionId("id-far".into())), "a song that is only remote is not the library's to delete");
+        assert!(!owner.is_owner(&CompositionId("unknown".into())));
+        let mut project = Project::new("P");
+        project.add_occurrence(Occurrence::new(CompositionId("id-mine".into()), Pin::Missing));
+        let review = review_permanent_delete(&cat, &[project], &owner, &CompositionId("id-mine".into())).unwrap();
+        assert_eq!(review.projects.len(), 1);
+    }
+
+    #[test]
+    fn the_pins_read_ahead_for_a_backup_are_only_this_compositions_and_only_real() {
+        use sashimi_formats::history::{History, Kind};
+        use sashimi_library::project::Occurrence;
+        let d = dir("snapshot");
+        let mut doc = NativeDoc::new("id-s", r#"{"title":"First","artist":"","bars":[],"tracks":[]}"#);
+        doc.history = Some(History::empty(false));
+        let first = doc.commit(Kind::Automatic).unwrap().unwrap();
+        std::fs::write(d.join("s.score"), pack(&doc).unwrap()).unwrap();
+        let mut cat = Catalog::open(&dir("data-7")).unwrap();
+        cat.add_individual(&d.join("s.score"), &AppProbe).unwrap();
+        let c = CompositionId("id-s".into());
+        let mut p = Project::new("P");
+        p.add_occurrence(Occurrence::new(c.clone(), Pin::Revision(RevisionId(first.clone()))));
+        p.add_occurrence(Occurrence::new(c.clone(), Pin::Revision(RevisionId("0".repeat(40)))));
+        p.add_occurrence(Occurrence::new(CompositionId("other".into()), Pin::Revision(RevisionId(first.clone()))));
+        let snap = SnapshotSource::load(&cat, &c, &[p]);
+        assert!(snap.bytes(&c, &RevisionId(first.clone())).is_ok());
+        assert_eq!(snap.bytes(&c, &RevisionId("0".repeat(40))), Err(SourceError::NotAvailable));
+        assert_eq!(snap.bytes(&CompositionId("other".into()), &RevisionId(first)), Err(SourceError::NotAvailable));
     }
 
     #[test]

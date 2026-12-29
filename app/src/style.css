@@ -3306,3 +3306,177 @@ dialog.printpreview .pp-note.bad {
 
 .open-progress { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 50; display: flex; gap: .8rem; align-items: center; padding: .5rem .9rem; background: var(--panel, #fff); color: var(--ink, #222); border: 1px solid var(--line, #999); border-radius: 8px; box-shadow: 0 4px 16px #0003; }
 .open-progress button:disabled { opacity: .6; }
+
+/* La libreria: elenco, progetti, ricerche salvate; lo stato è sempre testo più icona */
+dialog.library {
+  width: min(860px, 96vw);
+  max-height: 88vh;
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.lib-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+
+.lib-tabs [role="tab"] {
+  padding: 6px 12px;
+  border-radius: 6px 6px 0 0;
+}
+
+.lib-tabs [role="tab"][aria-selected="true"] {
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.lib-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.lib-bar input[type="search"] {
+  flex: 1;
+  padding: 6px 8px;
+  color: var(--ink);
+}
+
+.lib-bar button,
+.lib-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+
+.lib-bar button:disabled,
+.lib-actions button:disabled {
+  opacity: 0.5;
+}
+
+.library .count {
+  color: var(--muted);
+  margin: 8px 0 4px;
+}
+
+.lib-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.lib-list:focus-visible,
+.lib-row:focus-visible,
+.lib-tabs [role="tab"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.lib-list .empty {
+  padding: 14px;
+  color: var(--muted);
+}
+
+.lib-row {
+  display: grid;
+  grid-template-columns: 1.6em 1fr auto;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lib-row.sel {
+  background: var(--hover);
+}
+
+.lib-row .what small {
+  display: block;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-row .artist {
+  color: var(--muted);
+}
+
+.lib-row .state {
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-row .warn,
+.library .note.warn {
+  grid-column: 2 / 4;
+  color: var(--warn);
+}
+
+.lib-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lib-occ {
+  margin: 8px 0 0;
+  padding: 0 0 0 1.6em;
+}
+
+.lib-occ .group {
+  list-style: none;
+  margin-left: -1.6em;
+  font-weight: 600;
+  color: var(--muted);
+  padding-top: 8px;
+}
+
+.lib-occ small {
+  display: block;
+  color: var(--muted);
+}
+
+dialog.library-sub {
+  width: min(640px, 94vw);
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.lib-review {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+}
+
+.dup-copy {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: end;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dup-copy small {
+  display: block;
+  color: var(--muted);
+}
+
+.dup-copy button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+
+dialog.library-sub fieldset {
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

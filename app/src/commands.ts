@@ -20,6 +20,7 @@ import { cursorKey, resolveLaunch, transport } from "./transport";
 import { trackDialog } from "./track";
 import { newScoreDialog, saveTemplateDialog } from "./newscore";
 import { openChooser } from "./open";
+import { openLibrary } from "./libraryPanel";
 import { openPrintPreview } from "./preview";
 import { requestClose, stepTab } from "./tabactions";
 import { tabs as openTabs } from "./docs";
@@ -306,6 +307,7 @@ function practiceDialog() {
 add("File",
   { id: "new", label: "Nuovo…", key: "Ctrl+n", run: () => void newScoreDialog(), words: "preset modello" },
   { id: "saveTemplate", label: "Salva come preset…", run: () => void saveTemplateDialog(), words: "modello template partitura vuota" },
+  { id: "openLibrary", label: "Libreria…", run: () => void openLibrary(), words: "catalogo brani progetti cartelle duplicati copie elimina" },
   { id: "open", label: "Apri…", key: "Ctrl+o", run: () => void openChooser(), words: "guitar pro gp gpx gp5" },
   { id: "save", label: "Salva", key: "Ctrl+s", run: () => void saveDocument("save"), words: "scrivi file score" },
   { id: "saveAs", label: "Salva con nome…", key: "Ctrl+Shift+s", run: () => void saveDocument("saveAs"), words: "nuovo file score" },
