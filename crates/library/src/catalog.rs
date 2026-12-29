@@ -207,6 +207,17 @@ CREATE TABLE IF NOT EXISTS memberships(
   project TEXT NOT NULL,
   PRIMARY KEY(item, project)
 );
+CREATE TABLE IF NOT EXISTS remotes(
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  url TEXT NOT NULL,
+  authorized INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_remotes(
+  project TEXT PRIMARY KEY,
+  remote TEXT NOT NULL,
+  path TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS collections(
   name TEXT PRIMARY KEY,
   query TEXT NOT NULL
@@ -420,6 +431,25 @@ impl Catalog {
         index_text(&tx, item.id.0, &item.meta)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// The items a project lists, as recorded by `set_project_members`.
+    pub(crate) fn project_members(&self, project: &str) -> Result<Vec<ItemId>> {
+        let mut st = self.conn.prepare("SELECT item FROM memberships WHERE project = ?1 ORDER BY item")?;
+        let rows = st.query_map([project], |r| r.get::<_, i64>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(ItemId(row?));
+        }
+        Ok(out)
+    }
+
+    /// Records that newer revisions of an item exist elsewhere. Set by whoever compared the history; it changes no pin.
+    pub fn set_update_available(&mut self, id: ItemId, value: bool) -> Result<()> {
+        match self.conn.execute("UPDATE items SET update_available = ?2 WHERE id = ?1", params![id.0, value])? {
+            0 => Err(CatalogError::NotFound),
+            _ => Ok(()),
+        }
     }
 
     /// Remembers when the user last opened an item.

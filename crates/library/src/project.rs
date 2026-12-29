@@ -12,7 +12,7 @@ pub const SCHEMA: u32 = 1;
 const ID_MAX: usize = 64;
 
 /// An identifier that ends up in a path or is looked up by text: short, plain, and unable to leave a folder.
-fn safe_id(s: &str) -> Result<(), String> {
+pub(crate) fn safe_id(s: &str) -> Result<(), String> {
     let ok = !s.is_empty() && s.len() <= ID_MAX && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
     if ok { Ok(()) } else { Err(format!("identificatore non valido: {s:?}")) }
 }

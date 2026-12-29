@@ -10,6 +10,7 @@ pub mod probe;
 pub mod profile;
 pub mod project;
 pub mod quarantine;
+pub mod remote;
 pub mod resolve;
 pub mod revisions;
 pub mod scan;

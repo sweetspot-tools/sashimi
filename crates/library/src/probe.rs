@@ -21,6 +21,8 @@ pub struct IndexedMeta {
     pub tempo_summary: Option<String>,
     /// Tags that belong to the composition and travel with it. Personal labels are not here.
     pub shared_tags: Vec<String>,
+    /// What downloading the composition would cost, as a remote reports it. Only remote-only items have it.
+    pub estimated_bytes: Option<u64>,
 }
 
 /// Whether a file differs from the revision it was last saved as. External documents carry no such record.
