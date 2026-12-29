@@ -35,11 +35,11 @@ try {
     const { st, S, prefs } = window.sashimi;
     st.song.tracks[0].bars[1][0][0].notes = [];
     st.cur = { track: 0, bar: 1, voice: 0, beat: 0, s: 5 }; st.anchor = null;
-    prefs.panel = "instrument"; prefs.entryStep = "next";
+    prefs.guide = { ...prefs.guide, open: true, view: "fretboard" }; prefs.entryStep = "next";
     S.refresh(true);
   });
   const state = () => page.evaluate(() => { const { st } = window.sashimi; return { notes: st.song.tracks[0].bars[1][0][0].notes.map(n => `${n.s}/${n.f}`), beat: st.cur.beat, bar: st.cur.bar, undo: st.undo.length }; });
-  const hit = (s, f) => page.locator(`#panel [data-s="${s}"][data-f="${f}"]`).click({ force: true });
+  const hit = (s, f) => page.locator(`#guide [data-s="${s}"][data-f="${f}"]`).click({ force: true });
   const before = await state();
 
   await hit(5, 0);
@@ -59,17 +59,17 @@ try {
   if (back.undo !== two.undo) problems.push(`annulla ha tolto più di un passo: ${back.undo} contro ${two.undo}`);
 
   // tastiera: il tasto destro su un do elenca le posizioni, il clic su una la scrive senza muovere il cursore
-  await page.evaluate(() => { const { st, S, prefs } = window.sashimi; st.song.tracks[0].bars[1][0][0].notes = []; prefs.panel = "keyboard"; st.cur = { track: 0, bar: 1, voice: 0, beat: 0, s: 5 }; S.refresh(true); });
-  await page.locator('#panel [data-midi="64"]').first().click({ button: "right", force: true });
-  const alts = await page.locator("#panel .alts button").count();
+  await page.evaluate(() => { const { st, S, prefs } = window.sashimi; st.song.tracks[0].bars[1][0][0].notes = []; prefs.guide = { ...prefs.guide, open: true, view: "keyboard" }; st.cur = { track: 0, bar: 1, voice: 0, beat: 0, s: 5 }; S.refresh(true); });
+  await page.locator('#guide [data-midi="64"]').first().click({ button: "right", force: true });
+  const alts = await page.locator("#guide .alts button").count();
   if (alts < 2) problems.push(`l'elenco delle posizioni non compare: ${alts} pulsanti`);
   else {
-    const label = await page.locator("#panel .alts button").first().innerText();
-    await page.locator("#panel .alts button").first().click();
+    const label = await page.locator("#guide .alts button").first().innerText();
+    await page.locator("#guide .alts button").first().click();
     const after = await state();
     if (after.notes.length !== 1) problems.push(`la posizione scelta non scrive una nota: ${after.notes}`);
     if (after.beat !== 0) problems.push(`scegliere una posizione ha mosso il cursore (${label})`);
-    if (await page.locator("#panel .alts").count()) problems.push("l'elenco resta aperto dopo la scelta");
+    if (await page.locator("#guide .alts").count()) problems.push("l'elenco resta aperto dopo la scelta");
   }
   void before;
   if (errors.length) problems.push(`errori di pagina: ${errors.join(" | ")}`);

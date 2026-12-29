@@ -18,6 +18,7 @@ import { type ViewMode, isReadOnly } from "./performance";
 import { t } from "./i18n";
 import { ConfirmOptions, applyConfirm, confirmChord as writeChord, previewConfirm } from "./harmony/confirm";
 import type { Chord } from "./harmony/chords";
+import { migrateDockedGuide } from "./harmony/geometry";
 import { alternatives, toggleFret } from "./harmony/insert";
 import type { TonalProposal } from "./harmony/segment";
 
@@ -33,6 +34,8 @@ function storedPrefs(): unknown {
 }
 /** Un solo oggetto, letto e scritto da chi serve; ciò che si legge dal disco passa prima da `normalizePrefs`. */
 export const prefs: Prefs = normalizePrefs(storedPrefs());
+/** Chi aveva il manico o la tastiera agganciati in basso li ritrova fluttuanti e aperti. */
+migrateDockedGuide(prefs);
 export const savePrefs = () => localStorage.setItem("sashimi.prefs", JSON.stringify(prefs));
 
 /** Le battute di conteggio iniziale di ogni brano, per titolo: stanno su questa macchina, mai nel documento. */

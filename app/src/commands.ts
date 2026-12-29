@@ -28,6 +28,7 @@ import { saveDocument } from "./savedirect";
 import { openArrange } from "./arrange";
 import { isFrozen, sections } from "./sections";
 import { setScaleDecl } from "./harmony/authored";
+import { guideHooks } from "./guideapi";
 import { customizing, toggleCustomize } from "./customize";
 import * as X from "./experiments/actions";
 import { openSelector } from "./experiments/ui";
@@ -377,12 +378,32 @@ export function moveTrack(from: number, to: number) {
 }
 const pref = (fn: () => void) => () => { fn(); S.savePrefs(); S.refresh(true); };
 const showAs = (id: string, label: string, v: "both" | "staff" | "tab") => ({ id, label, run: pref(() => { Object.assign(prefs, setShow(prefs, S.track().id, v, supportsOf(S.track()))); }), on: () => display.of(S.track()) === v, off: () => !supportsOf(S.track()).includes(v) });
-const panel = (id: "instrument" | "keyboard" | "roll", label: string, key: string, words: string) => ({ id: `panel-${id}`, label, key, words, run: pref(() => (prefs.panel = prefs.panel === id ? "none" : id)), on: () => prefs.panel === id });
+const panel = (id: "roll", label: string, key: string, words: string) => ({ id: `panel-${id}`, label, key, words, run: pref(() => (prefs.panel = prefs.panel === id ? "none" : id)), on: () => prefs.panel === id });
+/** Manico e tastiera non stanno più agganciati in basso: aprono la guida fluttuante con quella vista, e la chiudono se è già quella. */
+const guideAs = (id: "fretboard" | "keyboard", cid: string, label: string, key: string, words: string) => ({
+  id: cid, label, key, words,
+  run: pref(() => { const g = prefs.guide; prefs.guide = g.open && g.view === id ? { ...g, open: false } : { ...g, open: true, view: id }; }),
+  on: () => prefs.guide.open && prefs.guide.view === id,
+});
+/** La guida armonica: aperta e chiusa a piacere, mai un obbligo. Ogni gesto del mouse ha il suo comando da tastiera e dalla tavolozza. */
+const guideOpenFirst = () => { if (!prefs.guide.open) prefs.guide = { ...prefs.guide, open: true }; };
+add("Guida armonica",
+  { id: "guideToggle", label: "Guida armonica", key: "Ctrl+Alt+g", words: "scala accordo manico tastiera pannello fluttuante armonia", run: pref(() => (prefs.guide = { ...prefs.guide, open: !prefs.guide.open })), on: () => prefs.guide.open },
+  { id: "guideView", label: "Guida: manico o tastiera", key: "Ctrl+Alt+v", words: "vista cordiera pianoforte alterna", run: pref(() => { guideOpenFirst(); prefs.guide = { ...prefs.guide, view: prefs.guide.view === "fretboard" ? "keyboard" : "fretboard" }; }), off: () => !prefs.guide.open },
+  { id: "guideChord", label: "Guida: segna l'accordo", key: "Ctrl+Alt+c", words: "sovrapposizione accordo note", run: pref(() => { guideOpenFirst(); prefs.guide = { ...prefs.guide, chord: !prefs.guide.chord }; }), on: () => prefs.guide.chord },
+  { id: "guideInsert", label: "Guida: scrivi le note", key: "Ctrl+Alt+i", words: "inserisci modo scrittura", run: pref(() => { guideOpenFirst(); prefs.guide = { ...prefs.guide, mode: "insert" }; }), on: () => prefs.guide.open && prefs.guide.mode === "insert" },
+  { id: "guideAudition", label: "Guida: ascolta senza scrivere", key: "Ctrl+Alt+a", words: "ascolto prova suono modo", run: pref(() => { guideOpenFirst(); prefs.guide = { ...prefs.guide, mode: "audition" }; }), on: () => prefs.guide.open && prefs.guide.mode === "audition" },
+  { id: "guideRelease", label: "Guida: rilascia le note in ascolto", key: "Ctrl+Alt+r", words: "silenzio ferma tace ascolto", run: () => guideHooks.release() },
+  { id: "guideMove", label: "Guida: sposta il pannello", words: "muovi posizione frecce maniglia", run: () => guideHooks.focus("move") },
+  { id: "guideResize", label: "Guida: ridimensiona il pannello", words: "misura dimensione frecce maniglia", run: () => guideHooks.focus("resize") },
+  { id: "guideNext", label: "Guida: proposta seguente", key: "Ctrl+Alt+.", words: "avanti cambio tonale proposta", run: () => guideHooks.step(1) },
+  { id: "guidePrev", label: "Guida: proposta precedente", key: "Ctrl+Alt+,", words: "indietro cambio tonale proposta", run: () => guideHooks.step(-1) },
+);
 add("Visualizza",
   { id: "viewTrack", label: "Traccia attiva", run: pref(() => (prefs.view = "track")), on: () => prefs.view === "track" },
   { id: "viewScore", label: "Partitura completa", key: "F3", run: pref(() => (prefs.view = prefs.view === "score" ? "track" : "score")), on: () => prefs.view === "score" },
   showAs("showBoth", "Notazione e tablatura", "both"), showAs("showStaff", "Solo notazione", "staff"), showAs("showTab", "Solo tablatura", "tab"),
-  panel("roll", "Piano roll", "F4", "midi griglia"), panel("instrument", "Manico o batteria", "F6", "strumento cordiera tastiera chitarra pad"), panel("keyboard", "Tastiera di pianoforte", "Shift+F6", "piano tasti"),
+  panel("roll", "Piano roll", "F4", "midi griglia"), guideAs("fretboard", "panel-instrument", "Manico o batteria", "F6", "strumento cordiera tastiera chitarra pad"), guideAs("keyboard", "panel-keyboard", "Tastiera di pianoforte", "Shift+F6", "piano tasti"),
   { id: "sidebar", label: "Pannello laterale", key: "F7", run: pref(() => (prefs.sidebarOpen = !prefs.sidebarOpen)), on: () => prefs.sidebarOpen },
   { id: "overview", label: "Pannello tracce", key: "F8", run: pref(() => (prefs.overviewOpen = !prefs.overviewOpen)), on: () => prefs.overviewOpen },
   { id: "customize", label: "Modifica strumenti", run: toggleCustomize, on: customizing, words: "personalizza preferiti nascondi sposta pulsanti barra" },

@@ -4,6 +4,7 @@ import { LocalePref, normalizeLocalePref, t } from "./i18n";
 import type { Author } from "./history/revisions";
 import { type Beat, type Group, type Show, type Track, beatTicks } from "./model";
 import type { Cursor } from "./state";
+import { GUIDE_DEFAULT, GuideState, normalizeGuide } from "./harmony/geometry";
 
 export type Profile = "sidebar" | "horizontal";
 export interface Prefs {
@@ -38,6 +39,8 @@ export interface Prefs {
   keys: Record<string, string>;
   /** "system" segue la lingua del sistema: è il valore iniziale alla prima installazione. */
   locale: LocalePref;
+  /** Il pannello guida fluttuante: posizione, misura, vista e modo. Personale, mai nel brano. */
+  guide: GuideState;
   /** Chi firma le revisioni e i commenti. */
   author: Author;
   /** Preferenze avanzate: gli scrittori sperimentali si vedono e si possono scegliere solo se accese; spente di partenza. */
@@ -48,7 +51,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   profile: "sidebar", tab: "notation", sidebarOpen: true, sidebar: 262, zoom: 100, view: "track", theme: "auto", panel: "none", overview: 172, overviewOpen: true,
-  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], lanesOpen: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, locale: "system", author: { name: "Me" }, experimentalWriters: false, developerMode: false,
+  uiScale: 1, scoreDark: false, side: "right", allowIndependent: false, collapsedGroups: [], lanesOpen: [], entryStep: "stay", dimVoices: true, topHidden: [], pinned: [], hidden: [], closed: [], rows: [], tools: {}, trackShow: {}, tabOrder: [], tabHidden: [], keys: {}, guide: GUIDE_DEFAULT, locale: "system", author: { name: "Me" }, experimentalWriters: false, developerMode: false,
 };
 
 const NAME_MAX = 1000;
@@ -99,7 +102,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     uiScale: Number.isFinite(r.uiScale) ? clampScale(r.uiScale as number) : d.uiScale, scoreDark: flag(r.scoreDark, d.scoreDark), side: oneOf(r.side, ["right", "left"], d.side), allowIndependent: flag(r.allowIndependent, d.allowIndependent), collapsedGroups: [...new Set(strings(r.collapsedGroups).filter(x => x.length > 0 && x.length <= MAX_GROUP_ID))].slice(0, MAX_COLLAPSED), lanesOpen: [...new Set(strings(r.lanesOpen).filter(x => x.length > 0 && x.length <= MAX_LANE_ID))].slice(0, MAX_LANES), entryStep: oneOf(r.entryStep, ["stay", "next"], d.entryStep), dimVoices: flag(r.dimVoices, d.dimVoices),
     topHidden: strings(r.topHidden), pinned: strings(r.pinned), hidden: strings(r.hidden), closed: strings(r.closed),
     rows: Array.isArray(r.rows) ? r.rows.filter(Array.isArray).map(strings) : [],
-    tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
+    tools, trackShow, tabOrder: tabList(r.tabOrder), tabHidden: tabList(r.tabHidden), keys, guide: normalizeGuide(r.guide), locale: normalizeLocalePref(r.locale), author: authorOf(r.author),
     experimentalWriters: flag(r.experimentalWriters, d.experimentalWriters), developerMode: flag(r.developerMode, d.developerMode),
   };
 }

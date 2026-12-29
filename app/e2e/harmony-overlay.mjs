@@ -36,13 +36,13 @@ try {
     for (const t of st.song.tracks) for (const bar of t.bars) for (const v of bar) for (const b of v) delete b.chord;
     st.song.tracks[0].bars[0][0][0].chord = chord ?? undefined;
     st.cur = { track: 0, bar: 0, voice: 0, beat: 0, s: 5 }; st.anchor = null;
-    prefs.panel = "keyboard";
+    prefs.guide = { ...prefs.guide, open: true, view: "keyboard" };
     S.refresh(true);
   }, [scale, chord]);
-  const key = m => page.locator(`#panel .wk[data-midi="${m}"], #panel .bk[data-midi="${m}"]`).first();
+  const key = m => page.locator(`#guide .wk[data-midi="${m}"], #guide .bk[data-midi="${m}"]`).first();
   const aria = async m => (await key(m).getAttribute("aria-label")) ?? "";
-  const glyphs = () => page.locator("#panel .gl").evaluateAll(els => els.map(e => e.getAttribute("class").replace("gl ", "")));
-  const status = () => page.locator("#panel .scale-status").innerText();
+  const glyphs = () => page.locator("#guide .gl").evaluateAll(els => els.map(e => e.getAttribute("class").replace("gl ", "")));
+  const status = () => page.locator("#guide .scale-status").innerText();
 
   await setup(null, null);
   if (!/Nessuna scala affidabile/.test(await status())) problems.push(`senza scala lo stato non lo dice: «${await status()}»`);
@@ -59,17 +59,17 @@ try {
 
   // sovrapposizione dell'accordo, spenta di default
   await setup({ tonic: 0, id: "major" }, "Am");
-  if (await page.locator("#panel .gl.square").count()) problems.push("la sovrapposizione dell'accordo è accesa di default");
-  await page.locator('#panel [data-aud="chord"]').click();
-  if (!(await page.locator("#panel .gl.square").count())) problems.push("la sovrapposizione accesa non segna le note dell'accordo");
+  if (await page.locator("#guide .gl.square").count()) problems.push("la sovrapposizione dell'accordo è accesa di default");
+  await page.locator('#guide [data-aud="chord"]').click();
+  if (!(await page.locator("#guide .gl.square").count())) problems.push("la sovrapposizione accesa non segna le note dell'accordo");
   if (!/accordo Am/.test(await aria(64))) problems.push(`il Mi non dice l'accordo: «${await aria(64)}»`);
-  if (!(await page.locator("#panel .gl.ring").count())) problems.push("la sovrapposizione ha nascosto la scala");
-  await page.locator('#panel [data-aud="chord"]').click();
-  if (await page.locator("#panel .gl.square").count()) problems.push("la sovrapposizione non si spegne");
+  if (!(await page.locator("#guide .gl.ring").count())) problems.push("la sovrapposizione ha nascosto la scala");
+  await page.locator('#guide [data-aud="chord"]').click();
+  if (await page.locator("#guide .gl.square").count()) problems.push("la sovrapposizione non si spegne");
 
   // il manico usa lo stesso modello, con corde e capotasto
-  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.panel = "instrument"; S.refresh(true); });
-  const fret = page.locator('#panel rect.hit[data-s="5"][data-f="3"]');
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.guide = { ...prefs.guide, open: true, view: "fretboard" }; S.refresh(true); });
+  const fret = page.locator('#guide rect.hit[data-s="5"][data-f="3"]');
   if (!/Sol/.test((await fret.getAttribute("aria-label")) ?? "")) problems.push(`la corda 6 al tasto 3 non è Sol: «${await fret.getAttribute("aria-label")}»`);
   await page.evaluate(() => { const { st, S } = window.sashimi; st.song.tracks[0].capo = 2; S.refresh(true); });
   if (!/La/.test((await fret.getAttribute("aria-label")) ?? "")) problems.push(`con il capotasto al 2 il tasto 3 non è La: «${await fret.getAttribute("aria-label")}»`);

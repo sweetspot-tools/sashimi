@@ -36,28 +36,28 @@ try {
     player.audition = (t, i, m) => { window.__log.push(["sound", [...m]]); a(t, i, m); };
     player.release = () => { window.__log.push(["release"]); r(); };
     st.cur = { track: 0, bar: 1, voice: 0, beat: 0, s: 5 }; st.anchor = null;
-    prefs.panel = "keyboard";
+    prefs.guide = { ...prefs.guide, open: true, view: "keyboard" };
     S.refresh(true);
   });
   const snap = () => page.evaluate(() => { const { st } = window.sashimi; return JSON.stringify([st.song, st.cur, st.undo.length, st.anchor]); });
   const log = () => page.evaluate(() => window.__log.slice());
-  const set = () => page.locator("#panel .aud-set").innerText();
+  const set = () => page.locator("#guide .aud-set").innerText();
   const before = await snap();
 
-  await page.locator('#panel [data-aud="mode"]').click();
-  await page.locator('#panel [data-midi="60"]').first().click({ force: true });
-  await page.locator('#panel [data-midi="64"]').first().click({ force: true });
+  await page.locator('#guide [data-aud="mode"]').click();
+  await page.locator('#guide [data-midi="60"]').first().click({ force: true });
+  await page.locator('#guide [data-midi="64"]').first().click({ force: true });
   const l1 = await log();
   if (JSON.stringify(l1.filter(x => x[0] === "sound").at(-1)) !== JSON.stringify(["sound", [60, 64]])) problems.push(`l'ascolto non suona tutto l'insieme: ${JSON.stringify(l1)}`);
   if ((await set()).trim() !== "C4 E4" && !/4/.test(await set())) problems.push(`l'insieme non è mostrato: «${await set()}»`);
-  if (await page.locator("#panel .wk.aud, #panel .bk.aud").count() !== 2) problems.push("i tasti scelti non sono segnati");
+  if (await page.locator("#guide .wk.aud, #guide .bk.aud").count() !== 2) problems.push("i tasti scelti non sono segnati");
   if ((await snap()) !== before) problems.push("l'ascolto ha cambiato brano, cursore o cronologia");
 
-  await page.locator('#panel [data-midi="60"]').first().click({ force: true });
+  await page.locator('#guide [data-midi="60"]').first().click({ force: true });
   const l2 = await log();
   if (JSON.stringify(l2.filter(x => x[0] === "sound").at(-1)) !== JSON.stringify(["sound", [64]])) problems.push(`togliere un tasto non suona il resto: ${JSON.stringify(l2.at(-1))}`);
 
-  await page.locator('#panel [data-aud="release"]').click();
+  await page.locator('#guide [data-aud="release"]').click();
   if (JSON.stringify((await log()).at(-1)) !== JSON.stringify(["release"])) problems.push("Rilascia non tace le voci");
   if (!/4/.test(await set())) problems.push("Rilascia ha svuotato l'insieme, doveva tenerlo");
 
@@ -67,14 +67,14 @@ try {
   if (!(await log()).some(x => x[0] === "release")) problems.push("il cambio traccia non tace");
 
   // il ritorno alla scrittura svuota
-  await page.locator('#panel [data-midi="62"]').first().click({ force: true });
-  await page.locator('#panel [data-aud="mode"]').click();
+  await page.locator('#guide [data-midi="62"]').first().click({ force: true });
+  await page.locator('#guide [data-aud="mode"]').click();
   if ((await set()).trim() !== "") problems.push("il ritorno alla scrittura non svuota l'insieme");
-  if ((await page.locator('#panel [data-aud="release"]').count()) !== 0) problems.push("Rilascia resta visibile fuori dall'ascolto");
+  if ((await page.locator('#guide [data-aud="release"]').count()) !== 0) problems.push("Rilascia resta visibile fuori dall'ascolto");
 
   // Alt+clic ascolta senza scrivere anche nel modo di scrittura
   const b2 = await snap();
-  await page.locator('#panel [data-midi="67"]').first().click({ force: true, modifiers: ["Alt"] });
+  await page.locator('#guide [data-midi="67"]').first().click({ force: true, modifiers: ["Alt"] });
   if (!/4/.test(await set())) problems.push("Alt+clic non ascolta");
   if ((await snap()) !== b2) problems.push("Alt+clic ha scritto nel brano");
 
@@ -83,18 +83,18 @@ try {
   if ((await set()).trim() !== "") problems.push("la perdita del fuoco non svuota l'insieme");
 
   // la chiusura del pannello svuota
-  await page.locator('#panel [data-midi="62"]').first().click({ force: true, modifiers: ["Alt"] });
-  await page.locator('#panel [data-panel="none"]').click();
-  await page.evaluate(() => { window.sashimi.prefs.panel = "keyboard"; window.sashimi.S.refresh(true); });
+  await page.locator('#guide [data-midi="62"]').first().click({ force: true, modifiers: ["Alt"] });
+  await page.locator('#guide [data-guide="close"]').click();
+  await page.evaluate(() => { const { prefs, S } = window.sashimi; prefs.guide = { ...prefs.guide, open: true, view: "keyboard" }; S.refresh(true); });
   if ((await set()).trim() !== "") problems.push("chiudere il pannello non svuota l'insieme");
 
   // un guasto del suono svuota
-  await page.locator('#panel [data-midi="62"]').first().click({ force: true, modifiers: ["Alt"] });
+  await page.locator('#guide [data-midi="62"]').first().click({ force: true, modifiers: ["Alt"] });
   await page.evaluate(() => window.sashimi.player.onAuditionFail());
   if ((await set()).trim() !== "") problems.push("un guasto del suono non svuota l'insieme");
 
   // il panico svuota
-  await page.locator('#panel [data-midi="62"]').first().click({ force: true, modifiers: ["Alt"] });
+  await page.locator('#guide [data-midi="62"]').first().click({ force: true, modifiers: ["Alt"] });
   await page.evaluate(() => window.sashimi.player.panic());
   if ((await set()).trim() !== "") problems.push("il panico non svuota l'insieme");
 

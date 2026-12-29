@@ -5,11 +5,13 @@ import { Beat, DRUM_KIT, Q, barTicks, beatTicks, fretted, midiOf, pitchName, sou
 import { cmd } from "./commands";
 import { player } from "./player";
 import { createAudition } from "./harmony/audition";
+import { clampGeometry, nudge, tabOrder } from "./harmony/geometry";
+import { guideHooks, setGuide } from "./guideapi";
 import { activeScale } from "./harmony/authored";
 import { parseChordSymbol } from "./harmony/chords";
 import { PitchMark, ScaleContext, fretPitches, markPitch, scaleStatus } from "./harmony/overlay";
 
-const root = document.getElementById("panel")!;
+const root = document.getElementById("panel")!, guideEl = document.getElementById("guide")!;
 const BLACK = [1, 3, 6, 8, 10];
 const isBlack = (m: number) => BLACK.includes(m % 12);
 const hear = (midi: number) => { const n = S.beat()?.notes.find(x => midiOf(S.track(), x) === midi); if (n) player.preview(S.track(), st.cur.track, [n]); };
@@ -19,12 +21,13 @@ const hearNote = () => { const n = S.note(); if (n) hear(midiOf(S.track(), n)); 
  * Ascolto: modo esplicito del pannello (o Alt+clic al volo). Suona un insieme temporaneo senza toccare brano, cursore, selezione o cronologia.
  * L'insieme si svuota quando il pannello si chiude, si torna a scrivere, cambia traccia o brano, il suono si guasta, o scatta il panico.
  */
-let auditing = false, auditTrack = -1, auditSong: unknown = null;
+let auditTrack = -1, auditSong: unknown = null, lastMode: "insert" | "audition" = prefs.guide.mode;
+const isAuditing = () => prefs.guide.mode === "audition";
 const audition = createAudition({
   sound: midis => { auditTrack = st.cur.track; auditSong = st.song; player.audition(S.track(), st.cur.track, midis); },
   release: () => player.release(),
 });
-export const auditionMode = () => auditing;
+export const auditionMode = isAuditing;
 export const auditionSet = () => audition.set;
 function dropAudition(reason: Parameters<typeof audition.clear>[0]) {
   const had = audition.set.length > 0;
@@ -36,16 +39,13 @@ player.onRelease = () => dropAudition("panic");
 window.addEventListener("blur", () => dropAudition("panic"));
 document.addEventListener("visibilitychange", () => { if (document.hidden) dropAudition("panic"); });
 export function setAuditionMode(on: boolean) {
-  if (on === auditing) return;
-  auditing = on;
-  if (!on) audition.clear("insert-mode");
-  drawPanel();
+  if (on !== isAuditing()) setGuide({ mode: on ? "audition" : "insert" });
 }
 export function releaseAudition() { audition.release(); }
+guideHooks.release = releaseAudition;
 /** Sovrapposizione dell'accordo: spenta di default, personale come il resto della vista. */
-let chordOverlay = false;
-export const chordOverlayOn = () => chordOverlay;
-export function setChordOverlay(on: boolean) { if (on !== chordOverlay) { chordOverlay = on; drawPanel(); } }
+export const chordOverlayOn = () => prefs.guide.chord;
+export function setChordOverlay(on: boolean) { if (on !== prefs.guide.chord) setGuide({ chord: on }); }
 /** L'accordo scritto in vigore al cursore: l'ultima sigla a o prima del movimento, sulla traccia e voce del cursore, poi sulla prima voce delle altre. */
 function authoredChord(): ScaleContext["chord"] {
   const find = (ti: number, vi: number) => {
@@ -89,7 +89,7 @@ function sounding(): Beat[] {
 function fretboard() {
   const ctx = scaleContext(), sel = selectedPitches(), pitch = fretPitches(S.track());
   const t = S.track(), n = t.strings.length, F = 24, W = 1200, H = n * 17 + 22, x = (f: number) => (f ? 40 + (f - 0.5) * 48 : 20), y = (s: number) => 12 + s * 17;
-  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${t.strings.map((m, s) => Array.from({ length: F + 1 }, (_, f) => { const mk = markPitch(pitch(s, f), ctx, { chordOverlay, selected: sel }); return `<rect class="hit${audition.set.includes(m + t.capo + f) ? " aud" : ""}" data-s="${s}" data-f="${f}" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17" aria-label="${mk.ariaLabel}"><title>${mk.ariaLabel}</title></rect>${GLYPH(mk, x(f), y(s))}`; }).join("")).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="height:${Math.max(132, H)}px"><rect class="wood" x="40" y="4" width="${F * 48}" height="${n * 17 - 1}"/>${Array.from({ length: F + 1 }, (_, f) => `<path class="${f ? "fr" : "nut"}" d="M${40 + f * 48} 4v${n * 17 - 1}"/>${f ? `<text x="${x(f)}" y="${H - 5}" text-anchor="middle">${f}</text>` : ""}`).join("")}${[3, 5, 7, 9, 15, 17, 19, 21].map(f => `<circle class="dot" cx="${x(f)}" cy="${4 + (n * 17 - 1) / 2}" r="4"/>`).join("")}${[12, 24].map(f => `<circle class="dot" cx="${x(f)}" cy="${y(1) + 8}" r="4"/><circle class="dot" cx="${x(f)}" cy="${y(n - 2) - 8}" r="4"/>`).join("")}${t.strings.map((_, s) => `<path class="st${s === st.cur.s ? " act" : ""}" stroke-width="${Math.min(4, 0.9 + s * 0.35)}" d="M4 ${y(s)}H${W - 8}"/>`).join("")}${tabOrder(t.strings.length, F).map(([s, f]) => { const m = t.strings[s], mk = markPitch(pitch(s, f), ctx, { chordOverlay: prefs.guide.chord, selected: sel }); return `<rect class="hit${audition.set.includes(m + t.capo + f) ? " aud" : ""}" data-s="${s}" data-f="${f}" tabindex="0" role="button" x="${f ? 40 + (f - 1) * 48 : 0}" y="${y(s) - 8.5}" width="${f ? 48 : 40}" height="17" aria-label="${mk.ariaLabel}"><title>${mk.ariaLabel}</title></rect>${GLYPH(mk, x(f), y(s))}`; }).join("")}${sounding().flatMap(b => b.notes).map(q => `<g class="fn"><circle cx="${x(q.f)}" cy="${y(q.s)}" r="8"/><text x="${x(q.f)}" y="${y(q.s) + 3.5}" text-anchor="middle">${pitchName(midiOf(t, q))}</text></g>`).join("")}</svg>`;
 }
 
 function pads() {
@@ -113,10 +113,10 @@ function keyboard() {
   const [lo, hi] = range(), W = 23, whites: string[] = [], blacks: string[] = [];
   let x = 0;
   for (let m = 21; m <= 108; m++) {
-    const c = `${on.has(m) ? " on" : ""}${audition.set.includes(m) ? " aud" : ""}${m < lo || m > hi ? " out" : ""}`, mk = markPitch(m + shift, ctx, { chordOverlay, selected: sel }), title = `<title>${mk.ariaLabel}</title>`, label = ` aria-label="${mk.ariaLabel}"`;
-    if (isBlack(m)) blacks.push(`<rect class="bk${c}" data-midi="${m}" x="${x - 7}" y="1" width="14" height="72" rx="2"${label}>${title}</rect>${GLYPH(mk, x, 62)}`);
+    const c = `${on.has(m) ? " on" : ""}${audition.set.includes(m) ? " aud" : ""}${m < lo || m > hi ? " out" : ""}`, mk = markPitch(m + shift, ctx, { chordOverlay: prefs.guide.chord, selected: sel }), title = `<title>${mk.ariaLabel}</title>`, label = ` aria-label="${mk.ariaLabel}"`;
+    if (isBlack(m)) blacks.push(`<rect class="bk${c}" data-midi="${m}" tabindex="${m === 60 ? 0 : -1}" role="button" x="${x - 7}" y="1" width="14" height="72" rx="2"${label}>${title}</rect>${GLYPH(mk, x, 62)}`);
     else {
-      whites.push(`<rect class="wk${c}" data-midi="${m}" x="${x}" y="1" width="${W}" height="116" rx="2"${label}>${title}</rect>${GLYPH(mk, x + W / 2, 98)}${m % 12 === 0 ? `<text class="oct" x="${x + W / 2}" y="111" text-anchor="middle">Do${m / 12 - 1}</text>` : ""}`);
+      whites.push(`<rect class="wk${c}" data-midi="${m}" tabindex="${m === 60 ? 0 : -1}" role="button" x="${x}" y="1" width="${W}" height="116" rx="2"${label}>${title}</rect>${GLYPH(mk, x + W / 2, 98)}${m % 12 === 0 ? `<text class="oct" x="${x + W / 2}" y="111" text-anchor="middle">Do${m / 12 - 1}</text>` : ""}`);
       x += W;
     }
   }
@@ -196,28 +196,26 @@ function roll() {
 }
 
 const HINTS = {
-  instrument: () => (auditing ? "Ascolto: clic per aggiungere o togliere un suono, nulla viene scritto" : fretted(S.track()) ? "Clic su una posizione per scriverla nel movimento attivo. Alt+clic ascolta senza scrivere" : "Clic su un pezzo per aggiungerlo o toglierlo dal movimento attivo. Alt+clic ascolta senza scrivere"),
-  keyboard: () => (auditing ? "Ascolto: clic per aggiungere o togliere un suono, nulla viene scritto" : "Clic su un tasto per aggiungere o togliere la nota dal movimento attivo. Alt+clic ascolta senza scrivere"),
+  instrument: () => (isAuditing() ? "Ascolto: clic per aggiungere o togliere un suono, nulla viene scritto" : fretted(S.track()) ? "Clic su una posizione per scriverla nel movimento attivo. Alt+clic ascolta senza scrivere" : "Clic su un pezzo per aggiungerlo o toglierlo dal movimento attivo. Alt+clic ascolta senza scrivere"),
+  keyboard: () => (isAuditing() ? "Ascolto: clic per aggiungere o togliere un suono, nulla viene scritto" : "Clic su un tasto per aggiungere o togliere la nota dal movimento attivo. Alt+clic ascolta senza scrivere"),
   roll: () => "Clic sulla griglia per inserire una nota, trascinala in verticale per cambiare altezza, Canc per eliminarla",
 };
-let lastBeat = "";
-const audControls = () => `<span class="scale-status" role="status">${scaleStatus(scaleContext())}</span><button type="button" data-aud="chord" aria-pressed="${chordOverlay}" title="Segna le note dell'accordo in vigore">Accordo</button><span class="aud-set" aria-live="polite">${audition.set.map(m => `${pitchName(m)}${Math.floor(m / 12) - 1}`).join(" ")}</span><button type="button" data-aud="mode" aria-pressed="${auditing}" title="Ascolto: suona senza scrivere">Ascolto</button>${auditing ? '<button type="button" data-aud="release" title="Tace subito ogni suono dell\'ascolto">Rilascia</button>' : ""}`;
+const audControls = () => `<span class="scale-status" role="status">${scaleStatus(scaleContext())}</span><button type="button" data-aud="chord" aria-pressed="${prefs.guide.chord}" title="Segna le note dell'accordo in vigore">Accordo</button><span class="aud-set" aria-live="polite">${audition.set.map(m => `${pitchName(m)}${Math.floor(m / 12) - 1}`).join(" ")}</span><button type="button" data-aud="mode" aria-pressed="${isAuditing()}" title="Ascolto: suona senza scrivere">Ascolto</button>${isAuditing() ? '<button type="button" data-aud="release" title="Tace subito ogni suono dell\'ascolto">Rilascia</button>' : ""}`;
 export function drawPanel() {
-  const mode = prefs.panel, t = S.track();
-  root.hidden = mode === "none" || !(mode in HINTS);
-  if (audition.set.length && (root.hidden || auditTrack !== st.cur.track || auditSong !== st.song)) audition.clear(root.hidden ? "panel-closed" : auditSong !== st.song ? "document-changed" : "track-changed");
+  drawRoll();
+  drawGuide();
+}
+/** Il piano roll resta agganciato in basso. */
+function drawRoll() {
+  const t = S.track();
+  root.hidden = prefs.panel !== "roll";
   if (root.hidden) { root.innerHTML = ""; rollTrack = ""; return; }
-  // il pianoforte non ha un manico, la batteria non ha altezze: si mostra la vista equivalente
-  const view = mode === "roll" ? "roll" : t.kind === "keys" ? "keyboard" : t.kind === "drums" ? "pads" : mode === "instrument" ? "frets" : "keyboard";
-  if (view === "roll") {
-    const k = rollKey();
-    if (root.querySelector(".roll") && k === rollFrame) { rollNotes(); return rollFollow(); }
-    rollFrame = k; drawnBars = []; drawnCells = [];
-  }
+  const k = rollKey();
+  if (root.querySelector(".roll") && k === rollFrame) { rollNotes(); return rollFollow(); }
+  rollFrame = k; drawnBars = []; drawnCells = [];
   const old = root.querySelector<HTMLElement>(".roll"), pos = old ? [old.scrollLeft, old.scrollTop] : null;
-  const tab = (id: "roll" | "instrument" | "keyboard", l: string) => `<button type="button" data-panel="${id}" aria-pressed="${mode === id}">${l}</button>`;
-  root.innerHTML = `<div class="phead"><div class="seg">${tab("roll", "Piano roll")}${tab("instrument", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span>${HINTS[view === "pads" ? "instrument" : view === "frets" ? "instrument" : view]()}</span><span class="grow"></span>${view === "roll" ? "" : audControls()}<button type="button" class="x" data-panel="none" aria-label="Chiudi il pannello" title="Chiudi">✕</button></div><div class="${view === "roll" ? "" : "pbody"}">${{ roll, frets: fretboard, pads, keyboard }[view]()}</div>`;
-  if (view !== "roll") { rollTrack = ""; return; }
+  const open = (id: "fretboard" | "keyboard", l: string) => `<button type="button" data-guide-open="${id}" aria-pressed="${prefs.guide.open && prefs.guide.view === id}">${l}</button>`;
+  root.innerHTML = `<div class="phead"><div class="seg"><button type="button" data-panel="roll" aria-pressed="true">Piano roll</button>${open("fretboard", t.kind === "drums" ? "Batteria" : "Manico")}${open("keyboard", "Tastiera")}</div><span>${HINTS.roll()}</span><span class="grow"></span><button type="button" class="x" data-panel="none" aria-label="Chiudi il pannello" title="Chiudi">✕</button></div><div>${roll()}</div>`;
   rollNotes();
   const el = root.querySelector<HTMLElement>(".roll")!, key = `${st.cur.track}:${t.kind}:${rowList.length}`, now = `${st.cur.bar}:${st.cur.beat}`;
   if (pos && rollTrack === key) { el.scrollLeft = pos[0]; el.scrollTop = pos[1]; }
@@ -228,6 +226,33 @@ export function drawPanel() {
   }
   rollTrack = key;
   if (rollAt !== now) rollFollow();
+}
+
+/** Il pannello guida fluttuante: manico o tastiera con la scala, mai un obbligo e sempre chiudibile. */
+const viewport = () => ({ w: window.innerWidth, h: window.innerHeight });
+function applyGeometry() {
+  const g = clampGeometry(prefs.guide, viewport());
+  Object.assign(guideEl.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
+}
+let lastGuideBeat = "";
+function drawGuide() {
+  const g = prefs.guide, t = S.track();
+  guideEl.hidden = !g.open;
+  // l'insieme dell'ascolto non sopravvive a nulla di ciò che lo rende insicuro
+  if (audition.set.length) {
+    const why = !g.open ? "panel-closed" : auditSong !== st.song ? "document-changed" : auditTrack !== st.cur.track ? "track-changed" : lastMode === "audition" && g.mode !== "audition" ? "insert-mode" : null;
+    if (why) audition.clear(why);
+  }
+  lastMode = g.mode;
+  if (!g.open) { guideEl.innerHTML = ""; return; }
+  applyGeometry();
+  // il pianoforte non ha un manico, la batteria non ha altezze: si mostra la vista equivalente
+  const view = g.view === "keyboard" || t.kind === "keys" ? "keyboard" : t.kind === "drums" ? "pads" : "frets";
+  const at = document.activeElement as HTMLElement | null, had = at && guideEl.contains(at) ? at.dataset : null;
+  const keep = had && (had.f !== undefined ? `[data-s="${had.s}"][data-f="${had.f}"]` : had.midi ? `[data-midi="${had.midi}"]` : had.aud ? `[data-aud="${had.aud}"]` : had.guide ? `[data-guide="${had.guide}"]` : had.drag ? `[data-drag="${had.drag}"]` : "");
+  const tab = (id: "fretboard" | "keyboard", l: string) => `<button type="button" data-guide="${id}" aria-pressed="${g.view === id}">${l}</button>`;
+  guideEl.innerHTML = `<div class="ghead"><div class="ghandle" data-drag="move" tabindex="0" role="group" aria-label="Maniglia del pannello: trascina, oppure usa le frecce per spostarlo e Maiusc per passi grandi">Guida armonica</div><div class="seg">${tab("fretboard", t.kind === "drums" ? "Batteria" : "Manico")}${tab("keyboard", "Tastiera")}</div><span class="ghint">${HINTS[view === "keyboard" ? "keyboard" : "instrument"]()}</span><span class="grow"></span>${audControls()}<button type="button" class="x" data-guide="close" aria-label="Chiudi la guida armonica" title="Chiudi">✕</button></div><div class="pbody gbody" role="group" aria-label="${view === "keyboard" ? "Tastiera" : t.kind === "drums" ? "Pad della batteria" : "Manico"}">${{ frets: fretboard, pads, keyboard }[view]()}</div><div class="gresize" data-drag="resize" tabindex="0" role="group" aria-label="Maniglia della misura: trascina, oppure usa le frecce per ridimensionare"></div>`;
+  if (keep) guideEl.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
 }
 /** Tiene in vista la battuta attiva. */
 function rollFollow() {
@@ -244,19 +269,20 @@ function rollFollow() {
 let headAt = -1;
 export function followPanel(onset: number) {
   const p = st.play;
-  if (root.hidden || !p) return;
-  const head = document.getElementById("rollhead");
-  if (head) {
-    const x = barX(p.bar) + (onset / Q) * PXQ;
-    if (x === headAt && head.hasAttribute("d")) return;
-    headAt = x;
-    const el = root.querySelector<HTMLElement>(".roll")!;
-    head.setAttribute("d", `M${x} 0V${HEAD + rowList.length * rowH}`);
-    if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 140) el.scrollLeft = x - 40;
-    return;
+  if (!p) return;
+  if (prefs.guide.open) {
+    const key = JSON.stringify(sounding().map(b => b.notes)) + p.bar;
+    if (key !== lastGuideBeat) { lastGuideBeat = key; drawGuide(); }
   }
-  const key = JSON.stringify(sounding().map(b => b.notes)) + p.bar;
-  if (key !== lastBeat) { lastBeat = key; drawPanel(); }
+  if (root.hidden) return;
+  const head = document.getElementById("rollhead");
+  if (!head) return;
+  const x = barX(p.bar) + (onset / Q) * PXQ;
+  if (x === headAt && head.hasAttribute("d")) return;
+  headAt = x;
+  const el = root.querySelector<HTMLElement>(".roll")!;
+  head.setAttribute("d", `M${x} 0V${HEAD + rowList.length * rowH}`);
+  if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 140) el.scrollLeft = x - 40;
 }
 
 let drag: { pointer: number } | null = null;
@@ -297,8 +323,20 @@ window.addEventListener("pointermove", e => {
   S.sounding(() => hear(midi), () => S.repitch(midi));
 });
 window.addEventListener("pointerup", () => (drag = null));
-root.addEventListener("click", e => {
+const toScore = (e: MouseEvent) => { if (e.detail !== 0) document.getElementById("score-scroll")!.focus({ preventScroll: true }); };
+function onPanelClick(e: MouseEvent) {
   const t = e.target as Element, f = t.closest<SVGElement>("[data-f]"), m = t.closest<HTMLElement>("[data-midi]"), p = t.closest<HTMLElement>("[data-panel]");
+  const gd = t.closest<HTMLElement>("[data-guide]"), go = t.closest<HTMLElement>("[data-guide-open]");
+  if (gd) {
+    const id = gd.dataset.guide!;
+    if (id === "close") setGuide({ open: false }); else setGuide({ view: id === "keyboard" ? "keyboard" : "fretboard" });
+    return;
+  }
+  if (go) {
+    const id = go.dataset.guideOpen === "keyboard" ? "keyboard" : "fretboard", g = prefs.guide;
+    setGuide(g.open && g.view === id ? { open: false } : { open: true, view: id });
+    return;
+  }
   if (p) {
     const id = p.dataset.panel!;
     if (id === "none") { prefs.panel = "none"; S.savePrefs(); S.refresh(true); } else if (prefs.panel !== id) cmd(`panel-${id}`).run!();
@@ -309,32 +347,89 @@ root.addEventListener("click", e => {
     const [midi, s, fret] = alt.dataset.alt!.split(":").map(Number);
     chooseMidi = null;
     S.sounding(() => hear(midi), () => S.togglePitch(midi, { s, f: fret }));
-    document.getElementById("score-scroll")!.focus({ preventScroll: true });
+    toScore(e);
     return;
   }
   const au = t.closest<HTMLElement>("[data-aud]");
   if (au) {
-    if (au.dataset.aud === "mode") setAuditionMode(!auditing); else if (au.dataset.aud === "chord") setChordOverlay(!chordOverlay); else releaseAudition();
-    document.getElementById("score-scroll")!.focus({ preventScroll: true });
+    if (au.dataset.aud === "mode") setAuditionMode(!isAuditing()); else if (au.dataset.aud === "chord") setChordOverlay(!prefs.guide.chord); else releaseAudition();
+    toScore(e);
     return;
   }
-  if ((auditing || e.altKey) && (f || m)) {
+  if ((isAuditing() || e.altKey) && (f || m)) {
     const tr = S.track(), midi = m ? +m.dataset.midi! : tr.strings[+f!.dataset.s!] + tr.capo + +f!.dataset.f!;
     auditPick(midi);
-    document.getElementById("score-scroll")!.focus({ preventScroll: true });
+    toScore(e);
     return;
   }
   if (chooseMidi !== null) { chooseMidi = null; drawPanel(); }
   if (f) { S.sounding(hearNote, () => S.setFret(+f.dataset.f!, +f.dataset.s!, true)); }
   if (m) { S.sounding(() => hear(+m.dataset.midi!), () => S.togglePitch(+m.dataset.midi!)); }
-  if (p || f || m) document.getElementById("score-scroll")!.focus({ preventScroll: true });
-});
+  if (p || f || m) toScore(e);
+}
+root.addEventListener("click", onPanelClick);
+guideEl.addEventListener("click", onPanelClick);
 /** Tasto destro su un tasto della tastiera di uno strumento a corde: se l'altezza si suona in più modi, elenca le posizioni. */
-root.addEventListener("contextmenu", e => {
+function onContext(e: MouseEvent) {
   const m = (e.target as Element).closest<HTMLElement>("[data-midi]");
   if (!m || !fretted(S.track())) return;
   e.preventDefault();
   const midi = +m.dataset.midi!;
   chooseMidi = S.fingerings(midi).length > 1 ? midi : null;
   drawPanel();
+}
+root.addEventListener("contextmenu", onContext);
+guideEl.addEventListener("contextmenu", onContext);
+
+/* ---------- pannello guida: spostamento, misura, tastiera ---------- */
+let gdrag: { kind: "move" | "resize"; id: number; sx: number; sy: number; from: typeof prefs.guide } | null = null;
+guideEl.addEventListener("pointerdown", e => {
+  const h = (e.target as Element).closest<HTMLElement>("[data-drag]");
+  if (!h || e.button) return;
+  e.preventDefault();
+  h.setPointerCapture?.(e.pointerId);
+  gdrag = { kind: h.dataset.drag === "resize" ? "resize" : "move", id: e.pointerId, sx: e.clientX, sy: e.clientY, from: { ...prefs.guide } };
+});
+window.addEventListener("pointermove", e => {
+  if (!gdrag || gdrag.id !== e.pointerId) return;
+  const dx = e.clientX - gdrag.sx, dy = e.clientY - gdrag.sy, f = gdrag.from;
+  prefs.guide = clampGeometry(gdrag.kind === "move" ? { ...f, x: f.x + dx, y: f.y + dy } : { ...f, w: f.w + dx, h: f.h + dy }, viewport());
+  applyGeometry();
+});
+window.addEventListener("pointerup", e => {
+  if (!gdrag || gdrag.id !== e.pointerId) return;
+  gdrag = null;
+  S.savePrefs();
+});
+window.addEventListener("resize", () => { if (prefs.guide.open) applyGeometry(); });
+const focusHandle = (what: "move" | "resize") => guideEl.querySelector<HTMLElement>(`[data-drag="${what}"]`)?.focus();
+guideHooks.focus = what => { if (!prefs.guide.open) setGuide({ open: true }); focusHandle(what); };
+/** Tastiera nel pannello: le frecce sulla maniglia la spostano o la ridimensionano, Invio e Spazio attivano, Esc torna alla partitura. Nessuna trappola per il fuoco. */
+guideEl.addEventListener("keydown", e => {
+  const t = e.target as HTMLElement;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); document.getElementById("score-scroll")!.focus({ preventScroll: true }); return; }
+  const h = t.closest<HTMLElement>("[data-drag]");
+  if (h && e.key.startsWith("Arrow")) {
+    e.preventDefault();
+    prefs.guide = nudge(prefs.guide, h.dataset.drag === "resize" ? "resize" : "move", e.key, e.shiftKey, viewport());
+    applyGeometry();
+    S.savePrefs();
+    return;
+  }
+  const key = t.closest<HTMLElement>("[data-midi],[data-f]");
+  if (key && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    key.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: e.altKey }));
+    return;
+  }
+  // tastiera: una sola tappa del Tab, le frecce scorrono le note
+  const midi = t instanceof SVGElement && t.dataset.midi && t.dataset.f === undefined ? +t.dataset.midi : NaN;
+  if (Number.isFinite(midi) && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End")) {
+    const keys = [...guideEl.querySelectorAll<SVGElement>("[data-midi]")].sort((a, b) => +a.dataset.midi! - +b.dataset.midi!);
+    const i = keys.findIndex(k => +k.dataset.midi! === midi), to = e.key === "Home" ? 0 : e.key === "End" ? keys.length - 1 : Math.max(0, Math.min(keys.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
+    e.preventDefault();
+    for (const k of keys) k.setAttribute("tabindex", "-1");
+    keys[to].setAttribute("tabindex", "0");
+    keys[to].focus({ preventScroll: true });
+  }
 });

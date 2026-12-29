@@ -1161,7 +1161,7 @@ small {
   fill: #ffffff40;
 }
 
-#panel text {
+:is(#panel, #guide) text {
   font: 10px system-ui, "Noto Sans", sans-serif;
   fill: var(--muted);
 }
@@ -1170,7 +1170,7 @@ small {
   fill: var(--salmon);
 }
 
-#panel .fn text {
+:is(#panel, #guide) .fn text {
   fill: #2b2038;
   font-size: 8.5px;
   font-weight: 700;
@@ -1210,7 +1210,7 @@ small {
   fill: #77707d;
 }
 
-#panel .oct {
+:is(#panel, #guide) .oct {
   fill: #6c6477;
   pointer-events: none;
 }
@@ -1244,19 +1244,19 @@ small {
   opacity: 0.85;
 }
 
-#panel .gl {
+:is(#panel, #guide) .gl {
   pointer-events: none;
   stroke: var(--salmon);
   stroke-width: 1.5;
   fill: none;
 }
 
-#panel .gl.filled,
-#panel .gl.diamond {
+:is(#panel, #guide) .gl.filled,
+:is(#panel, #guide) .gl.diamond {
   fill: var(--salmon);
 }
 
-#panel .gl.square {
+:is(#panel, #guide) .gl.square {
   fill: var(--salmon);
   fill-opacity: 0.35;
 }
@@ -1266,7 +1266,7 @@ small {
   color: var(--salmon);
 }
 
-#panel button[data-aud] {
+:is(#panel, #guide) button[data-aud] {
   height: 26px;
   padding: 0 10px;
   border-radius: 7px;
@@ -1274,12 +1274,12 @@ small {
   border: 1px solid var(--line);
 }
 
-#panel button[data-aud][aria-pressed="true"] {
+:is(#panel, #guide) button[data-aud][aria-pressed="true"] {
   outline: 2px solid var(--salmon);
   font-weight: 600;
 }
 
-#panel .hit.aud {
+:is(#panel, #guide) .hit.aud {
   fill: var(--salmon);
   fill-opacity: 0.45;
   stroke: var(--salmon);
@@ -1391,12 +1391,12 @@ small {
   stroke-width: 2;
 }
 
-#panel .roll .kl {
+:is(#panel, #guide) .roll .kl {
   fill: #6c6477;
   font-size: 9px;
 }
 
-#panel .roll .dl {
+:is(#panel, #guide) .roll .dl {
   fill: var(--ink);
   font-size: 10px;
 }
@@ -3555,4 +3555,95 @@ dialog.library-sub fieldset {
   margin: 0 0 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
+}
+
+/* ---------- guida armonica fluttuante ---------- */
+#guide {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--chrome);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.28);
+  overflow: hidden;
+}
+
+#guide[hidden] {
+  display: none;
+}
+
+.ghead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 4px 10px;
+  flex: none;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.ghead .seg {
+  margin: 0;
+}
+
+.ghead .x {
+  width: 24px;
+  height: 22px;
+  border-radius: 4px;
+}
+
+.ghead .x:hover {
+  background: var(--hover);
+}
+
+.ghandle {
+  cursor: move;
+  padding: 2px 8px;
+  border-radius: 4px;
+  color: var(--ink);
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+}
+
+.ghandle:hover {
+  background: var(--hover);
+}
+
+.ghint {
+  font-size: 12px;
+}
+
+#guide .gbody {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 6px 12px;
+  overflow: auto;
+}
+
+.gresize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--muted) 50%, var(--muted) 58%, transparent 58%, transparent 70%, var(--muted) 70%, var(--muted) 78%, transparent 78%);
+}
+
+#guide [tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+#guide rect[tabindex]:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 3;
+  outline: none;
 }
