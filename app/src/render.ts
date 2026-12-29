@@ -29,7 +29,7 @@ const keyAlts = (k: number) => {
   for (let i = 0; i < Math.abs(k); i++) a[(k > 0 ? SHARP_ORDER : FLAT_ORDER)[i]] = Math.sign(k);
   return a;
 };
-function spell(midi: number, key: number, flip = false) {
+export function spell(midi: number, key: number, flip = false) {
   const pc = ((midi % 12) + 12) % 12, ka = keyAlts(key);
   let letter = LETTER_PC.findIndex((p, i) => (p + ka[i] + 12) % 12 === pc), alt = letter < 0 ? 0 : ka[letter];
   if (letter < 0) {

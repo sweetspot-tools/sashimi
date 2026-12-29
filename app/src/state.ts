@@ -16,6 +16,9 @@ import { Beat, Duration, Note, Song, Track, barTicks, ensureIds, eachIdentified,
 import { type Prefs, normalizePrefs } from "./workspace";
 import { type ViewMode, isReadOnly } from "./performance";
 import { t } from "./i18n";
+import { ConfirmOptions, applyConfirm, confirmChord as writeChord, previewConfirm } from "./harmony/confirm";
+import type { Chord } from "./harmony/chords";
+import type { TonalProposal } from "./harmony/segment";
 
 /** Ciò che il file aperto contiene e Sashimi non riproduce esattamente. */
 /** Quanto l'adattatore è sicuro di ciò che ha fatto di una parte del file: esatto, interpretato, approssimato, sconosciuto, danneggiato, dedotto. */
@@ -424,6 +427,25 @@ export function place(midi: number, t = track(), used: number[] = beat()?.notes.
 }
 export const noteName = (t: Track, midi: number) => (t.kind === "drums" ? drumName(midi) : `${pitchName(midi)}${Math.floor(midi / 12) - 1}`);
 /** Aggiunge al movimento attivo una nota scelta per altezza, o la toglie se c'è già. */
+/**
+ * Conferma una proposta tonale come un solo passo annullabile: armatura, scala e grafia insieme, alla battuta proposta e non al cursore.
+ * Rifiutata (blocco, grafia impossibile, battuta che non c'è) non cambia nulla, non aggiunge cronologia e dice perché nel suggerimento.
+ */
+export function confirmTonal(p: TonalProposal, o: ConfirmOptions): { ok: boolean; diagnostics: string[] } {
+  const pv = previewConfirm(st.song, p, o);
+  if (pv.diagnostics.length) { st.hint = pv.diagnostics[0]; refresh(); return { ok: false, diagnostics: pv.diagnostics }; }
+  if (!pv.key && !pv.scale) return { ok: true, diagnostics: [] };
+  edit("Conferma tonalità", () => applyConfirm(st.song, p, o));
+  return rejected ? { ok: false, diagnostics: [rejected] } : { ok: true, diagnostics: [] };
+}
+
+/** Scrive come sigla ordinaria un accordo dedotto, dove l'utente lo sceglie (di default sul movimento del cursore): un passo annullabile. */
+export function confirmChord(c: Chord, at: { bar: number; beat: number; track?: number; voice?: number } = { bar: st.cur.bar, beat: st.cur.beat, track: st.cur.track, voice: st.cur.voice }): boolean {
+  if (!st.song.tracks[at.track ?? 0]?.bars[at.bar]?.[at.voice ?? 0]?.[at.beat]) { st.hint = `Non c'è un movimento alla battuta ${at.bar + 1}`; refresh(); return false; }
+  edit("Accordo", () => writeChord(st.song, at, c));
+  return !rejected;
+}
+
 export function togglePitch(midi: number) {
   st.anchor = null;
   const t = track(), old = beat()?.notes.find(n => midiOf(t, n) === midi);
