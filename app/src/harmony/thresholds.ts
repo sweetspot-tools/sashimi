@@ -4,4 +4,9 @@
 // minEvents: sotto questo numero di note scritte non c'è un brano da leggere.
 // minDistinctPcs: servono tre altezze diverse per dire una scala.
 // reliable: confidenza minima del primo candidato perché ci sia una proposta; sta nel vuoto tra 0.32 e 0.77, scelta a metà, 0.55.
-export const THRESHOLDS = { minEvents: 4, minDistinctPcs: 3, reliable: 0.55 };
+// minRegionBars: una regione tonale dura almeno quattro battute; "a change shorter than the minimum region length" in segment.test.ts ne ha due.
+// boundaryPenalty: quanto deve guadagnare in confidenza (battute per confidenza) una divisione per valere un confine; vedi segment.test.ts per i due casi che la incorniciano.
+// conflictMass: quanto peso in più fuori dalla scala dell'autore, rispetto alla lettura migliore, perché il materiale sia in conflitto.
+// Misurato: il brano dimostrativo nella sua armatura dà 0.003, Do maggiore sotto un bemolle in chiave dà 0.05; la soglia sta a 0.03.
+// boundaryPenalty misurato: Do poi Sol dà un guadagno di 1.0, un solo fa diesis in Do maggiore circa 0; la penale sta a 0.5.
+export const THRESHOLDS = { minEvents: 4, minDistinctPcs: 3, reliable: 0.55, minRegionBars: 4, boundaryPenalty: 0.5, conflictMass: 0.03 };

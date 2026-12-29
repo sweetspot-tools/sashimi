@@ -12,7 +12,7 @@ export interface ScopeOptions { selection?: { from: number; to: number; tracks?:
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 /** Le battute dove comincia una regione dichiarata: la prima, ogni cambio di armatura, ogni scala dichiarata. */
-function declaredStarts(song: Song): number[] {
+export function declaredStarts(song: Song): number[] {
   const set = new Set(keyBoundaries(song.bars));
   song.bars.forEach((b, i) => { if (b.scale) set.add(i); });
   return [...set].sort((a, b) => a - b);

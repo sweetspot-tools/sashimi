@@ -23,6 +23,14 @@ const pcOf = (n: number) => ((n % 12) + 12) % 12;
 const massOf = (e: HEvent) => Math.sqrt(Math.max(e.dur, Q / 4) / Q) * e.weight;
 const place = (e: HEvent) => e.bar * 1e9 + e.start;
 
+/** La quota di ciascuna classe di altezza sul peso totale: durata smorzata per accento metrico. Vuota se non c'è peso. */
+export function pitchShares(events: HEvent[]): number[] {
+  const profile = new Array<number>(12).fill(0);
+  let total = 0;
+  for (const e of events) { const m = massOf(e); profile[pcOf(e.pc)] += m; total += m; }
+  return total > 0 ? profile.map(x => x / total) : profile;
+}
+
 /**
  * Candidati ordinati dal migliore. Se le note non bastano (poche, poche altezze diverse, o nessun candidato abbastanza sicuro) non c'è
  * proposta: `insufficient` e nessun candidato. Scale con le stesse altezze (relativa maggiore e minore, modi) restano in lista tutte,
