@@ -13,9 +13,11 @@ export interface ComposerState {
   destination: Destination | null; notes: NoteBlock[]; extra: Extra[]; includeProfile: boolean; reused: string[];
   /** Quante tracce ha il brano: serve a non accettare una traccia che non esiste. */
   trackCount: number;
+  /** Se c'è un profilo con qualcosa dentro: senza, "incluso" direbbe il falso. Non detto vuol dire non lo so. */
+  hasProfile?: boolean;
 }
 export interface Summary { lines: string[]; canSend: boolean; blocking: string[] }
-export interface ComposerOptions { opener?: ProjectRef | null; chosen?: ProjectRef | null; mode?: Mode }
+export interface ComposerOptions { opener?: ProjectRef | null; chosen?: ProjectRef | null; mode?: Mode; hasProfile?: boolean }
 
 export const TIME_LABEL: Record<TimeChoice, string> = { selection: "Selezione", measure: "Battuta corrente", section: "Sezione corrente", song: "Intero brano" };
 const KIND_LABEL = { electric: "chitarra elettrica", acoustic: "chitarra acustica", bass: "basso", keys: "tastiera", drums: "batteria" } as const;
@@ -33,6 +35,7 @@ export function openComposer(c: Conversation, song: Song, pos: Position, destina
     mode: opts.mode ?? "arrange", instruction: "", scope, target, destination,
     notes: noteBlocks(song, opts.opener ?? null, opts.chosen ?? null, excluded), extra: [],
     includeProfile: c.includeProfile, reused: reusedFor(c, scope), trackCount: song.tracks.length,
+    ...(opts.hasProfile === undefined ? {} : { hasProfile: opts.hasProfile }),
   };
 }
 
@@ -120,7 +123,7 @@ export function summary(s: ComposerState, song: Song): Summary {
   lines.push(`Lettura: ${TIME_LABEL[s.scope.time]}, ${barsText(s.scope.read)}`);
   const kept = s.notes.filter(n => n.included).map(n => n.label), left = s.notes.filter(n => !n.included).map(n => `esclusa ${n.label}`);
   lines.push(`Note: ${kept.length || left.length ? [...kept, ...left].join("; ") : "nessuna"}`);
-  lines.push(`Profilo: ${s.includeProfile ? "incluso" : "escluso"}`);
+  lines.push(`Profilo: ${!s.includeProfile ? "escluso" : s.hasProfile === false ? "nessuno scritto" : "incluso"}`);
   lines.push(`Riuso: ${s.reused.length ? `${s.reused.length} ${s.reused.length === 1 ? "messaggio" : "messaggi"} di questa conversazione` : "nessuno"}`);
   if (s.extra.length) lines.push(`Contesto aggiuntivo: ${s.extra.map(e => `${e.label} (${e.approved ? "approvato" : "non inviato"})`).join("; ")}`);
   return { lines, canSend: blocking.length === 0, blocking };

@@ -23,6 +23,7 @@ export async function openAssistSettings(onDone?: () => void): Promise<void> {
       <label>Modello<input id="ai-c-model" value=""></label>
       <label>Chiave (opzionale per un modello locale)<input id="ai-c-key" type="password" autocomplete="off" value=""></label>
       <button type="button" data-add-conn>Aggiungi</button></fieldset></section>
+      <section aria-label="Profilo"><h3>Profilo musicale</h3><button type="button" data-profile>Apri il profilo…</button></section>
       <section aria-label="Preset"><h3>Preset personali</h3>
       ${cfg.presets.length ? `<ul>${cfg.presets.map(p => `<li>${h(p.name)} <span class="note">da ${h(MODE_LABEL[p.mode])}</span> <button type="button" data-rm-preset="${h(p.name)}">Rimuovi</button></li>`).join("")}</ul>` : ""}
       <fieldset><legend>Nuovo preset</legend>
@@ -39,6 +40,7 @@ export async function openAssistSettings(onDone?: () => void): Promise<void> {
     const t = (ev.target as HTMLElement).closest<HTMLElement>("button");
     if (!t) return;
     if (t.hasAttribute("data-close")) return d.close();
+    if (t.hasAttribute("data-profile")) { d.close(); return void import("./profile-ui").then(m => m.openProfile()); }
     if (t.dataset.rmConn) return void guard(async () => { const id = t.dataset.rmConn!; cfg = removeConnector(cfg, id); saveConfig(cfg); await deleteSecret(id).catch(() => {}); });
     if (t.dataset.rmPreset) return void guard(() => { cfg = removePreset(cfg, t.dataset.rmPreset!); saveConfig(cfg); });
     if (t.hasAttribute("data-add-conn")) return void guard(async () => {

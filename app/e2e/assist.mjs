@@ -45,10 +45,13 @@ try {
   await page.focus("#score-scroll");
   for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowRight");
   await page.keyboard.press("Control+Shift+I");
+  await page.waitForSelector("dialog.ai-profile[open]", { timeout: 5000 }).catch(() => problems.push("il primo passo del profilo non si offre"));
+  await page.click("dialog.ai-profile [data-skip]");
   await page.waitForSelector("dialog.ai-composer[open]", { timeout: 5000 }).catch(() => problems.push("la finestra dell'assistente non si apre"));
   const summary = await page.locator("#ai-summary").innerText().catch(() => "");
   check(/Selezione/.test(summary), `con una selezione il riepilogo dice Selezione: ${summary.replace(/\n/g, " | ")}`);
   check(/Destinazione/.test(summary), "il riepilogo mostra la destinazione");
+  check(/Profilo: nessuno scritto/.test(summary), "un profilo saltato non risulta incluso");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(100);
   check(await page.evaluate(() => document.activeElement?.id === "score-scroll"), "Esc riporta il fuoco sulla partitura");

@@ -5,7 +5,11 @@ import { Conversation } from "./conversation";
 
 export type Identity = { kind: "native"; id: string } | { kind: "external"; fingerprint: string; name: string; format: string };
 export interface ExternalEntry { fingerprint: string; name: string; format: string; conversations: Conversation[] }
-export interface Store { version: 1; native: Record<string, Conversation[]>; external: ExternalEntry[] }
+export interface Store {
+  version: 1; native: Record<string, Conversation[]>; external: ExternalEntry[];
+  /** Il profilo musicale e se il primo passo è già stato offerto: vivono qui, ma non sono di nessun brano. */
+  profile?: unknown; onboarded?: boolean;
+}
 
 const KEY = "sashimi.assist";
 export const MAX_CONVERSATIONS = 50;

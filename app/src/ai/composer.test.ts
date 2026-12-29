@@ -247,4 +247,12 @@ describe("compose", () => {
   it("refuses to compose a request that cannot be sent", () => {
     expect(() => compose(open(selection, []), song(), [], undefined)).toThrow(/destinazione/);
   });
+  it("an empty profile is not reported as included", () => {
+    const line = (st: ReturnType<typeof open>) => summary(st, song()).lines.find(l => l.startsWith("Profilo:"));
+    expect(line(open(selection, [local], newConversation(song()), { hasProfile: false }))).toBe("Profilo: nessuno scritto");
+    expect(line(open(selection, [local], newConversation(song()), { hasProfile: true }))).toBe("Profilo: incluso");
+    expect(line(open())).toBe("Profilo: incluso");
+    const off = { ...newConversation(song()), includeProfile: false };
+    expect(line(open(selection, [local], off, { hasProfile: false }))).toBe("Profilo: escluso");
+  });
 });

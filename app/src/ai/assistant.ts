@@ -12,6 +12,7 @@ import { auditionSource } from "./audition";
 import { requestProposals } from "./flow";
 import { Mode } from "./modes";
 import { Position } from "./scope";
+import { loadProfile, toBlock } from "./profile";
 import { openReview } from "./review-ui";
 import { openAssistSettings } from "./settings-ui";
 import { Identity, associate, changeStore, identityOf, loadStore, remember } from "./store";
@@ -58,17 +59,20 @@ export interface OpenOptions { mode?: Mode; reviseOf?: string }
 export async function openAssistant(opts: OpenOptions = {}): Promise<void> {
   const cfg = loadConfig();
   if (!configured()) return void openAssistSettings();
+  const saved = await loadProfile().catch(() => null);
+  if (saved && !saved.onboarded) await (await import("./profile-ui")).openProfile(undefined, true); // il primo passo si offre una volta e si può saltare
+  const profile = (await loadProfile().catch(() => saved))?.profile;
   ensureIds(st.song); // come per gli esperimenti: ogni riferimento a una battuta passa dalla sua identità
   const conv = await conversationFor(st.song), destinations = cfg.connectors.map(destinationOf), pos = position();
   const revising = opts.reviseOf ? conv.previews.find(p => p.id === opts.reviseOf) : undefined;
   const seen: Song = revising ? auditionSource(st.song, revising, revising.changes.map(c => c.id), "preview") : st.song;
-  const initial = openComposer(conv, seen, pos, destinations, { mode: opts.mode });
+  const initial = openComposer(conv, seen, pos, destinations, { mode: opts.mode, hasProfile: !!profile && !!toBlock(profile, true) });
   const chosen: ComposerState | null = await showComposer(initial, { song: seen, pos, presets: cfg.presets, destinations });
   if (!chosen) return;
   const connector: ConnectorConfig | undefined = cfg.connectors.find(c => c.id === chosen.destination?.id);
   if (!connector) return void message("Assistente", "La destinazione scelta non c'è più.");
   try {
-    const out = await requestProposals({ conv, state: chosen, song: st.song, contextSong: seen === st.song ? undefined : seen, presets: cfg.presets, profile: undefined, connector, reviseOf: revising?.id });
+    const out = await requestProposals({ conv, state: chosen, song: st.song, contextSong: seen === st.song ? undefined : seen, presets: cfg.presets, profile: profile ? toBlock(profile, true) : undefined, connector, reviseOf: revising?.id });
     keep(out.conv);
     if (!out.previews.length) return void message("Assistente", `${out.conv.messages[out.conv.messages.length - 1].text}${out.diagnostics.length ? `. Scartate ${out.diagnostics.length} operazioni.` : ""}`);
     openReview(out.conv, out.previews[0], { experiments: experimentsPort(), diagnostics: out.diagnostics, revise: id => void openAssistant({ reviseOf: id }) });
