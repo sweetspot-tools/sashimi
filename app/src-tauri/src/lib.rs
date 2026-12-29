@@ -1,3 +1,4 @@
+mod catalog;
 mod pdf;
 use sashimi_audio::{Clock, Engine, Sound, Voice};
 use sashimi_changes::package::{Limits, Package};
@@ -573,8 +574,10 @@ pub fn run() {
         .manage(Held::default())
         .manage(OpenOps::default())
         .manage(Candidates::default())
+        .manage(catalog::CatalogState::default())
         .invoke_handler(tauri::generate_handler![
-            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open, write_candidate, commit_candidate, choose_target_path
+            open_path, choose_and_open, startup_file, save_document, save_history, choose_save_path, lock_acquire, changed_on_disk, recovery_capture, recovery_saved, recovery_closed, recovery_pending, recovery_load, recovery_discard, library_load, library_save, audio_wake, audio_sleep, audio_play, audio_mix, audio_halt, read_package, write_package, choose_package_to_open, choose_package_to_save, choose_pdf_path, export_pdf, choose_midi_path, export_file, adapter_registry, cancel_open, write_candidate, commit_candidate, choose_target_path,
+            catalog::catalog_startup, catalog::catalog_add_individual, catalog::catalog_roots, catalog::catalog_authorize_root, catalog::catalog_scan, catalog::catalog_search, catalog::catalog_duplicates, catalog::catalog_classify, catalog::catalog_remove, catalog::catalog_restore, catalog::catalog_delete_local, catalog::catalog_remove_offline, catalog::project_list, catalog::project_open_mode, catalog::scorep_export, catalog::scorep_plan_import, catalog::scorep_apply_import, catalog::backup_write, catalog::rebuild_plan, catalog::rebuild_apply
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

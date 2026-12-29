@@ -29,6 +29,7 @@ sashimi-library = { path = "../../crates/library" }
 tauri-plugin-dialog = "2"
 svg2pdf = { version = "0.13", default-features = false, features = ["text"] }
 pdf-writer = "0.12"
+trash = "5"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

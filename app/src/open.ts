@@ -20,6 +20,7 @@ import { docKey, recovery, startRecovery } from "./recoverysession";
 import { beginHistory } from "./history/lifecycle";
 import { HistoryIo, closeAndKeep } from "./history/keep";
 import { Exported, storedOf } from "./history/persist";
+import { confirmParent, dismissParent, noteOpened, startCatalog } from "./catalog";
 
 /** Quello che il core restituisce: il brano, da dove viene e che cosa non si è potuto portare. `opaque` sono i dati non interpretati di un file nativo. */
 export interface Opened {
@@ -93,11 +94,32 @@ export const wasCancelled = (e: unknown) => String(e).trim() === "Annullato.";
 async function run(cmd: string, args: Record<string, unknown> = {}, tab = true) {
   try {
     const o = await withProgress(t("open.progress"), invoke<Opened | null>(cmd, args), () => void invoke("cancel_open").catch(() => {}));
-    if (o) load(o, undefined, { tab });
+    if (o && load(o, undefined, { tab }) && o.source?.path) void offerFolder(o.source.path);
   } catch (e) {
     if (wasCancelled(e)) { st.hint = t("open.cancelled"); S.refresh(); return; }
     message("Il file non si apre", String(e));
   }
+}
+
+/**
+ * Il file aperto entra nel catalogo come file singolo. La sua cartella si propone, mai si scansiona da sé: serve la scelta dell'utente.
+ * Un errore del catalogo non tocca il documento già aperto.
+ */
+async function offerFolder(path: string) {
+  const parent = await noteOpened(path);
+  if (!parent) return;
+  const choice = await choiceDialog<"later" | "never" | "add">("Aggiungere la cartella alla libreria?",
+    `<p>«${h(parent)}» non è nella libreria. Aggiungendola, Sashimi la scorre una volta per indicizzare le partiture che contiene, senza spostarle né modificarle.</p>`,
+    [["later", "Non ora"], ["never", "Non chiedere più"], ["add", "Aggiungi e scorri", true]], "later");
+  if (choice === "never") return dismissParent(parent);
+  if (choice !== "add") return;
+  try {
+    const r = await confirmParent(parent);
+    st.hint = `Libreria: ${r.added} brani aggiunti da «${parent}»`;
+  } catch (e) {
+    st.hint = `Non riesco ad aggiungere la cartella: ${String(e)}`;
+  }
+  S.refresh();
 }
 
 export async function openChooser() {
@@ -130,6 +152,7 @@ async function offerRecovery() {
 export function initOpen() {
   if (!isTauri()) return;
   startRecovery();
+  void startCatalog();
   onReload(path => void run("open_path", { path }, false));
   void getCurrentWindow().onFocusChanged(e => {
     if (!e.payload) return;
