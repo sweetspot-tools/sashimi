@@ -113,6 +113,8 @@ export interface Song {
   opaque?: OpaqueBlock[];
   /** Commenti e discussioni: contenuto condiviso del documento, mai musica. Le esportazioni non li ricevono (`stripForExport`). */
   comments?: ThreadStore;
+  /** Nota creativa del brano per chi lo scrive (stile, intenzioni): contenuto del documento, mai musica. L'assistente la include solo se l'utente non la esclude. */
+  note?: string;
   /** Come stanno le battute delle tracce: insieme ("shared", di partenza) o in gruppi indipendenti. Assente vuol dire insieme. */
   structure?: "shared" | "independent";
   /** I gruppi di tracce con battute proprie; arrivano con il nucleo (Spec 001). Assente: un solo gruppo condiviso. */

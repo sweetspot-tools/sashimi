@@ -81,11 +81,11 @@ export function snapshot(song: Song, prev: Song | null): Song {
   const comments = prev?.comments && same(prev.comments, live) ? prev.comments : live && copy(live);
   // la struttura (insieme o a gruppi) è del documento: cambiarla è una modifica che si annulla
   const groups = prev?.groups && same(prev.groups, song.groups) ? prev.groups : song.groups && copy(song.groups);
-  const structure = song.structure;
+  const structure = song.structure, note = song.note || undefined;
   const print = prev?.print && same(prev.print, song.print) ? prev.print : song.print && copy(song.print);
   const anchors = prev?.anchors && same(prev.anchors, song.anchors) ? prev.anchors : song.anchors && copy(song.anchors);
-  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque && prev.comments === comments && prev.structure === structure && prev.groups === groups && prev.anchors === anchors && prev.print === print) return prev;
-  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}), ...(comments ? { comments } : {}), ...(structure ? { structure } : {}), ...(groups ? { groups } : {}), ...(anchors ? { anchors } : {}), ...(print ? { print } : {}) };
+  if (prev && prev.title === song.title && prev.artist === song.artist && sameRefs(prev.bars, bars) && sameRefs(prev.tracks, tracks) && prev.opaque === opaque && prev.comments === comments && prev.structure === structure && prev.groups === groups && prev.anchors === anchors && prev.print === print && prev.note === note) return prev;
+  return { title: song.title, artist: song.artist, bars: prev && sameRefs(prev.bars, bars) ? prev.bars : bars, tracks, ...(opaque ? { opaque } : {}), ...(comments ? { comments } : {}), ...(structure ? { structure } : {}), ...(groups ? { groups } : {}), ...(anchors ? { anchors } : {}), ...(print ? { print } : {}), ...(note ? { note } : {}) };
 }
 
 /** Brano modificabile da una fotografia. `now` dev'essere appena stato fotografato: se ne riusa ciò che coincide. */
@@ -103,7 +103,7 @@ export function restore(snap: Song, now: Song): Song {
   };
   return {
     title: snap.title, artist: snap.artist, bars: snap.bars.map(thaw), ...(snap.opaque ? { opaque: copy(snap.opaque) } : {}), ...(snap.comments ? { comments: copy(snap.comments) } : {}),
-    ...(snap.structure ? { structure: snap.structure } : {}), ...(snap.groups ? { groups: copy(snap.groups) } : {}), ...(snap.anchors ? { anchors: copy(snap.anchors) } : {}), ...(snap.print ? { print: copy(snap.print) } : {}),
+    ...(snap.structure ? { structure: snap.structure } : {}), ...(snap.groups ? { groups: copy(snap.groups) } : {}), ...(snap.anchors ? { anchors: copy(snap.anchors) } : {}), ...(snap.print ? { print: copy(snap.print) } : {}), ...(snap.note ? { note: snap.note } : {}),
     tracks: snap.tracks.map(t => { const { bars, ...head } = t, n = { ...copy(head), bars: bars.map(b => thaw<Cell>(b)) } as Track; twin.set(n, t); return n; }),
   };
 }
