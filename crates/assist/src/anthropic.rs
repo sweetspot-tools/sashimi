@@ -2,7 +2,8 @@ use crate::connector::*;
 use std::fmt;
 
 const VERSION: &str = "2023-06-01";
-const MAX_TOKENS: u32 = 8192;
+/// Sotto il massimo di uscita di ogni modello Claude elencato nella documentazione (il più basso è 32K): un arrangiamento lungo ci sta.
+const MAX_TOKENS: u32 = 16000;
 
 pub struct Anthropic {
     pub model: String,
@@ -58,6 +59,9 @@ impl Connector for Anthropic {
             return Err(status_error(status, &text));
         }
         let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| ConnectorError::Malformed("la risposta non è JSON".into()))?;
+        if v["stop_reason"] == "max_tokens" {
+            return Err(ConnectorError::Malformed("la risposta è stata troncata dal limite di lunghezza: chiedi un intervallo più corto".into()));
+        }
         let content = v["content"].as_array().and_then(|a| a.iter().find(|b| b["type"] == "text")).and_then(|b| b["text"].as_str()).ok_or_else(|| ConnectorError::Malformed("manca il testo della risposta".into()))?;
         parse_model_text(content)
     }

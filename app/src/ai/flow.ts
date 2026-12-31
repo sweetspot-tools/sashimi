@@ -30,7 +30,7 @@ export async function requestProposals(i: FlowInput): Promise<FlowResult> {
   const parsed = parseResponse(split.raw);
   const diagnostics: Diagnostic[] = [...split.discussion, ...parsed.diagnostics];
   const refs = request.context.refs;
-  let conv = setTrackFilter(i.conv, i.state.scope.tracks);
+  let conv = setTrackFilter(i.conv, i.state.scope.tracks, i.contextSong ?? i.song);
   conv = { ...conv, includeProfile: i.state.includeProfile, included: { project: i.state.notes.every(n => n.source !== "project" || n.included), song: i.state.notes.every(n => n.source !== "song" || n.included) } };
   const text = request.instruction || (request.preset ? request.preset.name : MODE_LABEL[request.mode]);
   conv = addMessage(conv, { role: "user", text, request: { mode: request.mode, instruction: request.instruction, destination: i.state.destination!.id, scope: structuredClone(i.state.scope), target: structuredClone(i.state.target) } });

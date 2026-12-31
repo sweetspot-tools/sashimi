@@ -1,7 +1,7 @@
 // La risposta del provider è un dato non fidato: qui si legge con un elenco chiuso di campi e si convalida con le stesse regole dell'editor.
 // Niente di ciò che esce di qui come "ok" è fuori dal bersaglio, impossibile da suonare o con battute che non tornano.
 import { realize } from "../fretting";
-import { Beat, Duration, Note, Slide, Song, Track, barTicks, beatTicks, midiOf, newTrack } from "../model";
+import { Beat, Duration, Note, Slide, Song, Track, barContentTicks, barTicks, beatTicks, midiOf, newTrack } from "../model";
 import { sections } from "../sections";
 import { Mode } from "./modes";
 import { Target, authorizeNewTrack } from "./scope";
@@ -215,7 +215,8 @@ export function validate(c: Candidate, base: Song, target: Target, refs: Record<
     // setBars: durate esatte, poi note suonabili
     for (let k = 0; k < op.bars.length; k++) {
       const bi = op.from + k, bar = base.bars[bi], total = barTicks(bar), content = Math.round(op.bars[k].reduce((a, n) => a + specTicks(n), 0));
-      const fits = bar.pickup ? content > 0 && content <= total : content === Math.round(total);
+      const cap = bar.pickup ? barContentTicks(base, bi) || total : total; // un levare che ha già musica non si allunga con una sola proposta
+      const fits = bar.pickup ? content > 0 && content <= Math.round(cap) : content === Math.round(total);
       if (!fits) return no("overflow", `la battuta ${bi} ${content > total ? "è troppo lunga" : "è troppo corta"}: ${content} unità contro ${Math.round(total)}`);
     }
     let near = 3, prev: number[] = [];

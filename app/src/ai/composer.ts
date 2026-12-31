@@ -1,7 +1,7 @@
 // Il compositore della richiesta: tutto ciò che si sceglie prima di inviare, e il riepilogo di ciò che parte davvero.
 // Funzioni pure sullo stato mostrato; la finestra (composer-ui.ts) le chiama e disegna il risultato.
 import { Song } from "../model";
-import { Conversation, reusedFor } from "./conversation";
+import { Conversation, Reusable, filterFor, reuseHistory, reusedIn } from "./conversation";
 import { Destination } from "./connector";
 import { ComposedRequest, composeRequest } from "./context";
 import { Extra, MODE_LABEL, Mode, Preset, ProfileBlock } from "./modes";
@@ -18,6 +18,8 @@ export interface ComposerState {
   hasProfile?: boolean;
   /** Cosa si era scelto prima della revisione dell'intero brano, da riportare quando si torna a un'altra modalità. */
   before?: { scope: Scope; target: Target };
+  /** Le richieste passate, per ricalcolare il riuso quando si cambia ambito prima di inviare. */
+  history?: Reusable[];
 }
 export interface Summary { lines: string[]; canSend: boolean; blocking: string[] }
 export interface ComposerOptions { opener?: ProjectRef | null; chosen?: ProjectRef | null; mode?: Mode; hasProfile?: boolean }
@@ -28,7 +30,7 @@ const NO_RANGE: BarRange = { from: 0, to: -1 };
 
 /** La richiesta com'è all'apertura: scelte della conversazione riportate, ambito ricalcolato sulla posizione di adesso. */
 export function openComposer(c: Conversation, song: Song, pos: Position, destinations: Destination[], opts: ComposerOptions = {}): ComposerState {
-  const scope = defaultScope(song, pos, c.trackFilter), target = initialTarget(scope, pos);
+  const scope = defaultScope(song, pos, filterFor(c, song)), target = initialTarget(scope, pos);
   const excluded = new Set<"project" | "song">();
   if (!c.included.project) excluded.add("project");
   if (!c.included.song) excluded.add("song");
@@ -37,13 +39,15 @@ export function openComposer(c: Conversation, song: Song, pos: Position, destina
   const state: ComposerState = {
     mode: opts.mode ?? "arrange", instruction: "", scope, target, destination,
     notes: noteBlocks(song, opts.opener ?? null, opts.chosen ?? null, excluded), extra: [],
-    includeProfile: c.includeProfile, reused: reusedFor(c, scope), trackCount: song.tracks.length,
+    includeProfile: c.includeProfile, reused: reusedIn(reuseHistory(c), scope), history: reuseHistory(c), trackCount: song.tracks.length,
     ...(opts.hasProfile === undefined ? {} : { hasProfile: opts.hasProfile }),
   };
   return state.mode === "wholeSong" ? setMode({ ...state, mode: "arrange" }, "wholeSong", song) : state;
 }
 
 const clone = (s: ComposerState): ComposerState => structuredClone(s);
+/** Il riuso mostrato è sempre quello che l'ambito di adesso comprende. */
+const renew = (s: ComposerState): ComposerState => (s.history ? { ...s, reused: reusedIn(s.history, s.scope) } : s);
 const barsText = (r: BarRange) => (r.from === r.to ? `battuta ${r.from + 1}` : `battute ${r.from + 1}-${r.to + 1}`);
 const sameRange = (a: BarRange, b: BarRange) => a.from === b.from && a.to === b.to;
 
@@ -58,7 +62,7 @@ export function setMode(s: ComposerState, mode: Mode, song?: Song): ComposerStat
   } else if (mode !== "wholeSong" && was === "wholeSong" && n.before) {
     n.scope = n.before.scope; n.target = n.before.target; delete n.before;
   }
-  return n;
+  return renew(n);
 }
 /** Un preset deriva sempre da una modalità standard: sceglierlo porta con sé la sua modalità. */
 export function setPreset(s: ComposerState, p: Preset | undefined): ComposerState {
@@ -73,22 +77,22 @@ export function setTime(s: ComposerState, time: TimeChoice, song: Song, pos: Pos
   if (s.mode === "wholeSong") return s; // legge sempre l'intero brano
   if (what === "read") {
     const w = widenRead(s.target, s.scope, time, song, pos);
-    return { ...clone(s), scope: w.scope, target: w.target };
+    return renew({ ...clone(s), scope: w.scope, target: w.target });
   }
   const n = clone(s), range = rangeFor(song, pos, time);
   n.scope = { ...n.scope, time, read: range };
   n.target = { ...n.target, range };
   if (n.target.newTrack && !authorizeNewTrack(n.target)) delete n.target.newTrack;
-  return n;
+  return renew(n);
 }
 
 export function toggleTrack(s: ComposerState, i: number): ComposerState {
   if (!Number.isInteger(i) || i < 0 || i >= s.trackCount) return s;
   const n = clone(s), whole = s.mode === "wholeSong", flip = (list: number[]) => (list.includes(i) ? list.filter(t => t !== i) : [...list, i].sort((a, b) => a - b));
   n.scope.tracks = flip(n.scope.tracks);
-  if (whole) return n;
+  if (whole) return renew(n);
   n.target.tracks = n.scope.tracks.includes(i) ? [...new Set([...n.target.tracks, i])].sort((a, b) => a - b) : n.target.tracks.filter(t => t !== i);
-  return n;
+  return renew(n);
 }
 export function toggleNote(s: ComposerState, source: "project" | "song"): ComposerState {
   const n = clone(s);
@@ -165,5 +169,5 @@ export function includeFrom(s: ComposerState, first: number, count: number): Com
   const n = clone(s), add = (xs: number[]) => { for (let i = first; i < first + count; i++) if (!xs.includes(i)) xs.push(i); xs.sort((a, b) => a - b); };
   add(n.scope.tracks); add(n.target.tracks);
   n.trackCount = Math.max(n.trackCount, first + count);
-  return n;
+  return renew(n);
 }

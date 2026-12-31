@@ -76,6 +76,29 @@ describe("openComposer", () => {
     expect(openComposer(c, song(), caret, [local]).reused).toEqual(["basso sul ritornello"]);
     expect(openComposer(c, song(), { bar: 2, anchor: null, section: { from: 0, to: 7 } }, [local]).reused).toEqual([]);
   });
+  it("earlier material follows the scope as it is changed before sending", () => {
+    let c = newConversation(song());
+    c = addMessage(c, { role: "user", text: "basso sul ritornello", request: { mode: "arrange", instruction: "x", destination: "main", scope: { time: "section", read: { from: 8, to: 15 }, tracks: [1] }, target: { range: { from: 8, to: 15 }, tracks: [1] } } });
+    c = addMessage(c, { role: "assistant", text: "ecco il basso" });
+    const s = openComposer(c, song(), caret, [local]);
+    expect(s.reused).toEqual(["basso sul ritornello", "ecco il basso"]);
+    const narrow = setTime(s, "measure", song(), caret, "read");
+    expect(narrow.reused).toEqual([]);
+    expect(setTime(narrow, "section", song(), caret, "read").reused).toEqual(["basso sul ritornello", "ecco il basso"]);
+    const without = toggleTrack(s, 1);
+    expect(without.reused).toEqual([]);
+    expect(toggleTrack(without, 1).reused).toEqual(["basso sul ritornello", "ecco il basso"]);
+    expect(summary(narrow, song()).lines.find(l => l.startsWith("Riuso:"))).toBe("Riuso: nessuno");
+  });
+  it("earlier material also follows the tracks in whole-song review", () => {
+    let c = newConversation(song());
+    c = addMessage(c, { role: "user", text: "tutto il brano", request: { mode: "arrange", instruction: "x", destination: "main", scope: { time: "song", read: { from: 0, to: 15 }, tracks: [0, 1] }, target: { range: { from: 0, to: 15 }, tracks: [0] } } });
+    const w = openComposer(c, song(), caret, [local], { mode: "wholeSong" });
+    expect(w.reused).toEqual(["tutto il brano"]);
+    const off = toggleTrack(w, 1);
+    expect(off.reused).toEqual([]);
+    expect(toggleTrack(off, 1).reused).toEqual(["tutto il brano"]);
+  });
   it("starts in the mode asked for and in Arrange otherwise", () => {
     expect(open().mode).toBe("arrange");
     expect(open(selection, [local], newConversation(song()), { mode: "correct" }).mode).toBe("correct");
