@@ -51,6 +51,14 @@ describe("validate: bars must fill the measure exactly", () => {
     expect(validate(cand(set("T1", 2, [[]])), s, target(), refs).diagnostics.map(d => d.code)).toEqual(["overflow"]);
     expect(validate(cand(set("T1", 2, [[q(64), q(64), q(64), q(64), q(64)]])), s, target(), refs).diagnostics.map(d => d.code)).toEqual(["overflow"]);
   });
+  it("a pickup bar that already has music is not made longer by one proposal", () => {
+    const s = song(); s.bars[2].pickup = true;
+    s.tracks[1].bars[2] = [[{ d: 4, notes: [{ s: 0, f: 0 }] }, { d: 4, notes: [{ s: 0, f: 0 }] }]]; // due quarti sul basso
+    const ok = validate(cand(set("T1", 2, [[q(64), q(64)]])), s, target(), refs);
+    expect(ok.diagnostics).toEqual([]);
+    expect(validate(cand(set("T1", 2, [[q(64), q(64), q(64)]])), s, target(), refs).diagnostics.map(d => d.code)).toEqual(["overflow"]);
+    expect(validate(cand(set("T1", 2, [[q(64)]])), s, target(), refs).diagnostics).toEqual([]);
+  });
   it("durations are measured in the editor's own units", () => {
     expect(specTicks({ d: 4 })).toBe(20160);
     expect(specTicks({ d: 4, dots: 1 })).toBe(30240);

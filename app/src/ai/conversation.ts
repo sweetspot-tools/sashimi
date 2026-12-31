@@ -16,7 +16,10 @@ export interface Conversation {
   id: string; messages: Message[]; previews: Preview[];
   /** L'anteprima che si sta ascoltando, se ce n'è una: è la base predefinita di una revisione. */
   auditioning: string | null;
-  trackFilter: number[]; includeProfile: boolean; included: { project: boolean; song: boolean };
+  trackFilter: number[];
+  /** Le stesse tracce per identità: dopo uno spostamento o una cancellazione di tracce il filtro segue le tracce, non le posizioni. */
+  trackIds?: string[];
+  includeProfile: boolean; included: { project: boolean; song: boolean };
 }
 
 let counter = 0;
@@ -47,8 +50,8 @@ export function addRevision(c: Conversation, p: Preview): Conversation {
 }
 
 /** Le scelte che una richiesta successiva eredita, nello stato in cui la conversazione le ha lasciate. */
-export function carryForward(c: Conversation): Pick<Conversation, "trackFilter" | "includeProfile" | "included"> {
-  return { trackFilter: [...c.trackFilter], includeProfile: c.includeProfile, included: { ...c.included } };
+export function carryForward(c: Conversation): Pick<Conversation, "trackFilter" | "trackIds" | "includeProfile" | "included"> {
+  return { trackFilter: [...c.trackFilter], ...(c.trackIds ? { trackIds: [...c.trackIds] } : {}), includeProfile: c.includeProfile, included: { ...c.included } };
 }
 
 /** Si ascolta un'altra anteprima della conversazione; una che non c'è si ignora. */
@@ -60,8 +63,17 @@ export function addMessage(c: Conversation, m: Omit<Message, "id"> & { id?: stri
   return { ...c, messages: [...c.messages, { ...m, id: m.id ?? newId("m") }] };
 }
 
-export function setTrackFilter(c: Conversation, tracks: number[]): Conversation {
-  return { ...c, trackFilter: [...new Set(tracks)].sort((a, b) => a - b) };
+export function setTrackFilter(c: Conversation, tracks: number[], song?: Song): Conversation {
+  const list = [...new Set(tracks)].sort((a, b) => a - b), ids = song ? list.map(i => song.tracks[i]?.id) : [];
+  const { trackIds: _old, ...rest } = c; void _old;
+  return { ...rest, trackFilter: list, ...(song && ids.every((x): x is string => !!x) ? { trackIds: ids } : {}) };
+}
+
+/** Le posizioni delle tracce scelte nel brano di adesso: per identità se la conversazione la conosce, altrimenti come erano. */
+export function filterFor(c: Conversation, song: Song): number[] {
+  if (!c.trackIds) return c.trackFilter;
+  const want = new Set(c.trackIds);
+  return song.tracks.map((t, i) => (t.id && want.has(t.id) ? i : -1)).filter(i => i >= 0);
 }
 
 const within = (inner: { from: number; to: number }, outer: { from: number; to: number }) => inner.from >= outer.from && inner.to <= outer.to;
@@ -71,15 +83,19 @@ const within = (inner: { from: number; to: number }, outer: { from: number; to: 
  * cioè le richieste il cui intervallo letto sta dentro quello mostrato e le cui tracce sono tutte fra quelle mostrate,
  * con la risposta che hanno ricevuto. Il resto non si manda.
  */
-export function reusedFor(c: Conversation, scope: Scope): string[] {
-  const out: string[] = [];
+export function reusedFor(c: Conversation, scope: Scope): string[] { return reusedIn(reuseHistory(c), scope); }
+
+/** Le richieste passate con l'ambito che avevano e i testi riusabili: abbastanza piccolo da stare nello stato del compositore. */
+export interface Reusable { read: { from: number; to: number }; tracks: number[]; texts: string[] }
+export function reuseHistory(c: Conversation): Reusable[] {
+  const out: Reusable[] = [];
   c.messages.forEach((m, i) => {
     if (m.role !== "user" || !m.request) return;
-    const r = m.request.scope;
-    if (!within(r.read, scope.read) || !r.tracks.every(t => scope.tracks.includes(t))) return;
-    out.push(m.text);
     const reply = c.messages[i + 1];
-    if (reply?.role === "assistant") out.push(reply.text);
+    out.push({ read: { ...m.request.scope.read }, tracks: [...m.request.scope.tracks], texts: reply?.role === "assistant" ? [m.text, reply.text] : [m.text] });
   });
   return out;
+}
+export function reusedIn(history: Reusable[], scope: Scope): string[] {
+  return history.filter(r => within(r.read, scope.read) && r.tracks.every(t => scope.tracks.includes(t))).flatMap(r => r.texts);
 }

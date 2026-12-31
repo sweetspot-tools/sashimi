@@ -176,7 +176,7 @@ fn anthropic_posts_messages_with_the_key_in_a_header() {
     let body: serde_json::Value = serde_json::from_str(&seen.body).unwrap();
     assert_eq!(body["system"], "CONTRACT TEXT");
     assert_eq!(body["model"], "claude-test");
-    assert!(body["max_tokens"].as_u64().unwrap() > 0);
+    assert_eq!(body["max_tokens"].as_u64().unwrap(), 16000);
     assert_eq!(body["messages"].as_array().unwrap().len(), 1);
     assert_eq!(body["messages"][0]["role"], "user");
 }
@@ -195,6 +195,25 @@ fn anthropic_without_text_content_is_malformed() {
     let (base, _rx) = serve("200 OK", r#"{"content":[]}"#, "");
     let c = Anthropic { model: "m".into(), key: "k".into(), base_url: Some(base) };
     assert!(matches!(c.send(&request()), Err(ConnectorError::Malformed(_))));
+}
+
+#[test]
+fn anthropic_cut_off_by_the_length_limit_says_so() {
+    let reply = serde_json::json!({ "stop_reason": "max_tokens", "content": [{ "type": "text", "text": "{\"candidates\": [{\"name\": \"x\", \"ops\": [" }] }).to_string();
+    let (base, _rx) = serve("200 OK", &reply, "");
+    let c = Anthropic { model: "m".into(), key: "k".into(), base_url: Some(base) };
+    match c.send(&request()) {
+        Err(ConnectorError::Malformed(m)) => assert!(m.contains("troncata"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn anthropic_that_finished_normally_is_read_as_before() {
+    let reply = serde_json::json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": CANNED }] }).to_string();
+    let (base, _rx) = serve("200 OK", &reply, "");
+    let c = Anthropic { model: "m".into(), key: "k".into(), base_url: Some(base) };
+    assert_eq!(c.send(&request()).unwrap().candidates.as_array().unwrap().len(), 1);
 }
 
 #[test]

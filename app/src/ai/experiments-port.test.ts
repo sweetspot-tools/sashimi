@@ -93,4 +93,15 @@ describe("experimentsPort", () => {
     expect(label).toBe("A");
     expect(ex.exp.groups[0].alternatives[0].name).toBeUndefined();
   });
+  it("refuses to save when the bars the proposal was made on are no longer where they were", () => {
+    const o = ex.original, was = structuredClone(o);
+    was.bars.splice(0, 0, { ...structuredClone(was.bars[0]), id: "other" }); // com'era il brano quando è nata la proposta: una battuta in più davanti
+    expect(() => experimentsPort().save(null, { range: { from: 2, to: 3 }, tracks: [0] }, edited(o, 2, 0, 7), "x", undefined, was)).toThrow(/cambiato dopo la proposta/);
+    expect(ex.exp.groups).toEqual([]);
+    expect(experimentsPort().save(null, { range: { from: 2, to: 3 }, tracks: [0] }, edited(o, 2, 0, 7), "x", undefined, structuredClone(o)).label).toBe("A");
+  });
+  it("a new track is still reported as such, not as a moved song", () => {
+    const o = ex.original;
+    expect(() => experimentsPort().save(null, { range: { from: 2, to: 3 }, tracks: [0, 2] }, edited(o, 2, 0, 7), "x", undefined, structuredClone(o))).toThrow(/traccia nuova/);
+  });
 });

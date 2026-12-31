@@ -5,7 +5,7 @@ import { diff } from "../experiments/changes";
 import { createAlternative, createGroup, extendGroup, renameAlternative, baseSong } from "../experiments/lifecycle";
 import { ex, runExperiment, workingSong } from "../experiments/store";
 import type { Experiments, Scope } from "../experiments/types";
-import { ExperimentsPort } from "./alternative";
+import { ExperimentsPort, movedSince } from "./alternative";
 import { BarRange } from "./scope";
 
 const barIndex = (s: Song, id: string) => s.bars.findIndex(b => b.id === id);
@@ -24,10 +24,12 @@ export function experimentsPort(): ExperimentsPort {
       tracks: g.scope.tracks === "all" ? ex.original.tracks.map((_, i) => i) : g.scope.tracks.map(id => trackIndex(ex.original, id)),
       alternatives: g.alternatives.map(a => ({ label: a.label, ...(a.name ? { name: a.name } : {}) })),
     })),
-    save(group, scope, result, name, base) {
+    save(group, scope, result, name, base, previewBase) {
       const o = ex.original;
       if (scope.tracks.some(i => i < 0 || i >= o.tracks.length)) throw new Error("Una traccia nuova non può stare in un'alternativa: applica prima la proposta, poi salva l'alternativa");
       if (scope.range.from < 0 || scope.range.to >= o.bars.length || scope.range.from > scope.range.to) throw new Error("L'ambito non è nel brano");
+      const moved = previewBase ? movedSince(previewBase, o, scope) : null;
+      if (moved) throw new Error(`Il brano è cambiato dopo la proposta: ${moved}. Applicala invece, oppure chiedine una nuova`);
       let label = "";
       const ok = runExperiment("Assistente: alternativa", (orig, e) => {
         let exp: Experiments = e, gid = group;

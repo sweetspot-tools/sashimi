@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Song, emptySong, ensureIds, newTrack } from "../model";
-import { ExperimentsPort, Parent, acceptedLabels, missingDependencies, savedBase, saveAsAlternative, scopeOf, unavailablePort } from "./alternative";
+import { ExperimentsPort, Parent, acceptedLabels, missingDependencies, savedBase, saveAsAlternative, movedSince, scopeOf, unavailablePort } from "./alternative";
 import { buildPreview, Preview } from "./preview";
 import { Candidate, NoteSpec, Op } from "./proposal";
 
@@ -17,14 +17,14 @@ const complete = () => make("Arrangiamento completo", [add, bass, chords]);
 const ids = (p: Preview, re: RegExp) => p.changes.filter(c => re.test(c.label)).map(c => c.id);
 
 function port() {
-  const calls: { g: string | null; scope: unknown; name: string; base?: string; result: Song }[] = [];
+  const calls: { g: string | null; scope: unknown; name: string; base?: string; result: Song; previewBase?: Song }[] = [];
   const groups: ReturnType<ExperimentsPort["groups"]> = [];
   let n = 0;
   const o: ExperimentsPort & { calls: typeof calls; groups_: typeof groups } = {
     calls, groups_: groups,
     groups: () => groups,
-    save(g, scope, result, name, base) {
-      calls.push({ g, scope, name, base, result });
+    save(g, scope, result, name, base, previewBase) {
+      calls.push({ g, scope, name, base, result, previewBase });
       const label = String.fromCharCode(65 + n++);
       if (g === null) groups.push({ id: `g${groups.length + 1}`, scope: (scope as { range: { from: number; to: number } }).range, tracks: (scope as { tracks: number[] }).tracks, alternatives: [{ label, name }] });
       else groups.find(x => x.id === g)!.alternatives.push({ label, name });
@@ -168,5 +168,29 @@ describe("lineage and dependencies", () => {
     expect(unavailablePort.groups()).toEqual([]);
     const a = make("A", [add, bass]);
     expect(() => saveAsAlternative(a, a.changes.map(c => c.id), unavailablePort, null, [])).toThrow("Esperimenti non ancora disponibili");
+  });
+});
+
+describe("the scope still points at what the proposal was made on", () => {
+  const scope = { range: { from: 2, to: 3 }, tracks: [0] };
+  it("the same song is fine", () => { expect(movedSince(BASE, structuredClone(BASE), scope)).toBeNull(); });
+  it("a bar inserted before the range moves what the range points at", () => {
+    const now = structuredClone(BASE); now.bars.splice(0, 0, { ts: [4, 4], key: 0, id: "new" });
+    expect(movedSince(BASE, now, scope)).toBe("la battuta 3 non è più quella della proposta");
+  });
+  it("a bar after the range does not matter", () => {
+    const now = structuredClone(BASE); now.bars.push({ ts: [4, 4], key: 0, id: "tail" });
+    expect(movedSince(BASE, now, scope)).toBeNull();
+  });
+  it("a track that was moved is caught, one that was not touched is not", () => {
+    const now = structuredClone(BASE); now.tracks.reverse();
+    expect(movedSince(BASE, now, scope)).toBe("la traccia 1 non è più quella della proposta");
+    expect(movedSince(BASE, now, { ...scope, tracks: [] })).toBeNull();
+  });
+  it("saving hands the preview's own base to the port", () => {
+    const p = port(), pr = complete();
+    saveAsAlternative(pr, ids(pr, /Note su «Chitarra»/), p, null, []);
+    expect(p.calls).toHaveLength(1);
+    expect(p.calls[0].previewBase).toEqual(pr.base);
   });
 });

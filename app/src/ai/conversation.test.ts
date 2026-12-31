@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, newTrack } from "../model";
-import { addMessage, addRevision, audition, carryForward, newConversation, reusedFor, revisionBase, setTrackFilter } from "./conversation";
+import { addMessage, addRevision, audition, carryForward, filterFor, newConversation, reusedFor, revisionBase, setTrackFilter } from "./conversation";
 import { buildPreview, Preview } from "./preview";
 import { Scope } from "./scope";
 
@@ -125,5 +125,34 @@ describe("reuse of earlier turns", () => {
   it("a user message whose answer never came is reused alone", () => {
     const c = addMessage(newConversation(song()), asked("solo domanda", sc(0, 3, [0])));
     expect(reusedFor(c, sc(0, 7, [0]))).toEqual(["solo domanda"]);
+  });
+});
+
+describe("the track filter follows the tracks, not their positions", () => {
+  const withIds = () => { const s = song(); s.tracks.forEach((t, i) => (t.id = `t${i}`)); return s; };
+  it("after tracks are reordered the same tracks are chosen", () => {
+    const s = withIds(), c = setTrackFilter(newConversation(s), [0, 2], s);
+    const now = withIds(); now.tracks.reverse();
+    expect(filterFor(c, s)).toEqual([0, 2]);
+    expect(filterFor(c, now)).toEqual([0, 2]);
+    const moved = withIds(); moved.tracks = [moved.tracks[1], moved.tracks[0], moved.tracks[2]];
+    expect(filterFor(c, moved)).toEqual([1, 2]);
+  });
+  it("a track that was removed drops out, and one added later is not chosen", () => {
+    const s = withIds(), c = setTrackFilter(newConversation(s), [0, 1, 2], s);
+    const now = withIds(); now.tracks.splice(1, 1); now.tracks.push({ ...now.tracks[0], id: "extra" });
+    expect(filterFor(c, now)).toEqual([0, 1]);
+  });
+  it("without identities the positions are used as before", () => {
+    const s = song(); s.tracks.forEach(t => (t.id = ""));
+    const c = setTrackFilter(newConversation(s), [2, 0], s);
+    expect(c.trackIds).toBeUndefined();
+    expect(filterFor(c, s)).toEqual([0, 2]);
+    expect(filterFor(setTrackFilter(c, [1]), s)).toEqual([1]);
+  });
+  it("choosing again replaces the identities and carry-forward keeps them", () => {
+    const s = withIds(), c = setTrackFilter(setTrackFilter(newConversation(s), [0], s), [1, 2], s);
+    expect(c.trackIds).toEqual(["t1", "t2"]);
+    expect(carryForward(c).trackIds).toEqual(["t1", "t2"]);
   });
 });

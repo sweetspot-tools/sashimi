@@ -6,13 +6,28 @@ import { BarRange } from "./scope";
 
 export interface ExperimentsPort {
   groups(): { id: string; scope: BarRange; tracks: number[]; alternatives: { label: string; name?: string }[] }[];
-  save(g: string | null, scope: { range: BarRange; tracks: number[] }, result: Song, name: string, base?: string): { label: string };
+  save(g: string | null, scope: { range: BarRange; tracks: number[] }, result: Song, name: string, base?: string, previewBase?: Song): { label: string };
   /** Se c'è, il motivo per cui non si può salvare: la finestra disabilita il comando e lo mostra. */
   unavailable?: string;
 }
 /** Dove si salva una revisione: il gruppo e l'alternativa da cui discende, con i cambiamenti che quell'alternativa contiene. */
 export interface Parent { group: string; alt: string; accepted: string[]; previews: Preview[] }
 export type Saved = { label: string; accepted: string[] };
+/**
+ * Il perché le battute o le tracce del brano di oggi non sono più quelle da cui la proposta è nata, se è così.
+ * L'ambito si salva per posizione: dopo una battuta inserita o una traccia spostata punterebbe ad altro.
+ */
+export function movedSince(previewBase: Song, original: Song, scope: { range: BarRange; tracks: number[] }): string | null {
+  for (let b = scope.range.from; b <= scope.range.to; b++) {
+    const was = previewBase.bars[b]?.id, now = original.bars[b]?.id;
+    if (!was || !now || was !== now) return `la battuta ${b + 1} non è più quella della proposta`;
+  }
+  for (const i of scope.tracks) {
+    const was = previewBase.tracks[i]?.id, now = original.tracks[i]?.id;
+    if (!was || !now || was !== now) return `la traccia ${i + 1} non è più quella della proposta`;
+  }
+  return null;
+}
 export type NeedsApproval = { needs: Change[] };
 export type NeedsExpansion = { expand: { range: BarRange; tracks: number[] } };
 
@@ -84,6 +99,6 @@ export function saveAsAlternative(p: Preview, picked: string[], port: Experiment
     if (!g) throw new Error("Il gruppo di esperimenti non esiste più");
     if (!covers(g, scope) && !expansionConfirmed) return { expand: { range: { from: Math.min(g.scope.from, scope.range.from), to: Math.max(g.scope.to, scope.range.to) }, tracks: [...new Set([...g.tracks, ...scope.tracks])].sort((a, b) => a - b) } };
   }
-  const { label } = port.save(parent?.group ?? null, scope, resultOf(p, picked), p.name, parent?.alt);
+  const { label } = port.save(parent?.group ?? null, scope, resultOf(p, picked), p.name, parent?.alt, p.base);
   return { label, accepted: acceptedLabels(p, picked) };
 }
